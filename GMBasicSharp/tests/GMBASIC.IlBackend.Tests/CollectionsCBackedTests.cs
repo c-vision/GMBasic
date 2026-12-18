@@ -30,6 +30,13 @@ public class CollectionsCBackedTests
         var h2 = new CommonLib.Collections.HyperLogLog();
         h2.Load(blob);
         Assert.Equal(2.0, h2.Count());
+        Assert.Throws<ArgumentException>(() => h2.Load("bad"));
+        Assert.Throws<ArgumentException>(() =>
+            h2.Load("GMBHLL1" + (char)CommonLib.Collections.HyperLogLog.DefaultPrecision + (char)99 +
+                   new string('\0', 1 << CommonLib.Collections.HyperLogLog.DefaultPrecision)));
+        Assert.Throws<ArgumentException>(() =>
+            h2.Load("GMBHLL1" + (char)10 + (char)1 +
+                   new string('\0', 1 << CommonLib.Collections.HyperLogLog.DefaultPrecision)));
         h2.Clear();
         Assert.Equal(0.0, h2.Count());
 

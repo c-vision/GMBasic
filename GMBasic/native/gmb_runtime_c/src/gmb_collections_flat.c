@@ -81,6 +81,20 @@ void* gmb_colf_hll_deserialize(const char* data, size_t len)
     return gmb_hll_deserialize(data, len);
 }
 
+int gmb_colf_hll_serialized_size(void* h)
+{
+    return gmb_hll_serialized_size((const gmb_hll_t*)h);
+}
+
+int gmb_colf_hll_deserialize_checked(const char* data, size_t len, int expected_p,
+                                     void** out, int* reason)
+{
+    gmb_hll_t* h = NULL;
+    int rc = gmb_hll_deserialize_checked(data, len, expected_p, &h, reason);
+    if (out) *out = h;
+    return rc;
+}
+
 /* ── SparseSet ───────────────────────────────────────────────────────────── */
 
 int64_t gmb_colf_sparseset_create(int max_value, int capacity)

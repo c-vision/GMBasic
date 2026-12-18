@@ -14,15 +14,11 @@ public sealed class HyperLogLog
     public const int MinPrecision = 4;
     public const int MaxPrecision = 18;
     public const int HashId = 1;
-    private const string SerialMagic = "GMBHLL1";
-    private const int SerialHeaderLen = 9;
 
     private IntPtr _handle;
 
     public HyperLogLog(int p = DefaultPrecision)
     {
-        if (p < MinPrecision) p = MinPrecision;
-        if (p > MaxPrecision) p = MaxPrecision;
         _handle = CollectionsNative.HllNew(p);
         if (_handle == IntPtr.Zero)
             throw new InvalidOperationException("HLL: il runtime C non ha allocato lo sketch.");
@@ -50,20 +46,22 @@ public sealed class HyperLogLog
     public void Merge(HyperLogLog other)
     {
         if (other is null) return;
-        var p = Precision();
-        var otherP = other.Precision();
-        if (otherP != p)
+        if (CollectionsNative.HllMerge(_handle, other._handle) != 0)
+        {
+            var p = Precision();
+            var otherP = other.Precision();
             throw new ArgumentException(
                 $"HLL.Merge: precisioni diverse ({p} vs {otherP}). Servono sketch con lo stesso p.");
-        if (CollectionsNative.HllMerge(_handle, other._handle) != 0)
-            throw new ArgumentException("HLL.Merge: unione rifiutata dal runtime C.");
+        }
     }
 
     /// <summary>Serializzazione binaria (una 'char' per byte, Latin-1) — stesso formato del C.</summary>
     public string Serialize()
     {
-        var m = 1 << Precision();
-        var buf = new byte[SerialHeaderLen + m];
+        var need = CollectionsNative.HllSerializedSize(_handle);
+        if (need <= 0)
+            throw new InvalidOperationException("HLL.Serialize: dimensioni payload non valide.");
+        var buf = new byte[need];
         var len = CollectionsNative.HllSerialize(_handle, buf, (nuint)buf.Length);
         if (len < 0 || len > buf.Length)
             throw new InvalidOperationException("HLL.Serialize: serializzazione rifiutata dal runtime C.");
@@ -75,23 +73,24 @@ public sealed class HyperLogLog
     /// <summary>Ricostruisce lo sketch da <see cref="Serialize"/> (formato non valido → throw).</summary>
     public void Load(string data)
     {
-        if (data is null || data.Length < SerialHeaderLen)
+        if (data is null)
             throw new ArgumentException("HLL.Load: dati troppo corti o non validi.");
-        if (string.CompareOrdinal(data, 0, SerialMagic, 0, SerialMagic.Length) != 0)
-            throw new ArgumentException("HLL.Load: magic non valido.");
-        var p = (int)data[SerialMagic.Length];
-        if (data[SerialMagic.Length + 1] != (char)HashId)
-            throw new ArgumentException("HLL.Load: hash id diverso (formato incompatibile).");
-        var m = 1 << Precision();
-        if (p < MinPrecision || p > MaxPrecision || p != Precision())
-            throw new ArgumentException($"HLL.Load: precisione {p} diversa da quella dello sketch ({Precision()}).");
-        if (data.Length < SerialHeaderLen + m)
-            throw new ArgumentException("HLL.Load: registri mancanti.");
-        var bytes = new byte[SerialHeaderLen + m];
-        for (var i = 0; i < bytes.Length; i++) bytes[i] = (byte)data[i];
-        var next = CollectionsNative.HllDeserialize(bytes, (nuint)bytes.Length);
-        if (next == IntPtr.Zero)
-            throw new ArgumentException("HLL.Load: dati troppo corti o non validi.");
+        var bytes = new byte[data.Length];
+        for (var i = 0; i < data.Length; i++) bytes[i] = (byte)data[i];
+        var rc = CollectionsNative.HllDeserializeChecked(bytes, (nuint)bytes.Length, Precision(),
+            out var next, out var reason);
+        if (rc != 0 || next == IntPtr.Zero)
+        {
+            throw reason switch
+            {
+                2 => new ArgumentException("HLL.Load: magic non valido."),
+                3 => new ArgumentException("HLL.Load: hash id diverso (formato incompatibile)."),
+                4 => new ArgumentException(
+                    $"HLL.Load: precisione {(bytes.Length > 7 ? (int)bytes[7] : 0)} diversa da quella dello sketch ({Precision()})."),
+                5 => new ArgumentException("HLL.Load: registri mancanti."),
+                _ => new ArgumentException("HLL.Load: dati troppo corti o non validi."),
+            };
+        }
         var old = _handle;
         _handle = next;
         if (old != IntPtr.Zero) CollectionsNative.HllFree(old);

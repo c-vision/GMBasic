@@ -70,6 +70,11 @@ int gmb_hll_merge(gmb_hll_t* dst, const gmb_hll_t* src);
 int gmb_hll_serialize(const gmb_hll_t* h, char* out, size_t cap);
 /* Ricostruisce uno sketch; NULL se il formato non è valido. */
 gmb_hll_t* gmb_hll_deserialize(const char* data, size_t len);
+/* Dimensione del payload serializzato (header + registri), -1 se h NULL. */
+int gmb_hll_serialized_size(const gmb_hll_t* h);
+/* Deserializzazione con diagnostica (0 ok; reason 1..5 come HLL.Load). */
+int gmb_hll_deserialize_checked(const char* data, size_t len, int expected_p,
+                                gmb_hll_t** out, int* reason);
 
 #ifdef __cplusplus
 }

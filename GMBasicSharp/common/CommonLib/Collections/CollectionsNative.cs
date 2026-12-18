@@ -72,6 +72,13 @@ internal static class CollectionsNative
     [DllImport(Lib, EntryPoint = "gmb_colf_hll_deserialize", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr HllDeserialize([In] byte[] data, nuint len);
 
+    [DllImport(Lib, EntryPoint = "gmb_colf_hll_serialized_size", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int HllSerializedSize(IntPtr h);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_hll_deserialize_checked", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int HllDeserializeChecked([In] byte[] data, nuint len, int expectedPrecision,
+        out IntPtr outHandle, out int reason);
+
     // ── SparseSet ──────────────────────────────────────────────────────────
     [DllImport(Lib, EntryPoint = "gmb_colf_sparseset_create", CallingConvention = CallingConvention.Cdecl)]
     internal static extern long SparseCreate(int maxValue, int capacity);

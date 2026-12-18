@@ -341,3 +341,52 @@ gmb_hll_t* gmb_hll_deserialize(const char* data, size_t len)
     for (int i = 0; i < m; i++) if (h->regs[i]) h->nnz++;
     return h;
 }
+
+int gmb_hll_serialized_size(const gmb_hll_t* h)
+{
+    if (!h) return -1;
+    return GMB_HLL_SERIAL_HEADER_LEN + h->m;
+}
+
+int gmb_hll_deserialize_checked(const char* data, size_t len, int expected_p,
+                                gmb_hll_t** out, int* reason)
+{
+    if (out) *out = NULL;
+    if (reason) *reason = 0;
+    if (!data || len < (size_t)GMB_HLL_SERIAL_HEADER_LEN)
+    {
+        if (reason) *reason = 1;
+        return -1;
+    }
+    if (memcmp(data, GMB_HLL_SERIAL_MAGIC, GMB_HLL_SERIAL_MAGIC_LEN) != 0)
+    {
+        if (reason) *reason = 2;
+        return -1;
+    }
+    if ((uint8_t)data[GMB_HLL_SERIAL_MAGIC_LEN + 1] != (uint8_t)GMB_HLL_HASH_ID)
+    {
+        if (reason) *reason = 3;
+        return -1;
+    }
+    int p = (uint8_t)data[GMB_HLL_SERIAL_MAGIC_LEN];
+    if (p < GMB_HLL_MIN_PRECISION || p > GMB_HLL_MAX_PRECISION || p != expected_p)
+    {
+        if (reason) *reason = 4;
+        return -1;
+    }
+    size_t m = (size_t)1 << expected_p;
+    if (len < (size_t)GMB_HLL_SERIAL_HEADER_LEN + m)
+    {
+        if (reason) *reason = 5;
+        return -1;
+    }
+    gmb_hll_t* h = gmb_hll_deserialize(data, len);
+    if (!h)
+    {
+        if (reason) *reason = 1;
+        return -1;
+    }
+    if (out) *out = h;
+    else gmb_hll_free(h);
+    return 0;
+}

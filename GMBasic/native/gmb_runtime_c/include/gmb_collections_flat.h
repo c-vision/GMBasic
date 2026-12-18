@@ -35,6 +35,9 @@ uint64_t gmb_colf_hll_hash_other(const void* json, size_t len);
 void     gmb_colf_hll_add_hash(void* h, uint64_t hash);
 int      gmb_colf_hll_serialize(void* h, char* out, size_t cap);
 void*    gmb_colf_hll_deserialize(const char* data, size_t len);
+int      gmb_colf_hll_serialized_size(void* h);
+int      gmb_colf_hll_deserialize_checked(const char* data, size_t len, int expected_p,
+                                          void** out, int* reason);
 
 /* ── SparseSet ───────────────────────────────────────────────────────────── */
 int64_t gmb_colf_sparseset_create(int max_value, int capacity);

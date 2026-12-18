@@ -1228,3 +1228,15 @@ in managed: delega a `gmb_colf_bitree_query_range` → `gmb_coll_bitree_query_ra
 `Query`). Restano solo la conversione `T`↔double e `start > end`. Verifica:
 `CollectionsCBackedTests` 13/13 (aggiunti range 0..2, 0..10 e albero vuoto); build
 standard verdi.
+
+## commonlib/collections/ — formato HLL (header/validazione/dimensione) nel runtime C
+
+`HyperLogLog.Serialize/Load` non conoscono più il formato (magic `GMBHLL1`, header 9 byte,
+hash id, precisione): il runtime C `gmb_hll.c` espone `gmb_hll_serialized_size` e
+`gmb_hll_deserialize_checked` (con codici diagnostici per magic/hash/precisione/registri),
+poi esposti da `gmb_collections_flat.c` a `CollectionsNative`; `HyperLogLog` delega e si
+limita a costruire l'eccezione dal codice e alla conversione Latin-1 string↔byte. Anche il
+clamp di precisione del costruttore e la decisione di `Merge` (precisioni diverse)
+vivono nel kernel C; restano i soli `const` pubblici di API. Originale in
+`deprecated/commonlib/collections/HyperLogLog.cs`. Verifica: `CollectionsCBackedTests`
+13/13 (blob valido + magic/hash/precisione errati); build standard verdi.
