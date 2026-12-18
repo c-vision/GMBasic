@@ -251,7 +251,7 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.NormalPdf(0, 1, 0); // circa 0.3989</example>
     public static double NormalPdf(double mean, double stdDev, double x)
     {
-        if (stdDev <= 0) throw new ArgumentOutOfRangeException(nameof(stdDev), "La deviazione standard deve essere positiva.");
+        if (StatsDistNative.CheckPositive(stdDev) != 0) throw new ArgumentOutOfRangeException(nameof(stdDev), "La deviazione standard deve essere positiva.");
         return StatsDistNative.NormalPdf(mean, stdDev, x);
     }
 
@@ -266,7 +266,7 @@ public static partial class Numerics
     /// <example>double cdf = Numerics.NormalCdf(0, 1, 0); // restituisce 0.5</example>
     public static double NormalCdf(double mean, double stdDev, double x)
     {
-        if (stdDev <= 0) throw new ArgumentOutOfRangeException(nameof(stdDev), "La deviazione standard deve essere positiva.");
+        if (StatsDistNative.CheckPositive(stdDev) != 0) throw new ArgumentOutOfRangeException(nameof(stdDev), "La deviazione standard deve essere positiva.");
         return StatsDistNative.NormalCdf(mean, stdDev, x);
     }
 
@@ -318,13 +318,13 @@ public static partial class Numerics
     /// <example>double cdf = Numerics.ChiCdf(3, 1.0);</example>
     public static double ChiCdf(double freedom, double x)
     {
-        if (freedom <= 0) throw new ArgumentOutOfRangeException(nameof(freedom));
+        if (StatsDistNative.CheckPositive(freedom) != 0) throw new ArgumentOutOfRangeException(nameof(freedom));
         return StatsDistNative.ChiCdf(freedom, x);
     }
     /// <summary>Funzione di sopravvivenza Chi (1 - CDF).</summary>
     public static double ChiSf(double k, double x)
     {
-        if (k <= 0) throw new ArgumentOutOfRangeException(nameof(k));
+        if (StatsDistNative.CheckPositive(k) != 0) throw new ArgumentOutOfRangeException(nameof(k));
         return StatsDistNative.ChiSf(k, x);
     }
 
@@ -351,7 +351,7 @@ public static partial class Numerics
     /// <example>double cdf = Numerics.ChiSquaredCdf(3, 1.0);</example>
     public static double ChiSquaredCdf(double freedom, double x)
     {
-        if (freedom <= 0) throw new ArgumentOutOfRangeException(nameof(freedom));
+        if (StatsDistNative.CheckPositive(freedom) != 0) throw new ArgumentOutOfRangeException(nameof(freedom));
         return StatsDistNative.Chi2Cdf(freedom, x);
     }
 
@@ -592,7 +592,7 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.StudentTPdf(5, 1.0);</example>
     public static double StudentTPdf(double freedom, double x)
     {
-        if (freedom <= 0) throw new ArgumentOutOfRangeException(nameof(freedom));
+        if (StatsDistNative.CheckPositive(freedom) != 0) throw new ArgumentOutOfRangeException(nameof(freedom));
         return StatsDistNative.StudentTPdf(freedom, x);
     }
 
@@ -606,7 +606,7 @@ public static partial class Numerics
     /// <example>double cdf = Numerics.StudentTCdf(5, 1.0);</example>
     public static double StudentTCdf(double freedom, double x)
     {
-        if (freedom <= 0) throw new ArgumentOutOfRangeException(nameof(freedom));
+        if (StatsDistNative.CheckPositive(freedom) != 0) throw new ArgumentOutOfRangeException(nameof(freedom));
         return StatsDistNative.StudentTCdf(freedom, x);
     }
 
@@ -684,7 +684,7 @@ public static partial class Numerics
     /// <example>double cdf = Numerics.ExponentialCdf(1.0, 0.5);</example>
     public static double ExponentialCdf(double rate, double x)
     {
-        if (rate <= 0) throw new ArgumentOutOfRangeException(nameof(rate));
+        if (StatsDistNative.CheckPositive(rate) != 0) throw new ArgumentOutOfRangeException(nameof(rate));
         return StatsDistNative.ExpCdf(rate, x);
     }
 
@@ -725,7 +725,7 @@ public static partial class Numerics
 
     public static double LogisticPdf(double mean, double scale, double x)
     {
-        if (scale <= 0) throw new ArgumentOutOfRangeException(nameof(scale));
+        if (StatsDistNative.CheckPositive(scale) != 0) throw new ArgumentOutOfRangeException(nameof(scale));
         return StatsDistNative.LogisticPdf(mean, scale, x);
     }
 
@@ -773,7 +773,7 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.UniformPdf(0, 1, 0.5); // restituisce 1.0</example>
     public static double UniformPdf(double min, double max, double x)
     {
-        if (max <= min) throw new ArgumentException("Il valore massimo deve essere maggiore del minimo.");
+        if (StatsDistNative.CheckBounds(min, max) != 0) throw new ArgumentException("Il valore massimo deve essere maggiore del minimo.");
         return StatsDistNative.UniformPdf(min, max, x);
     }
 
@@ -789,7 +789,7 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.SkewedNormalPdf(0, 1, 2, 0.5);</example>
     public static double SkewedNormalPdf(double mean, double stdDev, double skew, double x)
     {
-        if (stdDev <= 0) throw new ArgumentOutOfRangeException(nameof(stdDev));
+        if (StatsDistNative.CheckPositive(stdDev) != 0) throw new ArgumentOutOfRangeException(nameof(stdDev));
         return StatsDistNative.SkewNormalPdf(x, mean, stdDev, skew);
     }
 
@@ -803,7 +803,7 @@ public static partial class Numerics
     /// <example>double pmf = Numerics.BernoulliPmf(0.5, 1); // restituisce 0.5</example>
     public static double BernoulliPmf(double p, int k)
     {
-        if (p is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(p));
+        if (StatsDistNative.CheckProbability(p) != 0) throw new ArgumentOutOfRangeException(nameof(p));
         return StatsDistNative.BernoulliPmf(p, k);
     }
 
@@ -818,7 +818,7 @@ public static partial class Numerics
     /// <example>double pmf = Numerics.BinomialPmf(0.5, 10, 5); // probabilità di 5 successi su 10</example>
     public static double BinomialPmf(double p, int n, int k)
     {
-        if (p < 0 || p > 1 || n < 0) throw new ArgumentException("Parametri non validi.");
+        if (StatsDistNative.CheckBinomial(p, n) != 0) throw new ArgumentException("Parametri non validi.");
         return StatsDistNative.BinomialPmf(p, n, k);
     }
 
@@ -844,7 +844,7 @@ public static partial class Numerics
     /// <example>double pmf = Numerics.GeometricPmf(0.5, 3); // probabilità di successo al 3° tentativo</example>
     public static double GeometricPmf(double p, int k)
     {
-        if (p is < 0 or > 1) throw new ArgumentException("La probabilità p deve essere tra 0 e 1.");
+        if (StatsDistNative.CheckProbability(p) != 0) throw new ArgumentException("La probabilità p deve essere tra 0 e 1.");
         return StatsDistNative.GeometricPmf(p, k);
     }
 
@@ -859,7 +859,7 @@ public static partial class Numerics
     /// <example>double pmf = Numerics.NegativeBinomialPmf(3, 0.5, 2);</example>
     public static double NegativeBinomialPmf(double r, double p, int k)
     {
-        if (r <= 0 || p < 0 || p > 1) throw new ArgumentException("Parametri non validi.");
+        if (StatsDistNative.CheckNegBinom(r, p) != 0) throw new ArgumentException("Parametri non validi.");
         // Bug reale pre-esistente: chiamava NegativeBinomial.PMF(p, r, k) — invertiti rispetto
         // alla firma di MathNet stessa (PMF(r, p, k), verificato dallo stack trace di
         // un'eccezione "Invalid parametrization" con p=5 fuori da [0,1] perche' in realta' era r

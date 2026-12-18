@@ -30,6 +30,11 @@ double gmb_dstf_triangular_pdf(double min, double max, double mode, double x) { 
 double gmb_dstf_triangular_cdf(double min, double max, double mode, double x) { return gmb_dist_triangular_cdf(min, max, mode, x); }
 double gmb_dstf_uniform_pdf(double a, double b, double x) { return gmb_dist_uniform_pdf(a, b, x); }
 double gmb_dstf_skewnormal_pdf(double x, double location, double scale, double shape) { return gmb_dist_skewnormal_pdf(x, location, scale, shape); }
+int gmb_dstf_check_positive(double v) { return gmb_dist_check_positive(v); }
+int gmb_dstf_check_probability(double p) { return gmb_dist_check_probability(p); }
+int gmb_dstf_check_binomial(double p, int n) { return gmb_dist_check_binomial(p, n); }
+int gmb_dstf_check_negbinom(double r, double p) { return gmb_dist_check_negbinom(r, p); }
+int gmb_dstf_check_bounds(double a, double b) { return gmb_dist_check_bounds(a, b); }
 double gmb_dstf_bernoulli_pmf(double p, int k) { return gmb_dist_bernoulli_pmf(p, k); }
 double gmb_dstf_binomial_pmf(double p, int n, int k) { return gmb_dist_binomial_pmf(p, n, k); }
 double gmb_dstf_poisson_pmf(double lambda, int k) { return gmb_dist_poisson_pmf(lambda, k); }

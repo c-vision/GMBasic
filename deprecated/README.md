@@ -1556,3 +1556,15 @@ solleva già `ArgumentOutOfRangeException` sul codice negativo del kernel C. Ori
 già in `deprecated/commonlib/tui/ScreenBuffer.cs` e `deprecated/commonlib/ArrayUtils.cs`.
 Verifica: `ScreenBufferCBackedTests` + `ArrayUtilsCBackedTests` 3/3; build standard
 verdi.
+
+## commonlib/numerics/ — validazioni parametri distribuzioni nel runtime C
+
+`Stats.cs` non esegue più in managed i controlli sui parametri che sollevano
+eccezioni: `gmb_dist_check_positive`, `check_probability`, `check_binomial`,
+`check_negbinom` e `check_bounds` (`gmb_math.c`) ritornano status espliciti, esposti da
+`gmb_dstf_check_*` (`gmb_dist_flat.c`/`.h`) e `StatsDistNative.Check*`.
+`NormalPdf/Cdf`, `ChiCdf/Sf`, `ChiSquaredCdf`, `StudentTPdf/Cdf`, `ExponentialCdf`,
+`LogisticPdf`, `UniformPdf`, `SkewedNormalPdf`, `BernoulliPmf`, `BinomialPmf`,
+`GeometricPmf`, `NegativeBinomialPmf` mappano gli status nelle stesse eccezioni
+tipate. Originale già in `deprecated/commonlib/numerics/Stats.cs`. Verifica:
+`NumericsCBackedTests` + `SciPyStatsInverseTests` 41/41; build standard verdi.

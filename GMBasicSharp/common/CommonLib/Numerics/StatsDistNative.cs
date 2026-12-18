@@ -82,6 +82,16 @@ internal static class StatsDistNative
     internal static extern double UniformPdf(double a, double b, double x);
     [DllImport(Lib, EntryPoint = "gmb_dstf_skewnormal_pdf", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double SkewNormalPdf(double x, double location, double scale, double shape);
+    [DllImport(Lib, EntryPoint = "gmb_dstf_check_positive", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CheckPositive(double v);
+    [DllImport(Lib, EntryPoint = "gmb_dstf_check_probability", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CheckProbability(double p);
+    [DllImport(Lib, EntryPoint = "gmb_dstf_check_binomial", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CheckBinomial(double p, int n);
+    [DllImport(Lib, EntryPoint = "gmb_dstf_check_negbinom", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CheckNegBinom(double r, double p);
+    [DllImport(Lib, EntryPoint = "gmb_dstf_check_bounds", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CheckBounds(double a, double b);
     [DllImport(Lib, EntryPoint = "gmb_dstf_bernoulli_pmf", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double BernoulliPmf(double p, int k);
     [DllImport(Lib, EntryPoint = "gmb_dstf_binomial_pmf", CallingConvention = CallingConvention.Cdecl)]

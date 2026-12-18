@@ -1202,6 +1202,13 @@ double gmb_dist_skewnormal_pdf(double x, double location, double scale, double s
     return (2.0 / scale) * phi * gmb_normal_cdf(shape * z);
 }
 
+/* Validazione dei parametri delle distribuzioni (status per la facciata managed). */
+int gmb_dist_check_positive(double v) { return v <= 0.0 ? 1 : 0; }
+int gmb_dist_check_probability(double p) { return (p < 0.0 || p > 1.0) ? 1 : 0; }
+int gmb_dist_check_binomial(double p, int n) { return (p < 0.0 || p > 1.0 || n < 0) ? 1 : 0; }
+int gmb_dist_check_negbinom(double r, double p) { return (r <= 0.0 || p < 0.0 || p > 1.0) ? 1 : 0; }
+int gmb_dist_check_bounds(double a, double b) { return b <= a ? 1 : 0; }
+
 /* ── Inverse CDF (ppf) e ISF — parità scipy.stats 1.18 (formule identiche a CommonLib) ── */
 double gmb_dist_normal_ppf(double mean, double sd, double p)
     { return mean + sd * sqrt(2.0) * gmb_erfinv(2.0 * p - 1.0); }

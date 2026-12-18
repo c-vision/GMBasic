@@ -623,6 +623,26 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Distribution_Exception_Checks_Are_In_C()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.NormalPdf(0, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.NormalCdf(0, -1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.ChiCdf(0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.ChiSf(0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.ChiSquaredCdf(0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.StudentTPdf(0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.StudentTCdf(0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.ExponentialCdf(0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.LogisticPdf(0, 0, 1));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.UniformPdf(1, 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.SkewedNormalPdf(0, 0, 1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.BernoulliPmf(2, 1));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.BinomialPmf(2, 1, 1));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.GeometricPmf(-1, 1));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.NegativeBinomialPmf(0, 0.5, 1));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));
