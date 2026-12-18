@@ -201,6 +201,35 @@ int gmb_screen_setstring(gmb_screen_buffer_t* b, int x, int y, const char* s,
     return cx;
 }
 
+/* @ row,col PROMPT text: se la riga e' quella di SET MESSAGE, cancella il vecchio
+ * messaggio da *message_col e scrive text in (col,row); aggiorna *message_col.
+ * Algoritmo unico condiviso da gmb_clipper_scrn_prompt e TuiClipper.Prompt. */
+void gmb_screen_prompt_message(gmb_screen_buffer_t* b, int has_message_row, int message_row,
+                               int row, int col, const char* text, const char* old_message_text,
+                               int* message_col, gmb_cell_color_t fg, gmb_cell_color_t bg)
+{
+    if (!b) return;
+    const char* t = text ? text : "";
+    if (has_message_row && message_row == row)
+    {
+        int mcol = message_col ? *message_col : 0;
+        if (old_message_text && old_message_text[0])
+        {
+            size_t bl = strlen(old_message_text);
+            char* blank = (char*)malloc(bl + 1);
+            if (blank)
+            {
+                memset(blank, ' ', bl);
+                blank[bl] = '\0';
+                gmb_screen_setstring(b, mcol, message_row, blank, fg, bg);
+                free(blank);
+            }
+        }
+        gmb_screen_setstring(b, col, message_row, t, fg, bg);
+        if (message_col) *message_col = col;
+    }
+}
+
 int gmb_screen_setstring_n(gmb_screen_buffer_t* b, int x, int y, const char* s,
                            int max_chars, gmb_cell_color_t fg, gmb_cell_color_t bg)
 {

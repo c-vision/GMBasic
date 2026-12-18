@@ -101,6 +101,42 @@ public class TuiPrimitivesCBackedTests
     }
 
     [Fact]
+    public void TuiClipper_Prompt_Message_Sul_C()
+    {
+        TuiClipper.Reset();
+        try
+        {
+            var st = TuiClipper.State;
+            var buf = new ScreenBuffer(20, 4);
+            st.Buffer = buf;
+            st.Fg = CellColor.Red;
+            st.Bg = CellColor.Blue;
+            Assert.Equal(2, TuiClipper.SetMessage(2));
+            TuiClipper.Prompt(2, 0, "hello");
+            Assert.Equal('h', buf.Cells[2, 0].Character);
+            Assert.Equal('o', buf.Cells[2, 4].Character);
+            Assert.Equal(CellColor.Red, buf.Cells[2, 0].ForegroundRgb!.Value);
+            Assert.Equal(0, st.MessageCol);
+
+            TuiClipper.Prompt(2, 3, "x");
+            Assert.Equal(' ', buf.Cells[2, 0].Character);
+            Assert.Equal(' ', buf.Cells[2, 2].Character);
+            Assert.Equal('x', buf.Cells[2, 3].Character);
+            Assert.Equal(' ', buf.Cells[2, 4].Character);
+            Assert.Equal(3, st.MessageCol);
+            Assert.Equal("x", st.MessageText);
+
+            TuiClipper.Prompt(1, 5, "y");
+            Assert.Equal('x', buf.Cells[2, 3].Character);
+            Assert.Equal("y", st.MessageText);
+
+            buf.Dispose();
+            TuiClipper.Reset();
+        }
+        finally { TuiClipper.Reset(); }
+    }
+
+    [Fact]
     public void MouseAction_FromInkeyCode_Sul_C()
     {
         var st = TuiClipper.State;

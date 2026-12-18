@@ -191,6 +191,11 @@ void gmb_screen_setchar(gmb_screen_buffer_t* b, int x, int y, uint32_t ch,
    preservando i colori di cella esistenti. Ritorna la larghezza consumata. */
 int gmb_screen_setstring(gmb_screen_buffer_t* b, int x, int y, const char* s,
                          gmb_cell_color_t fg, gmb_cell_color_t bg);
+/* Prompt su riga messaggio: cancella old_message_text da *message_col se has_message_row
+ * e message_row==row, scrive text in (col,row) e aggiorna *message_col. */
+void gmb_screen_prompt_message(gmb_screen_buffer_t* b, int has_message_row, int message_row,
+                               int row, int col, const char* text, const char* old_message_text,
+                               int* message_col, gmb_cell_color_t fg, gmb_cell_color_t bg);
 /* SetStringN: come sopra ma max max_chars celle. Ritorna x avanzato. */
 int gmb_screen_setstring_n(gmb_screen_buffer_t* b, int x, int y, const char* s,
                            int max_chars, gmb_cell_color_t fg, gmb_cell_color_t bg);

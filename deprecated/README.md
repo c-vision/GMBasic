@@ -1240,3 +1240,15 @@ clamp di precisione del costruttore e la decisione di `Merge` (precisioni divers
 vivono nel kernel C; restano i soli `const` pubblici di API. Originale in
 `deprecated/commonlib/collections/HyperLogLog.cs`. Verifica: `CollectionsCBackedTests`
 13/13 (blob valido + magic/hash/precisione errati); build standard verdi.
+
+## commonlib/tui/ — Prompt/message di TuiClipper sul runtime C
+
+`TuiClipper.Prompt` non costruisce più in managed la riga di spazi per cancellare il
+vecchio messaggio né chiama due `ScreenBuffer.SetString`: delega a
+`gmb_screen_prompt_message` in `gmb_screen_buffer.c` (cancellazione old text da
+`*message_col`, scrittura nuovo text in `(col,row)`, aggiornamento `*message_col`), la
+stessa funzione ora usata da `gmb_clipper_scrn_prompt` in `gmb_tui_clipper.c`; in
+managed restano `MessageRow/MessageText` e `ScreenBuffer.PromptMessage`. Originale in
+`deprecated/commonlib/tui/TuiClipperState.cs`. Verifica: `TuiPrimitivesCBackedTests` +
+`ScreenBufferCBackedTests` 22/22 (nuovo test prompt/cancellazione/riga non messaggio);
+build standard verdi.

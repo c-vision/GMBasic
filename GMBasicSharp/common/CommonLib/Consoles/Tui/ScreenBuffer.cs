@@ -28,6 +28,9 @@ public class ScreenBuffer : IDisposable
         [MarshalAs(UnmanagedType.LPUTF8Str)] string s, int maxChars, GColor fg, int useFg, GColor bg, int useBg);
     [DllImport(Lib)] private static extern void gmb_screen_fillrect_opts(IntPtr b, int top, int left,
         int bottom, int right, uint ch, GColor fg, int useFg, GColor bg, int useBg);
+    [DllImport(Lib)] private static extern void gmb_screen_prompt_message(IntPtr b, int hasRow, int messageRow,
+        int row, int col, [MarshalAs(UnmanagedType.LPUTF8Str)] string text,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string oldText, ref int messageCol, GColor fg, GColor bg);
 
     // gmb_cell_color_t { uint8 r,g,b; bool is_default; } = 4 byte.
     [StructLayout(LayoutKind.Sequential)]
@@ -118,6 +121,12 @@ public class ScreenBuffer : IDisposable
             ToG(bg ?? CellColor.Black), bg is null ? 0 : 1);
         return x + n;
     }
+
+    internal void PromptMessage(bool hasRow, int messageRow, int row, int col,
+                                string? text, string? oldText, CellColor fg, CellColor bg,
+                                ref int messageCol)
+        => gmb_screen_prompt_message(_b, hasRow ? 1 : 0, messageRow, row, col,
+            text ?? "", oldText ?? "", ref messageCol, ToG(fg), ToG(bg));
 
     public ScreenBuffer Clone()
     {

@@ -60,19 +60,11 @@ public static class TuiClipper
     public static void Prompt(int row, int col, string text)
     {
         var st = State;
-        if (st.MessageRow.HasValue && st.MessageRow.Value == row)
-        {
-            var fg = st.Fg;
-            var bg = st.Bg;
-            if (st.MessageText.Length > 0)
-            {
-                var blank = new string(' ', st.MessageText.Length);
-                st.Buffer.SetString(st.MessageCol, st.MessageRow.Value, blank, fg, bg);
-            }
-            st.Buffer.SetString(col, st.MessageRow.Value, text, fg, bg);
-            st.MessageCol = col;
-        }
-        st.MessageText = text;
+        var msgCol = st.MessageCol;
+        st.Buffer.PromptMessage(st.MessageRow.HasValue, st.MessageRow ?? 0, row, col,
+            text ?? "", st.MessageText, st.Fg, st.Bg, ref msgCol);
+        st.MessageCol = msgCol;
+        st.MessageText = text ?? "";
     }
 
     /// <summary>Cursore visibile/nascosto.</summary>

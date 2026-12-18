@@ -527,20 +527,10 @@ bool gmb_clipper_scrn_set_blink(gmb_clipper_state_t* st, int on)
 
 void gmb_clipper_scrn_prompt(gmb_clipper_state_t* st, int row, int col, const char* text)
 {
-    if (st->has_message_row && st->message_row == row)
-    {
-        gmb_cell_color_t fg = st->fg, bg = st->bg;
-        if (st->message_text[0])
-        {
-            char blank[512];
-            int bl = (int)strlen(st->message_text);
-            memset(blank, ' ', (size_t)bl);
-            blank[bl] = '\0';
-            gmb_screen_setstring(st->buffer, st->message_col, st->message_row, blank, fg, bg);
-        }
-        gmb_screen_setstring(st->buffer, col, st->message_row, text, fg, bg);
-        st->message_col = col;
-    }
+    if (!st) return;
+    gmb_screen_prompt_message(st->buffer, st->has_message_row ? 1 : 0, st->message_row,
+                              row, col, text ? text : "", st->message_text, &st->message_col,
+                              st->fg, st->bg);
     snprintf(st->message_text, sizeof(st->message_text), "%s", text ? text : "");
 }
 
