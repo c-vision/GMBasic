@@ -33,9 +33,7 @@ public static partial class Numerics
     public static StatisticalTestResult Kruskal(double[][] groups)
     {
         var k = groups.Length;
-        if (k < 2) return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
         var total = groups.Sum(g => g.Length);
-        if (total == 0) return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
         var flat = new double[total];
         var sizes = new int[k];
         var pos = 0;

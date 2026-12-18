@@ -1307,10 +1307,10 @@ gmb_val_t gmb_anova_jagged(const double* const* rows, const int* sizes, int k)
 
 gmb_val_t gmb_kruskal_flat(const double* data, const int* sizes, int k)
 {
-    if (!data || !sizes || k < 2) return gmb_make_error("KRUSKAL richiede almeno 2 gruppi");
+    if (!data || !sizes || k < 2) return gmb_make_dict(3, "Statistic", gmb_make_val_double(NAN), "PValue", gmb_make_val_double(NAN), "DegreesOfFreedom", gmb_make_val_double(NAN));
     int total = 0;
     for (int i = 0; i < k; i++) total += sizes[i] > 0 ? sizes[i] : 0;
-    if (total <= 0) return gmb_make_error("KRUSKAL: gruppi vuoti");
+    if (total <= 0) return gmb_make_dict(3, "Statistic", gmb_make_val_double(NAN), "PValue", gmb_make_val_double(NAN), "DegreesOfFreedom", gmb_make_val_double(NAN));
     double* copy = (double*)malloc((size_t)total * sizeof(double));
     double* ranks = (double*)malloc((size_t)total * sizeof(double));
     if (!copy || !ranks) { free(copy); free(ranks); return gmb_make_error("KRUSKAL oom"); }
@@ -1331,10 +1331,10 @@ gmb_val_t gmb_kruskal_flat(const double* data, const int* sizes, int k)
 }
 gmb_val_t gmb_kruskal_jagged(const double* const* rows, const int* sizes, int k)
 {
-    if (!rows || !sizes || k < 2) return gmb_make_error("KRUSKAL richiede almeno 2 gruppi");
+    if (!rows || !sizes || k < 2) return gmb_make_dict(3, "Statistic", gmb_make_val_double(NAN), "PValue", gmb_make_val_double(NAN), "DegreesOfFreedom", gmb_make_val_double(NAN));
     int total = 0;
     for (int i = 0; i < k; i++) total += sizes[i] > 0 ? sizes[i] : 0;
-    if (total <= 0) return gmb_make_error("KRUSKAL: gruppi vuoti");
+    if (total <= 0) return gmb_make_dict(3, "Statistic", gmb_make_val_double(NAN), "PValue", gmb_make_val_double(NAN), "DegreesOfFreedom", gmb_make_val_double(NAN));
     double* data = (double*)malloc((size_t)total * sizeof(double));
     if (!data) return gmb_make_error("KRUSKAL oom");
     int pos = 0;
@@ -1349,7 +1349,7 @@ gmb_val_t gmb_kruskal(gmb_val_t groups_val)
 {
     gmb_list_t groups = gmb_val_as_list(groups_val);
     int k = gmb_list_count(groups);
-    if (k < 2) return gmb_make_error("KRUSKAL richiede almeno 2 gruppi");
+    if (k < 2) return gmb_make_dict(3, "Statistic", gmb_make_val_double(NAN), "PValue", gmb_make_val_double(NAN), "DegreesOfFreedom", gmb_make_val_double(NAN));
     int total = 0;
     int* sizes = (int*)malloc(sizeof(int) * (size_t)k);
     if (!sizes) return gmb_make_error("KRUSKAL oom");

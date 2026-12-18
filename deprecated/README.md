@@ -1524,3 +1524,12 @@ il lancio su errore per le altre funzioni. Restano le eccezioni API
 Originali in `deprecated/commonlib/numerics/TimeSeries.cs` e `TimeSeriesNative.cs`.
 Verifica: `NumericsCBackedTests` + `NumericsPortedKernelsTests` 38/38; build standard
 verdi.
+
+## commonlib/numerics/ — Kruskal gruppi vuoti/insufficienti nel runtime C
+
+`StatsCommon.Kruskal` non decide più in managed i casi `k < 2` o totale osservazioni
+zero: `gmb_kruskal_flat`, `gmb_kruskal_jagged` e `gmb_kruskal` (`gmb_stats.c`)
+ritornano il dict a `NaN` (parità con la facciata) invece di un errore. Restano in
+managed il conteggio totale e il flatten/sizes. Originale già in
+`deprecated/commonlib/numerics/StatsCommon.cs`. Verifica: `NumericsCBackedTests`
+28/28; build standard verdi.

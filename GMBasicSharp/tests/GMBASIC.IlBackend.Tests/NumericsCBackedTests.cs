@@ -608,6 +608,19 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Kruskal_Empty_Guards_Are_In_C()
+    {
+        var none = CommonLib.Numerics.Kruskal([]);
+        Assert.True(double.IsNaN(none.Statistic));
+        Assert.True(double.IsNaN(none.PValue));
+        var emptyGroups = CommonLib.Numerics.Kruskal([[], []]);
+        Assert.True(double.IsNaN(emptyGroups.Statistic));
+        Assert.True(double.IsNaN(emptyGroups.PValue));
+        var ok = CommonLib.Numerics.Kruskal([[1.0, 2.0], [3.0, 4.0]]);
+        AssertClose(1.0, ok.DegreesOfFreedom);
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));
