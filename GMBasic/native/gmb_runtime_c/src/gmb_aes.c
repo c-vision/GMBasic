@@ -7,6 +7,7 @@
  * GF(2^128)) e ChaCha20-Poly1305 (AEAD) sono implementati in C99 puro.
  * ============================================================================ */
 #include "gmb_commonlib.h"
+#include "gmb_crypto_abi.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -269,22 +270,37 @@ uint8_t* gmb_aes_encrypt_password(const uint8_t* data, size_t len, const char* p
 #endif
 }
 
-uint8_t* gmb_aes_decrypt_password(const uint8_t* enc, size_t len, const char* password, size_t* out_len) {
+int gmb_crypto_aes_decrypt_checked(const uint8_t* enc, size_t len, const char* password,
+                                   uint8_t** out, size_t* out_len) {
+    if (out) *out = NULL;
+    if (out_len) *out_len = 0;
+    if (!enc || !password) return 1;
 #if defined(__APPLE__)
-    if (len < 44) { *out_len = 0; return NULL; }
+    if (len < 44) return 1;
     uint8_t key[32];
     CCKeyDerivationPBKDF(kCCPBKDF2, password, strlen(password), enc, 16, kCCPRFHmacAlgSHA256, 100000, key, 32);
     size_t ctlen = len - 44;
     uint8_t* pt = (uint8_t*)malloc(ctlen ? ctlen : 1);
-    if (!pt) { *out_len = 0; return NULL; }
+    if (!pt) return 2;
     if (gmb_aes_gcm_decrypt(key, enc + 16, NULL, 0, enc + 44, ctlen, enc + 28, pt) != 0) {
-        free(pt); *out_len = 0; return NULL;
+        free(pt);
+        return 2;
     }
-    *out_len = ctlen;
-    return pt;
+    if (out) *out = pt; else free(pt);
+    if (out_len) *out_len = ctlen;
+    return 0;
 #else
-    (void)enc; (void)len; (void)password; *out_len = 0; return NULL;
+    return len < 44 ? 1 : 2;
 #endif
+}
+
+uint8_t* gmb_aes_decrypt_password(const uint8_t* enc, size_t len, const char* password, size_t* out_len) {
+    uint8_t* out = NULL;
+    size_t olen = 0;
+    int rc = gmb_crypto_aes_decrypt_checked(enc, len, password, &out, &olen);
+    if (out_len) *out_len = rc == 0 ? olen : 0;
+    if (rc != 0) { free(out); return NULL; }
+    return out;
 }
 
 /* ==================== ChaCha20-Poly1305 AEAD (RFC 8439) ==================== */

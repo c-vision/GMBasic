@@ -16,12 +16,6 @@ namespace CommonLib;
 /// </summary>
 public static class CryptoUtils
 {
-    private const int AesKeySizeBits = 256;
-    private const int AesNonceSizeBytes = 12;
-    private const int AesTagSizeBytes = 16;
-    private const int Pbkdf2Iterations = 100000;
-    private const int SaltSizeBytes = 16;
-
     /// <summary>Byte casuali crittograficamente sicuri (RNG del runtime C).</summary>
     public static byte[] CoreRandomCryptoBytes(int count) => CoreGetRandomBytes(count);
 
@@ -75,10 +69,11 @@ public static class CryptoUtils
 
     public static byte[] CoreAesDecrypt(byte[] encryptedData, string password)
     {
-        if (encryptedData.Length < SaltSizeBytes + AesNonceSizeBytes + AesTagSizeBytes)
+        var rc = CryptoNative.AesDecryptChecked(encryptedData, (nuint)encryptedData.Length,
+            password, out var p, out var n);
+        if (rc == 1)
             throw new ArgumentException("Invalid encrypted data format or length.", nameof(encryptedData));
-        var p = CryptoNative.AesDecryptPassword(encryptedData, (nuint)encryptedData.Length, password, out var n);
-        if (p == IntPtr.Zero) throw new AuthenticationTagMismatchException();
+        if (rc != 0 || p == IntPtr.Zero) throw new AuthenticationTagMismatchException();
         return CryptoNative.TakeBytes(p, n);
     }
 

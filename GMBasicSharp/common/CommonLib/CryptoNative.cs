@@ -108,6 +108,14 @@ internal static class CryptoNative
     internal static extern IntPtr AesDecryptPassword(byte[] data, nuint len,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string password, out nuint outLen);
 
+    [DllImport(Lib, EntryPoint = "gmb_crypto_aes_decrypt_checked", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_aes_decrypt_checked(byte[] data, nuint len,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string password, out IntPtr outPtr, out nuint outLen);
+
+    internal static int AesDecryptChecked(byte[] data, nuint len, string password,
+        out IntPtr outPtr, out nuint outLen)
+        => p_aes_decrypt_checked(data, len, password, out outPtr, out outLen);
+
     [DllImport(Lib, EntryPoint = "gmb_password_hash", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr PasswordHash([MarshalAs(UnmanagedType.LPUTF8Str)] string? password);
 

@@ -57,6 +57,7 @@ public class CryptoCBackedTests
         var enc = CryptoUtils.CoreAesEncrypt(plain, "pass");
         Assert.Equal(plain, CryptoUtils.CoreAesDecrypt(enc, "pass"));
         Assert.Throws<AuthenticationTagMismatchException>(() => CryptoUtils.CoreAesDecrypt(enc, "altra"));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.CoreAesDecrypt(new byte[10], "pass"));
 
         var b = new byte[] { 0, 1, 2, 253, 254, 255 };
         Assert.Equal(b, CryptoUtils.CoreFromBase64(CryptoUtils.CoreToBase64(b)));

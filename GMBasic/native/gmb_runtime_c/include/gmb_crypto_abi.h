@@ -26,6 +26,10 @@ int   gmb_crypto_hmac_named(const char* algorithm,
                             const unsigned char* msg, size_t msg_len,
                             unsigned char* out, size_t out_cap);
 
+/* AES-GCM password decrypt con status: 0 ok, 1 formato troppo corto/invalido, 2 auth fallita. */
+int   gmb_crypto_aes_decrypt_checked(const unsigned char* enc, size_t len, const char* password,
+                                     unsigned char** out, size_t* out_len);
+
 /* Hash/HMAC aggiunti per CommonLib.CryptoUtils (BouncyCastle rimosso da hash/HMAC). */
 void  gmb_sha224(const unsigned char* data, size_t len, unsigned char* out28);
 void  gmb_sha384(const unsigned char* data, size_t len, unsigned char* out48);

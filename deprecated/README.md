@@ -1320,3 +1320,13 @@ il diff col kernel C e per d/h/n/s ritorna i tick con arrotondamento ties-to-eve
 marshalling e `DateUtils` converte solo in `TimeSpan`/`long`. Originale già in
 `deprecated/commonlib/datetime/DateUtils.cs`. Verifica: `DateUtilsCBackedTests` 2/2
 (aggiunti `D` maiuscolo, h/n/s con TimeSpan); build standard verdi.
+
+## commonlib/crypto/ — AES-GCM password decrypt con status nel runtime C
+
+`CryptoUtils.CoreAesDecrypt` non controlla più in managed la lunghezza minima
+`salt(16)+nonce(12)+tag(16)` né i costanti privati AES: `gmb_crypto_aes_decrypt_checked`
+(`gmb_aes.c`) distingue formato invalido (1 → `ArgumentException`) da auth fallita (2 →
+`AuthenticationTagMismatchException`) e ritorna il buffer plaintext; `gmb_aes_decrypt_password`
+delega allo stesso helper. `CryptoNative.AesDecryptChecked` fa il marshalling. Originale già
+in `deprecated/commonlib/crypto/CryptoUtils.cs`. Verifica: `CryptoCBackedTests` 5/5
+(aggiunto input cifrato troppo corto); build standard verdi.
