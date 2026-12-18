@@ -26,6 +26,18 @@ internal static class TimeSeriesNative
 
     [DllImport(Lib, EntryPoint = "gmb_tsf_moving_average", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeMovingAverage(double[] data, long n, long window, out long outLen);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_series", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckSeries(double[]? data, int n, int minLen);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_window", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckWindow(double[]? data, int n, int window, int minWindow);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_ema", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckEma(double[]? data, int n, double alpha);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_difference", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckDifference(double[]? data, int order);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_lag", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckLag(double[]? data, int n, int lag);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_season", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckSeason(double[]? data, int n, int season);
     [DllImport(Lib, EntryPoint = "gmb_tsf_ema", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeEma(double[] data, long n, double alpha, out long outLen);
     [DllImport(Lib, EntryPoint = "gmb_tsf_returns", CallingConvention = CallingConvention.Cdecl)]
@@ -197,6 +209,14 @@ internal static class TimeSeriesNative
     }
 
     private static void Begin() { try { NativeClearError(); } catch { /* non fatale */ } }
+
+    internal static int CheckSeries(double[]? data, int n, int minLen) => NativeCheckSeries(data, n, minLen);
+    internal static int CheckWindow(double[]? data, int n, int window, int minWindow)
+        => NativeCheckWindow(data, n, window, minWindow);
+    internal static int CheckEma(double[]? data, int n, double alpha) => NativeCheckEma(data, n, alpha);
+    internal static int CheckDifference(double[]? data, int order) => NativeCheckDifference(data, order);
+    internal static int CheckLag(double[]? data, int n, int lag) => NativeCheckLag(data, n, lag);
+    internal static int CheckSeason(double[]? data, int n, int season) => NativeCheckSeason(data, n, season);
 
     internal static double[] MovingAverage(double[] data, int window)
     {

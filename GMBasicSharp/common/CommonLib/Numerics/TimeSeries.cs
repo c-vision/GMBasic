@@ -36,9 +36,12 @@ public static partial class Numerics
 {
     public static double[] MovingAverage(double[] data, int window)
     {
-        ArgumentNullException.ThrowIfNull(data);
-        if (window < 1) throw new ArgumentException("La finestra deve essere almeno 1.", nameof(window));
-        if (data.Length < window) throw new ArgumentException("La serie è troppo corta per la finestra richiesta.");
+        switch (TimeSeriesNative.CheckWindow(data, data?.Length ?? 0, window, 1))
+        {
+            case 1: throw new ArgumentNullException(nameof(data));
+            case 2: throw new ArgumentException("La finestra deve essere almeno 1.", nameof(window));
+            case 3: throw new ArgumentException("La serie è troppo corta per la finestra richiesta.");
+        }
         return TimeSeriesNative.MovingAverage(data, window);
     }
 
@@ -56,8 +59,11 @@ public static partial class Numerics
     /// </example>
     public static double[] Ema(double[] data, double alpha)
     {
-        if (data == null || data.Length == 0) throw new ArgumentException("Dati vuoti.");
-        if (alpha is <= 0 or > 1) throw new ArgumentException("Alpha deve essere in (0,1].");
+        switch (TimeSeriesNative.CheckEma(data, data?.Length ?? 0, alpha))
+        {
+            case 1: throw new ArgumentException("Dati vuoti.");
+            case 2: throw new ArgumentException("Alpha deve essere in (0,1].");
+        }
         return TimeSeriesNative.Ema(data, alpha);
     }
 
@@ -100,8 +106,11 @@ public static partial class Numerics
     /// </example>
     public static double[] Difference(double[] data, int order = 1)
     {
-        if (data == null) throw new ArgumentNullException(nameof(data));
-        if (order < 1) throw new ArgumentException("L'ordine deve essere >= 1.");
+        switch (TimeSeriesNative.CheckDifference(data, order))
+        {
+            case 1: throw new ArgumentNullException(nameof(data));
+            case 2: throw new ArgumentException("L'ordine deve essere >= 1.");
+        }
         return TimeSeriesNative.Difference(data, order);
     }
 
@@ -118,7 +127,8 @@ public static partial class Numerics
     /// </example>
     public static double[] Returns(double[] data, string type = "SIMPLE")
     {
-        if (data == null) throw new ArgumentNullException(nameof(data));
+        if (TimeSeriesNative.CheckSeries(data, data?.Length ?? 0, 0) != 0)
+            throw new ArgumentNullException(nameof(data));
         var log = type.Equals("LOG", StringComparison.InvariantCultureIgnoreCase);
         return TimeSeriesNative.Returns(data, log);
     }
@@ -152,8 +162,11 @@ public static partial class Numerics
     /// </example>
     public static double Autocorrelation(double[] data, int lag = 1)
     {
-        if (data == null) throw new ArgumentNullException(nameof(data));
-        if (lag < 1 || lag >= data.Length) throw new ArgumentException("Lag non valido.");
+        switch (TimeSeriesNative.CheckLag(data, data?.Length ?? 0, lag))
+        {
+            case 1: throw new ArgumentNullException(nameof(data));
+            case 2: throw new ArgumentException("Lag non valido.");
+        }
         return TimeSeriesNative.Autocorrelation(data, lag);
     }
 
@@ -170,9 +183,11 @@ public static partial class Numerics
     /// </example>
     public static double[] Deseasonalize(double[] data, int seasonLength)
     {
-        ArgumentNullException.ThrowIfNull(data);
-        if (seasonLength < 2 || seasonLength > data.Length / 2)
-            throw new ArgumentException("Periodo non valido per la destagionalizzazione.");
+        switch (TimeSeriesNative.CheckSeason(data, data?.Length ?? 0, seasonLength))
+        {
+            case 1: throw new ArgumentNullException(nameof(data));
+            case 2: throw new ArgumentException("Periodo non valido per la destagionalizzazione.");
+        }
         return TimeSeriesNative.Deseasonalize(data, seasonLength);
     }
 
@@ -192,9 +207,11 @@ public static partial class Numerics
     /// </example>
     public static double[,] Decompose(double[] data, int seasonLength)
     {
-        ArgumentNullException.ThrowIfNull(data);
-        if (seasonLength < 2 || seasonLength > data.Length / 2)
-            throw new ArgumentException("Periodo non valido per la decomposizione.");
+        switch (TimeSeriesNative.CheckSeason(data, data?.Length ?? 0, seasonLength))
+        {
+            case 1: throw new ArgumentNullException(nameof(data));
+            case 2: throw new ArgumentException("Periodo non valido per la decomposizione.");
+        }
         var n = data.Length;
         var flat = TimeSeriesNative.DecomposeMatrix(data, seasonLength);
         var result = new double[3, n];
@@ -235,7 +252,7 @@ public static partial class Numerics
     /// </example>
     public static (double min, double max) MinMax(double[] series)
     {
-        if (series == null || series.Length == 0)
+        if (TimeSeriesNative.CheckSeries(series, series?.Length ?? 0, 1) != 0)
             throw new ArgumentException("Serie vuota.");
         return TimeSeriesNative.MinMax(series);
     }

@@ -99,6 +99,13 @@ int gmb_tsf_johansen(const double* y_flat, int n_obs, int k, int lags,
 int gmb_tsf_hmm_fit(const double* x_flat, int n, int d, int k, int n_iter,
                     double* pi, double* a, double* means, double* covs, double* log_likelihood);
 
+int gmb_tsf_check_series(const double* data, int n, int min_len);
+int gmb_tsf_check_window(const double* data, int n, int window, int min_window);
+int gmb_tsf_check_ema(const double* data, int n, double alpha);
+int gmb_tsf_check_difference(const double* data, int order);
+int gmb_tsf_check_lag(const double* data, int n, int lag);
+int gmb_tsf_check_season(const double* data, int n, int season);
+
 /* Errore dell'ultima chiamata (stringa nel runtime; valida finché non viene sovrascritta). */
 const char*   gmb_tsf_last_error(void);
 void          gmb_tsf_clear_error(void);

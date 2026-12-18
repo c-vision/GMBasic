@@ -1624,3 +1624,15 @@ calcola solo `rows`/`cols` per il flatten e delega; `gmb_chi2con_flat` e
 vuota/invalida (parità con la facciata). Originale già in
 `deprecated/commonlib/numerics/StatsCommon.cs`. Verifica: `NumericsCBackedTests`
 31/31; build standard verdi.
+
+## commonlib/numerics/ — validazioni base TimeSeries nel runtime C
+
+`TimeSeries` delega al C le validazioni di `MovingAverage`, `Ema`, `Difference`,
+`Returns`, `Autocorrelation`, `Deseasonalize`, `Decompose` e `MinMax`:
+`gmb_ts_check_window`, `check_ema`, `check_difference`, `check_lag`,
+`check_season` (`gmb_timeseries.c`) e `gmb_stats_check_array` ritornano status
+espliciti, esposti da `gmb_tsf_check_*` (`gmb_ts_flat.c`/`.h`) e
+`TimeSeriesNative.CheckWindow/CheckEma/CheckDifference/CheckLag/CheckSeason/CheckSeries`;
+la facciata mappa gli status nelle stesse eccezioni. Originali già in
+`deprecated/commonlib/numerics/TimeSeries.cs` e `TimeSeriesNative.cs`. Verifica:
+`NumericsCBackedTests` + `NumericsPortedKernelsTests` 43/43; build standard verdi.

@@ -16,6 +16,38 @@ const char* gmb_ts_last_error(void) { return g_ts_err; }
 void gmb_ts_clear_error(void) { g_ts_err[0] = '\0'; }
 static void ts_err(const char* m) { snprintf(g_ts_err, sizeof(g_ts_err), "%s", m ? m : ""); }
 
+int gmb_ts_check_window(const double* data, int n, int window, int min_window)
+{
+    if (!data) return 1;
+    if (window < min_window) return 2;
+    if (n < window) return 3;
+    return 0;
+}
+int gmb_ts_check_ema(const double* data, int n, double alpha)
+{
+    if (!data || n <= 0) return 1;
+    if (alpha <= 0.0 || alpha > 1.0) return 2;
+    return 0;
+}
+int gmb_ts_check_difference(const double* data, int order)
+{
+    if (!data) return 1;
+    if (order < 1) return 2;
+    return 0;
+}
+int gmb_ts_check_lag(const double* data, int n, int lag)
+{
+    if (!data) return 1;
+    if (lag < 1 || lag >= n) return 2;
+    return 0;
+}
+int gmb_ts_check_season(const double* data, int n, int season)
+{
+    if (!data) return 1;
+    if (season < 2 || season > n / 2) return 2;
+    return 0;
+}
+
 gmb_double_t* gmb_ts_rollautocorr(gmb_double_t* series, gmb_int_t n, gmb_int_t period, gmb_int_t lag, gmb_int_t* out_len) {
     if (!series || n < period || period < lag + 1 || lag < 1) { ts_err("Dati, finestra o lag non validi."); *out_len = 0; return NULL; }
     gmb_int_t len = n - period + 1;

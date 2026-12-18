@@ -1647,6 +1647,11 @@ gmb_double_t* gmb_ts_rolldelta_order(gmb_double_t* series, gmb_int_t n, gmb_int_
 gmb_double_t* gmb_ts_moving_average(gmb_double_t* data, gmb_int_t n, gmb_int_t window, gmb_int_t* out_len);
 gmb_double_t* gmb_ts_ema(gmb_double_t* data, gmb_int_t n, double alpha, gmb_int_t* out_len);
 gmb_double_t* gmb_ts_returns(gmb_double_t* data, gmb_int_t n, int log_returns, gmb_int_t* out_len);
+int gmb_ts_check_window(const double* data, int n, int window, int min_window);
+int gmb_ts_check_ema(const double* data, int n, double alpha);
+int gmb_ts_check_difference(const double* data, int order);
+int gmb_ts_check_lag(const double* data, int n, int lag);
+int gmb_ts_check_season(const double* data, int n, int season);
 double gmb_ts_volatility(gmb_double_t* data, gmb_int_t n, int log_returns);
 double gmb_ts_autocorrelation(gmb_double_t* data, gmb_int_t n, gmb_int_t lag);
 gmb_double_t* gmb_ts_difference(gmb_double_t* data, gmb_int_t n, gmb_int_t order, gmb_int_t* out_len);

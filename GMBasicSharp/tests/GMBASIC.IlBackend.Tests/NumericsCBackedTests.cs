@@ -686,6 +686,26 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void TimeSeries_Validation_Guards_Are_In_C()
+    {
+        Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.MovingAverage(null!, 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MovingAverage([1.0, 2.0], 0));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MovingAverage([1.0], 2));
+        AssertClose(2.0, CommonLib.Numerics.MovingAverage([1.0, 3.0, 5.0], 2)[0]);
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Ema([], 0.5));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Ema([1.0], 0.0));
+        Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.Difference(null!));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Difference([1.0], 0));
+        Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.Returns(null!));
+        Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.Autocorrelation(null!));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Autocorrelation([1.0, 2.0], 2));
+        Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.Deseasonalize(null!, 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Deseasonalize([1.0, 2.0, 3.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Decompose([1.0, 2.0, 3.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MinMax([]));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));
