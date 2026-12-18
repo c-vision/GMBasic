@@ -7,7 +7,6 @@ public static partial class Numerics
 {
     public static double ChebEval(double x, double[] coef)
     {
-        if (coef.Length < 1) return double.NaN;
         return AnalysisNative.ChebEval(x, coef);
     }
 
@@ -23,9 +22,6 @@ public static partial class Numerics
 
     public static double PolyLs(double[] x, double[] y, int m, double[] coef)
     {
-        var n = Math.Min(x.Length, y.Length);
-        var p = m + 1;
-        if (n < 1 || m < 0 || p > 32) return 0.0;
         return AnalysisNative.PolyLs(x, y, m, coef);
     }
 
@@ -38,7 +34,6 @@ public static partial class Numerics
 
     public static (double R2, double Angle) RSquared(double[] data)
     {
-        if (data.Length <= 2) return (0.0, 0.0);
         return AnalysisNative.RSquared(data);
     }
 

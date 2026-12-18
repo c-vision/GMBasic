@@ -3338,6 +3338,7 @@ double gmb_fit_cheb_eval(double x, const double* coef, int m)
 {
     double b1 = 0.0, b2 = 0.0;
     int j;
+    if (!coef || m < 1) return NAN;
     for (j = m - 1; j >= 1; j--) {
         double b0 = 2.0 * x * b1 - b2 + coef[j];
         b2 = b1; b1 = b0;

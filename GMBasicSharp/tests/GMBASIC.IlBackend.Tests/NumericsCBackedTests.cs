@@ -457,6 +457,19 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Fitting_Guards_Are_In_C_Kernels()
+    {
+        Assert.True(double.IsNaN(CommonLib.Numerics.ChebEval(0.5, [])));
+        AssertClose(1.0, CommonLib.Numerics.ChebEval(0.5, [1.0]));
+        Assert.Equal(0.0, CommonLib.Numerics.PolyLs([], [], 2, new double[3]));
+        Assert.Equal(0.0, CommonLib.Numerics.PolyLs([1.0, 2.0], [3.0, 4.0], -1, []));
+        Assert.Equal(0.0, CommonLib.Numerics.PolyLs([1.0, 2.0], [3.0, 4.0], 32, new double[33]));
+        Assert.Equal((0.0, 0.0), CommonLib.Numerics.RSquared([]));
+        Assert.Equal((0.0, 0.0), CommonLib.Numerics.RSquared([1.0, 2.0]));
+        Assert.Equal(0.0, CommonLib.Numerics.RSquaredTest([]));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

@@ -1426,3 +1426,13 @@ vuota in `BoostPredict` (ABI senza lunghezza). Originali già in
 `deprecated/commonlib/numerics/Bo.cs` e `Boost.cs`. Verifica:
 `NumericsCBackedTests` 20/20 (aggiunti casi invalidi/default lr); build standard
 verdi.
+
+## commonlib/numerics/ — guardie Fitting nel runtime C
+
+`Fitting.ChebEval`, `PolyLs` e `RSquared` non duplicano più in managed le guardie già
+presenti nei kernel C: `gmb_fit_cheb_eval` (`gmb_math.c`) aggiunge il controllo
+`!coef || m < 1 → NAN`; `gmb_fit_poly_ls` e `gmb_fit_rsquared` gestiscono già input
+vuoti/invalidi con gli stessi valori restituiti. Resta solo l'adattamento delle
+lunghezze in `AnalysisNative.PolyLs` (`Math.Min`). Originale archiviato in
+`deprecated/commonlib/numerics/Fitting.cs`. Verifica: `NumericsCBackedTests` 20/20 +
+test PolyLs/RSquared 23/23; build standard verdi.
