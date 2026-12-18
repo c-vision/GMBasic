@@ -490,6 +490,38 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Stats_Distribution_Domain_Guards_Are_In_C_Kernels()
+    {
+        Assert.Equal(0.0, CommonLib.Numerics.LognormalPdf(0, 0, 1));
+        Assert.Equal(0.0, CommonLib.Numerics.LognormalCdf(0, 1, 0));
+        Assert.Equal(0.0, CommonLib.Numerics.ChiPdf(0, 1));
+        Assert.Equal(0.0, CommonLib.Numerics.ChiCdf(3, -1));
+        Assert.Equal(0.0, CommonLib.Numerics.ChiSquaredPdf(0, 1));
+        Assert.True(double.IsNaN(CommonLib.Numerics.BetaPdf(0, 1, 0.5)));
+        Assert.Equal(0.0, CommonLib.Numerics.BetaPdf(2, 3, 2));
+        Assert.True(double.IsNaN(CommonLib.Numerics.WeibullPdf(0, 1, 0.5)));
+        Assert.Equal(0.0, CommonLib.Numerics.WeibullCdf(1, 1, -1));
+        Assert.True(double.IsNaN(CommonLib.Numerics.FPdf(0, 1, 1)));
+        Assert.Equal(0.0, CommonLib.Numerics.FCdf(1, 1, -1));
+        Assert.Equal(0.0, CommonLib.Numerics.ExponentialPdf(0, 1));
+        Assert.True(double.IsNaN(CommonLib.Numerics.NcBetaPdf(0, 1, 0, 0.5)));
+        Assert.Equal(0.0, CommonLib.Numerics.NcChi2Cdf(1, 1, 0));
+        AssertClose(0.5, CommonLib.Numerics.NcTCdf(1, 0, 0));
+        Assert.True(double.IsNaN(CommonLib.Numerics.NcTPdf(0, 1, 0)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.ZTPoissonPmf(0, 1)));
+        Assert.Equal(0.0, CommonLib.Numerics.ZTPoissonCdf(2, 0));
+        Assert.True(double.IsNaN(CommonLib.Numerics.ParetoCdf(1, 0, 2)));
+        Assert.Equal(0.0, CommonLib.Numerics.ParetoPdf(1, 0, 2));
+        Assert.True(double.IsNaN(CommonLib.Numerics.LogisticCdf(0, 0, 0.5)));
+        Assert.Equal(0.0, CommonLib.Numerics.TriangularCdf(0, 1, 2, -1));
+        Assert.Equal(1.0, CommonLib.Numerics.TriangularSf(0, 1, 2, -1));
+        Assert.Equal(0.0, CommonLib.Numerics.PoissonPmf(0, 1));
+        Assert.Equal(0.0, CommonLib.Numerics.GeometricPmf(0.5, 0));
+        Assert.Equal(0.0, CommonLib.Numerics.NegativeBinomialPmf(2, 0.5, -1));
+        Assert.True(double.IsNaN(CommonLib.Numerics.UniformCdf(1, 1, 0.5)));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

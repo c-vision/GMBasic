@@ -73,13 +73,11 @@ public static partial class Numerics
 
     public static double UniformCdf(double a, double b, double x)
     {
-        // Il kernel normalizza b<=a a 0; il C# pubblico è sempre stato NaN: guardia conservata.
-        if (b <= a) return double.NaN;
         return StatsDistNative.UniformCdf(a, b, x);
     }
 
     public static double UniformSf(double a, double b, double x)
-        => b <= a ? double.NaN : StatsDistNative.UniformSf(a, b, x);
+        => StatsDistNative.UniformSf(a, b, x);
 
     public static double UniformIsf(double p, double a, double b)
         => StatsDistNative.UniformIsf(a, b, p);

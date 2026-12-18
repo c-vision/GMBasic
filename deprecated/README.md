@@ -1448,3 +1448,16 @@ inoltro a `SpecialNative`; originali in `deprecated/commonlib/numerics/Special.c
 Verifica: `NumericsCBackedTests` + `SciPySpecialTests` (escluso il test PCode
 `PCode_Dispatches_Vector_Metrics` per cache `gmbmath`/`ofx_vector_create` mancante)
 27/27; build standard verdi.
+
+## commonlib/numerics/ — guardie distribuzioni Stats/StatsInverse nei kernel C
+
+`Stats` e `StatsInverse` non duplicano più in managed le guardie di dominio delle
+distribuzioni già presenti nei kernel (`gmb_math.c`): rimosse le guardie/reindirizzi
+per lognormale, chi, chi-quadro, beta, Weibull, F, esponenziale, Pareto, logistica,
+triangolare, Poisson, geometrica, binomiale negativa, ZTPoisson e non-centrali;
+restano solo le eccezioni tipate dell'API (`ArgumentOutOfRangeException`/`ArgumentException`)
+e l'adattamento d'ordine `StatsDistNative`. `gmb_dist_pareto_cdf`,
+`gmb_dist_logistic_cdf` e `gmb_dist_uniform_cdf` ora ritornano `NaN` su parametri
+invalidi (parità con la facciata); `gmb_dstf_uniform_sf` inoltra direttamente.
+Originali in `deprecated/commonlib/numerics/Stats.cs` e `StatsInverse.cs`. Verifica:
+`NumericsCBackedTests` + `SciPyStatsInverseTests` 35/35; build standard verdi.

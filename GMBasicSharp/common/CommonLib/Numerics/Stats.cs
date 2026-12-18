@@ -280,7 +280,6 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.LognormalPdf(0, 1, 1.0);</example>
     public static double LognormalPdf(double mu, double sigma, double x)
     {
-        if (sigma <= 0 || x <= 0) return 0.0;
         return StatsDistNative.LognormalPdf(mu, sigma, x);
     }
 
@@ -294,7 +293,6 @@ public static partial class Numerics
     /// <example>double cdf = Numerics.LognormalCdf(0, 1, 1.0);</example>
     public static double LognormalCdf(double mu, double sigma, double x)
     {
-        if (x <= 0) return 0.0;
         return StatsDistNative.LognormalCdf(mu, sigma, x);
     }
 
@@ -307,7 +305,6 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.ChiPdf(3, 1.0);</example>
     public static double ChiPdf(double freedom, double x)
     {
-        if (freedom <= 0 || x < 0) return 0.0;
         return StatsDistNative.ChiPdf(freedom, x);
     }
 
@@ -322,13 +319,13 @@ public static partial class Numerics
     public static double ChiCdf(double freedom, double x)
     {
         if (freedom <= 0) throw new ArgumentOutOfRangeException(nameof(freedom));
-        return x < 0 ? 0.0 : StatsDistNative.ChiCdf(freedom, x);
+        return StatsDistNative.ChiCdf(freedom, x);
     }
     /// <summary>Funzione di sopravvivenza Chi (1 - CDF).</summary>
     public static double ChiSf(double k, double x)
     {
         if (k <= 0) throw new ArgumentOutOfRangeException(nameof(k));
-        return x < 0 ? 1.0 : StatsDistNative.ChiSf(k, x);
+        return StatsDistNative.ChiSf(k, x);
     }
 
 
@@ -341,7 +338,6 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.ChiSquaredPdf(3, 1.0);</example>
     public static double ChiSquaredPdf(double freedom, double x)
     {
-        if (freedom <= 0 || x < 0) return 0.0;
         return StatsDistNative.Chi2Pdf(freedom, x);
     }
 
@@ -356,21 +352,17 @@ public static partial class Numerics
     public static double ChiSquaredCdf(double freedom, double x)
     {
         if (freedom <= 0) throw new ArgumentOutOfRangeException(nameof(freedom));
-        return x < 0 ? 0.0 : StatsDistNative.Chi2Cdf(freedom, x);
+        return StatsDistNative.Chi2Cdf(freedom, x);
     }
 
 
     public static double NcBetaPdf(double a, double b, double nc, double x)
     {
-        if (a <= 0 || b <= 0 || nc < 0) return double.NaN;
         return StatsDistNative.NcBetaPdf(a, b, nc, x);
     }
 
     public static double NcBetaCdf(double a, double b, double nc, double x)
     {
-        if (a <= 0 || b <= 0 || nc < 0) return double.NaN;
-        if (x <= 0) return 0;
-        if (x >= 1) return 1;
         return StatsDistNative.NcBetaCdf(a, b, nc, x);
     }
 
@@ -378,28 +370,22 @@ public static partial class Numerics
 
     public static double NcGammaPdf(double shape, double nc, double x)
     {
-        if (shape <= 0 || nc < 0) return double.NaN;
         return StatsDistNative.NcGammaPdf(shape, nc, x);
     }
 
     public static double NcGammaCdf(double shape, double nc, double x)
     {
-        if (shape <= 0 || nc < 0) return double.NaN;
-        if (x <= 0) return 0;
         return StatsDistNative.NcGammaCdf(shape, nc, x);
     }
 
     public static double NcGammaSf(double shape, double nc, double x) => StatsDistNative.NcGammaSf(shape, nc, x);
     public static double NcChi2Pdf(double df, double nc, double x)
     {
-        if (df <= 0 || nc < 0 || x < 0) return double.NaN;
         return StatsDistNative.NcChi2Pdf(df, nc, x);
     }
 
     public static double NcChi2Cdf(double df, double nc, double x)
     {
-        if (df <= 0 || nc < 0) return double.NaN;
-        if (x <= 0) return 0;
         return StatsDistNative.NcChi2Cdf(df, nc, x);
     }
 
@@ -407,15 +393,11 @@ public static partial class Numerics
 
     public static double NcFPdf(double d1, double d2, double nc, double x)
     {
-        if (d1 <= 0 || d2 <= 0 || nc < 0) return double.NaN;
-        if (x <= 0) return 0;
         return StatsDistNative.NcFPdf(d1, d2, nc, x);
     }
 
     public static double NcFCdf(double d1, double d2, double nc, double x)
     {
-        if (d1 <= 0 || d2 <= 0 || nc < 0) return double.NaN;
-        if (x <= 0) return 0;
         return StatsDistNative.NcFCdf(d1, d2, nc, x);
     }
 
@@ -423,15 +405,11 @@ public static partial class Numerics
 
     public static double NcTCdf(double df, double nc, double x)
     {
-        if (df <= 0) return double.NaN;
-        if (nc == 0) return StudentTCdf(df, x);
         return StatsDistNative.NcTCdf(df, nc, x);
     }
 
     public static double NcTPdf(double df, double nc, double x)
     {
-        if (df <= 0) return double.NaN;
-        if (nc == 0) return StudentTPdf(df, x);
         return StatsDistNative.NcTPdf(df, nc, x);
     }
 
@@ -451,15 +429,11 @@ public static partial class Numerics
 
     public static double ZTPoissonPmf(double lambda, int k)
     {
-        if (lambda <= 0) return double.NaN;
-        if (k < 1) return 0.0;
         return StatsDistNative.ZTPoissonPmf(lambda, k);
     }
 
     public static double ZTPoissonCdf(double lambda, int k)
     {
-        if (lambda <= 0) return double.NaN;
-        if (k < 1) return 0.0;
         return StatsDistNative.ZTPoissonCdf(lambda, k);
     }
 
@@ -592,8 +566,6 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.BetaPdf(2, 5, 0.5);</example>
     public static double BetaPdf(double a, double b, double x)
     {
-        if (a <= 0 || b <= 0) return double.NaN;
-        if (x is < 0 or > 1) return 0.0;
         return StatsDistNative.BetaPdf(a, b, x);
     }
 
@@ -607,17 +579,11 @@ public static partial class Numerics
     /// <example>double cdf = Numerics.BetaCdf(2, 5, 0.5);</example>
     public static double BetaCdf(double a, double b, double x)
     {
-        if (a <= 0 || b <= 0) return double.NaN;
-        if (x <= 0) return 0.0;
-        if (x >= 1) return 1.0;
         return StatsDistNative.BetaCdf(a, b, x);
     }
     /// <summary>Funzione di sopravvivenza Beta (1 - CDF).</summary>
     public static double BetaSf(double a, double b, double x)
     {
-        if (a <= 0 || b <= 0) return double.NaN;
-        if (x <= 0) return 1.0;
-        if (x >= 1) return 0.0;
         return StatsDistNative.BetaSf(a, b, x);
     }
 
@@ -660,8 +626,7 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.WeibullPdf(1.5, 1.0, 0.5);</example>
     public static double WeibullPdf(double shape, double scale, double x)
     {
-        if (shape <= 0 || scale <= 0) return double.NaN;
-        return x < 0 ? 0.0 : StatsDistNative.WeibullPdf(shape, scale, x);
+        return StatsDistNative.WeibullPdf(shape, scale, x);
     }
 
     /// <summary>
@@ -674,8 +639,7 @@ public static partial class Numerics
     /// <example>double cdf = Numerics.WeibullCdf(1.5, 1.0, 0.5);</example>
     public static double WeibullCdf(double shape, double scale, double x)
     {
-        if (shape <= 0 || scale <= 0) return double.NaN;
-        return x < 0 ? 0.0 : StatsDistNative.WeibullCdf(shape, scale, x);
+        return StatsDistNative.WeibullCdf(shape, scale, x);
     }
 
     /// <summary>
@@ -688,8 +652,7 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.FPdf(5, 10, 2.0);</example>
     public static double FPdf(double d1, double d2, double x)
     {
-        if (d1 <= 0 || d2 <= 0) return double.NaN;
-        return x < 0 ? 0.0 : StatsDistNative.FPdf(d1, d2, x);
+        return StatsDistNative.FPdf(d1, d2, x);
     }
 
     /// <summary>
@@ -702,8 +665,7 @@ public static partial class Numerics
     /// <example>double cdf = Numerics.FCdf(5, 10, 2.0);</example>
     public static double FCdf(double d1, double d2, double x)
     {
-        if (d1 <= 0 || d2 <= 0) return double.NaN;
-        return x < 0 ? 0.0 : StatsDistNative.FCdf(d1, d2, x);
+        return StatsDistNative.FCdf(d1, d2, x);
     }
 
     /// <summary>
@@ -715,7 +677,6 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.ExponentialPdf(1.0, 0.5);</example>
     public static double ExponentialPdf(double rate, double x)
     {
-        if (rate <= 0 || x < 0) return 0.0;
         return StatsDistNative.ExpPdf(rate, x);
     }
 
@@ -730,7 +691,7 @@ public static partial class Numerics
     public static double ExponentialCdf(double rate, double x)
     {
         if (rate <= 0) throw new ArgumentOutOfRangeException(nameof(rate));
-        return x < 0 ? 0.0 : StatsDistNative.ExpCdf(rate, x);
+        return StatsDistNative.ExpCdf(rate, x);
     }
 
     /// <summary>
@@ -743,15 +704,12 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.ParetoPdf(1.0, 2.0, 2.0);</example>
     public static double ParetoCdf(double scale, double shape, double x)
     {
-        if (scale <= 0 || shape <= 0) return double.NaN;
-        if (x <= scale) return 0.0;
         return StatsDistNative.ParetoCdf(scale, shape, x);
     }
 
     public static double ParetoPdf(double scale, double shape, double x)
     {
-        if (scale <= 0 || shape <= 0) return 0.0;
-        return x < scale ? 0.0 : StatsDistNative.ParetoPdf(scale, shape, x);
+        return StatsDistNative.ParetoPdf(scale, shape, x);
     }
 
     /// <summary>
@@ -765,12 +723,11 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.LogisticPdf(0, 1, 0.5);</example>
     public static double LogisticCdf(double mu, double s, double x)
     {
-        if (s <= 0) return double.NaN;
         return StatsDistNative.LogisticCdf(mu, s, x);
     }
 
     public static double LogisticSf(double mu, double s, double x)
-        => s <= 0 ? double.NaN : StatsDistNative.LogisticSf(mu, s, x);
+        => StatsDistNative.LogisticSf(mu, s, x);
 
     public static double LogisticPdf(double mean, double scale, double x)
     {
@@ -789,17 +746,11 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.TriangularPdf(0, 5, 10, 5);</example>
     public static double TriangularCdf(double min, double mode, double max, double x)
     {
-        if (max <= min || mode < min || mode > max) return double.NaN;
-        if (x <= min) return 0.0;
-        if (x >= max) return 1.0;
         return StatsDistNative.TriangularCdf(min, max, mode, x);
     }
 
     public static double TriangularSf(double min, double mode, double max, double x)
     {
-        if (max <= min || mode < min || mode > max) return double.NaN;
-        if (x <= min) return 1.0;
-        if (x >= max) return 0.0;
         return StatsDistNative.TriangularSf(min, max, mode, x);
     }
 
@@ -886,7 +837,6 @@ public static partial class Numerics
     /// <example>double pmf = Numerics.PoissonPmf(2.5, 3);</example>
     public static double PoissonPmf(double lambda, int k)
     {
-        if (lambda <= 0 || k < 0) return 0.0;
         return StatsDistNative.PoissonPmf(lambda, k);
     }
 
@@ -901,7 +851,7 @@ public static partial class Numerics
     public static double GeometricPmf(double p, int k)
     {
         if (p is < 0 or > 1) throw new ArgumentException("La probabilità p deve essere tra 0 e 1.");
-        return k <= 0 ? 0.0 : StatsDistNative.GeometricPmf(p, k);
+        return StatsDistNative.GeometricPmf(p, k);
     }
 
     /// <summary>
@@ -923,7 +873,7 @@ public static partial class Numerics
         // il caso r>1 e p valido falliva SEMPRE dentro MathNet con un messaggio fuorviante,
         // mascherando che i due argomenti erano scambiati. Scoperto scrivendo il primo vero
         // programma di verifica per StdLib.Runtime.MathFunctions.NegativeBinomialPmf.
-        return k < 0 ? 0.0 : StatsDistNative.NegBinomPmf(r, p, k);
+        return StatsDistNative.NegBinomPmf(r, p, k);
     }
 
     /// <summary>

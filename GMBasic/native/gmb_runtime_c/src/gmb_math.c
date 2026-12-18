@@ -1155,7 +1155,8 @@ double gmb_dist_pareto_pdf(double xm, double alpha, double x) {
     return alpha * pow(xm, alpha) / pow(x, alpha + 1);
 }
 double gmb_dist_pareto_cdf(double xm, double alpha, double x) {
-    if (alpha <= 0 || xm <= 0 || x < xm) return 0;
+    if (alpha <= 0 || xm <= 0) return NAN;
+    if (x < xm) return 0;
     return 1 - pow(xm / x, alpha);
 }
 double gmb_dist_logistic_pdf(double mu, double s, double x) {
@@ -1165,7 +1166,7 @@ double gmb_dist_logistic_pdf(double mu, double s, double x) {
     return e / (s * (1 + e) * (1 + e));
 }
 double gmb_dist_logistic_cdf(double mu, double s, double x) {
-    if (s <= 0) return 0;
+    if (s <= 0) return NAN;
     return 1 / (1 + exp(-(x - mu) / s));
 }
 double gmb_dist_triangular_pdf(double a, double b, double c, double x) {
@@ -1189,7 +1190,7 @@ double gmb_dist_uniform_pdf(double a, double b, double x) {
     return (x >= a && x <= b) ? 1.0 / (b - a) : 0;
 }
 double gmb_dist_uniform_cdf(double a, double b, double x) {
-    if (b <= a) return 0;
+    if (b <= a) return NAN;
     if (x <= a) return 0;
     if (x >= b) return 1;
     return (x - a) / (b - a);
