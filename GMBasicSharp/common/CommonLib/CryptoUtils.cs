@@ -243,23 +243,26 @@ public static class CryptoUtils
 
     private static byte[] ChaCha20Xor(byte[] data, byte[] key, byte[] nonce)
     {
-        if (key.Length != 32) throw new ArgumentException("ChaCha20 requires a 32-byte key.", nameof(key));
-        if (nonce.Length != 12) throw new ArgumentException("ChaCha20 requires a 12-byte nonce.", nameof(nonce));
         var output = new byte[data.Length];
-        CryptoNative.ChaCha20Xor(key, nonce, data, (nuint)data.Length, output);
+        var rc = CryptoNative.ChaCha20Checked(key, (nuint)key.Length, nonce, (nuint)nonce.Length,
+            data, (nuint)data.Length, output);
+        if (rc == 1) throw new ArgumentException("ChaCha20 requires a 32-byte key.", nameof(key));
+        if (rc == 2) throw new ArgumentException("ChaCha20 requires a 12-byte nonce.", nameof(nonce));
+        if (rc != 0) throw new CryptographicException("ChaCha20 failed.");
         return output;
     }
 
     public static (byte[] ciphertext, byte[] tag) CoreChaCha20Poly1305Encrypt(
         byte[] plaintext, byte[] key, byte[] nonce, byte[]? aad = null)
     {
-        if (key.Length != 32) throw new ArgumentException("ChaCha20-Poly1305 requires a 32-byte key.", nameof(key));
-        if (nonce.Length != 12) throw new ArgumentException("ChaCha20-Poly1305 requires a 12-byte nonce.", nameof(nonce));
         var ct = new byte[plaintext.Length];
         var tag = new byte[16];
         var a = aad ?? Array.Empty<byte>();
-        var rc = CryptoNative.ChaCha20Poly1305Encrypt(key, nonce, a, (nuint)a.Length,
+        var rc = CryptoNative.ChaCha20Poly1305EncryptChecked(key, (nuint)key.Length,
+            nonce, (nuint)nonce.Length, a, (nuint)a.Length,
             plaintext, (nuint)plaintext.Length, ct, tag);
+        if (rc == 1) throw new ArgumentException("ChaCha20-Poly1305 requires a 32-byte key.", nameof(key));
+        if (rc == 2) throw new ArgumentException("ChaCha20-Poly1305 requires a 12-byte nonce.", nameof(nonce));
         if (rc != 0) throw new CryptographicException("ChaCha20-Poly1305 encryption failed.");
         return (ct, tag);
     }
@@ -267,11 +270,11 @@ public static class CryptoUtils
     public static byte[]? CoreChaCha20Poly1305Decrypt(
         byte[] ciphertext, byte[] tag, byte[] key, byte[] nonce, byte[]? aad = null)
     {
-        if (key.Length != 32 || nonce.Length != 12 || tag.Length != 16) return null;
         var pt = new byte[ciphertext.Length];
         var a = aad ?? Array.Empty<byte>();
-        var rc = CryptoNative.ChaCha20Poly1305Decrypt(key, nonce, a, (nuint)a.Length,
-            ciphertext, (nuint)ciphertext.Length, tag, pt);
+        var rc = CryptoNative.ChaCha20Poly1305DecryptChecked(key, (nuint)key.Length,
+            nonce, (nuint)nonce.Length, a, (nuint)a.Length,
+            ciphertext, (nuint)ciphertext.Length, tag, (nuint)tag.Length, pt);
         return rc == 0 ? pt : null;
     }
 }

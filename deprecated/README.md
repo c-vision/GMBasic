@@ -1362,3 +1362,15 @@ ritornando 1/0 + buffer heap; `CryptoNative.Base64DecodeChecked` fa il marshalli
 solo il `FormatException` managed sul fallimento. Originale già in
 `deprecated/commonlib/crypto/CryptoUtils.cs`. Verifica: `CryptoCBackedTests` 5/5
 (aggiunti Base64 vuoto e con spazi/padding); build standard verdi.
+
+## commonlib/crypto/ — validazione ChaCha20/Poly1305 nel runtime C
+
+`CryptoUtils` non controlla più in managed le lunghezze chiave (32), nonce (12) e tag
+(16) né decide il fallimento AEAD: `gmb_crypto_chacha20_checked`,
+`gmb_crypto_chacha20poly1305_encrypt_checked` e
+`gmb_crypto_chacha20poly1305_decrypt_checked` (`gmb_crypto_abi.c`) validano i formati e
+invocano i kernel C ritornando status espliciti (1 key, 2 nonce, 3 tag, 4 cifratura,
+5 auth); `CryptoNative` fa il marshalling e `CryptoUtils` mappa gli status in
+`ArgumentException`/`CryptographicException`/null. Originale già in
+`deprecated/commonlib/crypto/CryptoUtils.cs`. Verifica: `CryptoCBackedTests` 5/5
+(aggiunti key/nonce/tag invalidi); build standard verdi.

@@ -124,3 +124,40 @@ int gmb_crypto_keygen_named(const char* algorithm, int key_size, const char* cur
     if (out_kind) *out_kind = is_ec ? 1 : 2;
     return 0;
 }
+
+int gmb_crypto_chacha20_checked(const unsigned char* key, size_t key_len,
+                                const unsigned char* nonce, size_t nonce_len,
+                                const unsigned char* data, size_t len, unsigned char* out)
+{
+    if (!key || key_len != 32) return 1;
+    if (!nonce || nonce_len != 12) return 2;
+    if (!out) return 3;
+    gmb_chacha20_xor(key, nonce, data, len, out);
+    return 0;
+}
+
+int gmb_crypto_chacha20poly1305_encrypt_checked(const unsigned char* key, size_t key_len,
+                                                const unsigned char* nonce, size_t nonce_len,
+                                                const unsigned char* aad, size_t aad_len,
+                                                const unsigned char* pt, size_t pt_len,
+                                                unsigned char* ct, unsigned char* tag)
+{
+    if (!key || key_len != 32) return 1;
+    if (!nonce || nonce_len != 12) return 2;
+    if (!ct || !tag) return 4;
+    return gmb_chacha20poly1305_encrypt(key, nonce, aad, aad_len, pt, pt_len, ct, tag) == 0 ? 0 : 4;
+}
+
+int gmb_crypto_chacha20poly1305_decrypt_checked(const unsigned char* key, size_t key_len,
+                                                const unsigned char* nonce, size_t nonce_len,
+                                                const unsigned char* aad, size_t aad_len,
+                                                const unsigned char* ct, size_t ct_len,
+                                                const unsigned char* tag, size_t tag_len,
+                                                unsigned char* pt)
+{
+    if (!key || key_len != 32) return 1;
+    if (!nonce || nonce_len != 12) return 2;
+    if (!tag || tag_len != 16) return 3;
+    if (!pt) return 5;
+    return gmb_chacha20poly1305_decrypt(key, nonce, aad, aad_len, ct, ct_len, tag, pt) == 0 ? 0 : 5;
+}

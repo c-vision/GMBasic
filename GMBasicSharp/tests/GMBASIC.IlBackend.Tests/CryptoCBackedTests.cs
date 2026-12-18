@@ -94,10 +94,14 @@ public class CryptoCBackedTests
         var data = Encoding.UTF8.GetBytes("hello");
         var enc = CryptoUtils.CoreChaCha20Encrypt(data, key, nonce);
         Assert.Equal(data, CryptoUtils.CoreChaCha20Decrypt(enc, key, nonce));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.CoreChaCha20Encrypt(data, new byte[31], nonce));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.CoreChaCha20Encrypt(data, key, new byte[11]));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.CoreChaCha20Poly1305Encrypt(data, key, new byte[11]));
 
         var (ct, tag) = CryptoUtils.CoreChaCha20Poly1305Encrypt(data, key, nonce, Encoding.UTF8.GetBytes("aad"));
         Assert.Equal(data, CryptoUtils.CoreChaCha20Poly1305Decrypt(ct, tag, key, nonce, Encoding.UTF8.GetBytes("aad")));
         Assert.Null(CryptoUtils.CoreChaCha20Poly1305Decrypt(ct, tag, key, nonce, Encoding.UTF8.GetBytes("altro")));
+        Assert.Null(CryptoUtils.CoreChaCha20Poly1305Decrypt(ct, new byte[15], key, nonce));
     }
 
     [Fact]

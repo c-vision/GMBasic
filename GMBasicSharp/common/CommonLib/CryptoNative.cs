@@ -147,6 +147,32 @@ internal static class CryptoNative
     internal static extern int ChaCha20Poly1305Decrypt(byte[] key, byte[] nonce, byte[]? aad, nuint aadLen,
         byte[] ct, nuint ctLen, byte[] tag, byte[] pt);
 
+    [DllImport(Lib, EntryPoint = "gmb_crypto_chacha20_checked", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_chacha20_checked(byte[] key, nuint keyLen, byte[] nonce, nuint nonceLen,
+        byte[] data, nuint len, byte[] output);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_chacha20poly1305_encrypt_checked", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_chacha20poly1305_encrypt_checked(byte[] key, nuint keyLen,
+        byte[] nonce, nuint nonceLen, byte[]? aad, nuint aadLen, byte[] pt, nuint ptLen,
+        byte[] ct, byte[] tag);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_chacha20poly1305_decrypt_checked", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_chacha20poly1305_decrypt_checked(byte[] key, nuint keyLen,
+        byte[] nonce, nuint nonceLen, byte[]? aad, nuint aadLen, byte[] ct, nuint ctLen,
+        byte[] tag, nuint tagLen, byte[] pt);
+
+    internal static int ChaCha20Checked(byte[] key, nuint keyLen, byte[] nonce, nuint nonceLen,
+        byte[] data, nuint len, byte[] output)
+        => p_chacha20_checked(key, keyLen, nonce, nonceLen, data, len, output);
+
+    internal static int ChaCha20Poly1305EncryptChecked(byte[] key, nuint keyLen, byte[] nonce, nuint nonceLen,
+        byte[]? aad, nuint aadLen, byte[] pt, nuint ptLen, byte[] ct, byte[] tag)
+        => p_chacha20poly1305_encrypt_checked(key, keyLen, nonce, nonceLen, aad, aadLen, pt, ptLen, ct, tag);
+
+    internal static int ChaCha20Poly1305DecryptChecked(byte[] key, nuint keyLen, byte[] nonce, nuint nonceLen,
+        byte[]? aad, nuint aadLen, byte[] ct, nuint ctLen, byte[] tag, nuint tagLen, byte[] pt)
+        => p_chacha20poly1305_decrypt_checked(key, keyLen, nonce, nonceLen, aad, aadLen, ct, ctLen, tag, tagLen, pt);
+
     [DllImport(Lib, EntryPoint = "gmb_base64_encode", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr Base64Encode(byte[] data, nuint len);
 

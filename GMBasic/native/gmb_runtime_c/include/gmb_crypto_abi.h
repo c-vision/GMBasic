@@ -20,6 +20,23 @@ void  gmb_crypto_abi_free(void* p);
 /* Base64 standard: valida e decodifica in un solo passo (1 ok, 0 formato invalido). */
 int   gmb_crypto_base64_decode_checked(const char* input, unsigned char** out, size_t* out_len);
 
+/* ChaCha20 / Poly1305 con status di validazione: 0 ok, 1 key!=32, 2 nonce!=12,
+ * 3 tag!=16, 4 cifratura fallita, 5 auth fallita. */
+int   gmb_crypto_chacha20_checked(const unsigned char* key, size_t key_len,
+                                  const unsigned char* nonce, size_t nonce_len,
+                                  const unsigned char* data, size_t len, unsigned char* out);
+int   gmb_crypto_chacha20poly1305_encrypt_checked(const unsigned char* key, size_t key_len,
+                                                  const unsigned char* nonce, size_t nonce_len,
+                                                  const unsigned char* aad, size_t aad_len,
+                                                  const unsigned char* pt, size_t pt_len,
+                                                  unsigned char* ct, unsigned char* tag);
+int   gmb_crypto_chacha20poly1305_decrypt_checked(const unsigned char* key, size_t key_len,
+                                                  const unsigned char* nonce, size_t nonce_len,
+                                                  const unsigned char* aad, size_t aad_len,
+                                                  const unsigned char* ct, size_t ct_len,
+                                                  const unsigned char* tag, size_t tag_len,
+                                                  unsigned char* pt);
+
 /* Selezione per nome (case-insensitive ASCII) di hash/HMAC: scrive in out (cap >= size)
  * e ritorna la lunghezza del digest, 0 se algoritmo sconosciuto o buffer insufficiente. */
 int   gmb_crypto_hash_named(const char* algorithm, const unsigned char* data, size_t len,
