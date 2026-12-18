@@ -1384,3 +1384,13 @@ case-insensitive e ritorna `local\ncache` oppure solo `cache`; `GmbiPathsNative`
 marshalling e `GmbiPaths` divide in lista. Restano API e join host. Originale già in
 `deprecated/commonlib/paths/GmbiPaths.cs`. Verifica: `GmbiPathsCBackedTests` 1/1 (percorsi
 assoluti + contiene cache); build standard verdi.
+
+## commonlib/numerics/ — Chi2Contingency total==0 nel kernel C
+
+`StatsCommon.Chi2Contingency` non somma più la tabella né decide il caso `total == 0`:
+`gmb_chi2con_flat` (`gmb_stats.c`) rileva `total == 0` e ritorna
+Statistic/PValue/DegreesOfFreedom a NaN; `StatsCommon` mantiene solo le guardie
+strutturali `rows == 0`/`cols == 0` e il flatten row-major. Originale archiviato in
+`deprecated/commonlib/numerics/StatsCommon.cs`. Verifica: `NumericsCBackedTests` +
+`SciPyStatsInverseTests` 31/31 (nuovo test tabella tutta-zero/colonne vuote); build
+standard verdi.

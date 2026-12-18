@@ -85,10 +85,7 @@ public static partial class Numerics
         var rows = table.Length;
         if (rows == 0) return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
         var cols = table[0].Length;
-        double total = 0;
-        for (var i = 0; i < rows; i++)
-            for (var j = 0; j < cols; j++) total += table[i][j];
-        if (total == 0) return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
+        if (cols == 0) return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
         var flat = new double[rows * cols];
         for (var i = 0; i < rows; i++)
             for (var j = 0; j < cols; j++) flat[i * cols + j] = table[i][j];

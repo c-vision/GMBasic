@@ -395,6 +395,19 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Stats_Chi2Contingency_ZeroTotal_ReturnsNaN()
+    {
+        var zero = CommonLib.Numerics.Chi2Contingency([new double[] { 0, 0 }, new double[] { 0, 0 }]);
+        Assert.True(double.IsNaN(zero.Statistic));
+        Assert.True(double.IsNaN(zero.PValue));
+        Assert.True(double.IsNaN(zero.DegreesOfFreedom));
+        var emptyCols = CommonLib.Numerics.Chi2Contingency([new double[0]]);
+        Assert.True(double.IsNaN(emptyCols.Statistic));
+        Assert.True(double.IsNaN(emptyCols.PValue));
+        Assert.True(double.IsNaN(emptyCols.DegreesOfFreedom));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

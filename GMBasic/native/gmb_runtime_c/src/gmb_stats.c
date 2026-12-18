@@ -872,6 +872,11 @@ gmb_val_t gmb_chi2con_flat(const double* t, int nr, int nc)
     if (!rs || !cs) { free(rs); free(cs); return gmb_make_error("CHI2CON oom"); }
     double total = 0;
     for (int i = 0; i < nr; i++) for (int j = 0; j < nc; j++) { rs[i] += t[i * nc + j]; cs[j] += t[i * nc + j]; total += t[i * nc + j]; }
+    if (total == 0)
+    {
+        free(rs); free(cs);
+        return gmb_make_dict(3, "Statistic", gmb_make_val_double(NAN), "PValue", gmb_make_val_double(NAN), "DegreesOfFreedom", gmb_make_val_double(NAN));
+    }
     double chi2 = 0;
     for (int i = 0; i < nr; i++)
         for (int j = 0; j < nc; j++)
