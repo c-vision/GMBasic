@@ -32,6 +32,18 @@ public class DateUtilsCBackedTests
         Assert.Throws<ArgumentException>(() => DateUtils.CoreDateAdd("minute", 1, jan31));
         Assert.Equal(TimeSpan.FromDays(74), DateUtils.CoreDateDiff("d",
             new DateTime(2024, 1, 1), new DateTime(2024, 3, 15)));
+        Assert.Equal(TimeSpan.FromDays(74), DateUtils.CoreDateDiff("D",
+            new DateTime(2024, 1, 1), new DateTime(2024, 3, 15)));
+        Assert.Equal(TimeSpan.FromHours(6), DateUtils.CoreDateDiff("h",
+            new DateTime(2024, 1, 1, 0, 0, 0), new DateTime(2024, 1, 1, 6, 0, 0)));
+        var tsMin = (TimeSpan)DateUtils.CoreDateDiff("n",
+            new DateTime(2024, 1, 1, 0, 0, 0), new DateTime(2024, 1, 1, 0, 30, 0));
+        Assert.InRange(tsMin.Ticks, TimeSpan.FromMinutes(30).Ticks - 100,
+            TimeSpan.FromMinutes(30).Ticks + 100);
+        var tsSec = (TimeSpan)DateUtils.CoreDateDiff("s",
+            new DateTime(2024, 1, 1, 0, 0, 0), new DateTime(2024, 1, 1, 0, 0, 45));
+        Assert.InRange(tsSec.Ticks, TimeSpan.FromSeconds(45).Ticks - 1000,
+            TimeSpan.FromSeconds(45).Ticks + 1000);
         Assert.Equal(4L, DateUtils.CoreDateDiff("y",
             new DateTime(2020, 1, 1), new DateTime(2024, 3, 15)));
         Assert.Throws<ArgumentException>(() => DateUtils.CoreDateDiff("minute",

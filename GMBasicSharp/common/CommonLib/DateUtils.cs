@@ -48,17 +48,10 @@ public static class DateUtils
     /// <summary>Differenza tra due date secondo l'intervallo specificato.</summary>
     public static object CoreDateDiff(string interval, DateTime date1, DateTime date2)
     {
-        var iv = interval.ToLowerInvariant();
-        if (DateUtilsNative.DateDiff(iv, date1.ToOADate(), date2.ToOADate(), out var diff) == 0)
+        if (DateUtilsNative.DateDiffObject(interval, date1.ToOADate(), date2.ToOADate(),
+                out var value, out var isTimespan) == 0)
             throw new ArgumentException($"Invalid interval for DATEDIFF: '{interval}'.");
-        return iv switch
-        {
-            "d" => TimeSpan.FromTicks((long)Math.Round(diff * TimeSpan.TicksPerDay)),
-            "h" => TimeSpan.FromTicks((long)Math.Round(diff * TimeSpan.TicksPerHour)),
-            "n" => TimeSpan.FromTicks((long)Math.Round(diff * TimeSpan.TicksPerMinute)),
-            "s" => TimeSpan.FromTicks((long)Math.Round(diff * TimeSpan.TicksPerSecond)),
-            _ => (long)Math.Truncate(diff),
-        };
+        return isTimespan != 0 ? (object)TimeSpan.FromTicks(value) : value;
     }
 
     /// <summary>Costruisce una data da anno, mese e giorno (validazione nel runtime C).</summary>

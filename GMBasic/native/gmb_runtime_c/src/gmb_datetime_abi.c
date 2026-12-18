@@ -5,6 +5,8 @@
  * chiamare gmb_dt_dateadd/datediff (che sollevano errore runtime su input non valido).
  * ============================================================================ */
 #include "gmb_datetime_abi.h"
+#include <ctype.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -41,6 +43,38 @@ int gmb_dt_abi_datediff(const char* interval, double oa1, double oa2, double* ou
     if (!gmb_dt_interval_valid(interval)) return 0;
     double r = gmb_dt_datediff(interval, oa1, oa2);
     if (out_diff) *out_diff = r;
+    return 1;
+}
+
+static double gmb_dt_round_even(double x) {
+    double f = floor(x);
+    double d = x - f;
+    if (d > 0.5) return f + 1.0;
+    if (d < 0.5) return f;
+    long long fi = (long long)f;
+    return (fi % 2 == 0) ? f : f + 1.0;
+}
+
+int gmb_dt_abi_datediff_object(const char* interval, double oa1, double oa2,
+                               long long* out_value, int* out_is_timespan) {
+    if (out_value) *out_value = 0;
+    if (out_is_timespan) *out_is_timespan = 0;
+    if (!gmb_dt_interval_valid(interval)) return 0;
+    double diff = gmb_dt_datediff(interval, oa1, oa2);
+    long long ticks_per = 0;
+    if (interval && interval[1] == '\0') {
+        char c = (char)tolower((unsigned char)interval[0]);
+        if (c == 'd') ticks_per = 864000000000LL;
+        else if (c == 'h') ticks_per = 36000000000LL;
+        else if (c == 'n') ticks_per = 600000000LL;
+        else if (c == 's') ticks_per = 10000000LL;
+    }
+    if (ticks_per > 0) {
+        if (out_value) *out_value = (long long)gmb_dt_round_even(diff * (double)ticks_per);
+        if (out_is_timespan) *out_is_timespan = 1;
+    } else {
+        if (out_value) *out_value = (long long)trunc(diff);
+    }
     return 1;
 }
 

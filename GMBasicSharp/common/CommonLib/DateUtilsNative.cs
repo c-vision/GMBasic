@@ -44,6 +44,10 @@ internal static class DateUtilsNative
     internal static extern int DateDiff([MarshalAs(UnmanagedType.LPUTF8Str)] string? interval,
         double oa1, double oa2, out double result);
 
+    [DllImport(Lib, EntryPoint = "gmb_dt_abi_datediff_object", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int DateDiffObject([MarshalAs(UnmanagedType.LPUTF8Str)] string? interval,
+        double oa1, double oa2, out long value, out int isTimespan);
+
     [DllImport(Lib, EntryPoint = "gmb_dt_abi_ctod", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double CtOD([MarshalAs(UnmanagedType.LPUTF8Str)] string? s);
 

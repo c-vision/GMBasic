@@ -17,6 +17,10 @@ int    gmb_dt_abi_dateserial(int y, int m, int d, double* out_oa);
 int    gmb_dt_abi_timeserial(int h, int mi, int s, double* out_oa);
 int    gmb_dt_abi_dateadd(const char* interval, double oa, double amount, double* out_oa);
 int    gmb_dt_abi_datediff(const char* interval, double oa1, double oa2, double* out_diff);
+/* DATEDIFF verso il tipo oggetto di CommonLib: per d/h/n/s ritorna ticks (timespan=1,
+ * arrotondamento ties-to-even come Math.Round), altrimenti il valore troncato (timespan=0). */
+int    gmb_dt_abi_datediff_object(const char* interval, double oa1, double oa2,
+                                  long long* out_value, int* out_is_timespan);
 double gmb_dt_abi_ctod(const char* s);
 char*  gmb_dt_abi_cdow(double oa);
 char*  gmb_dt_abi_cmonth(double oa);

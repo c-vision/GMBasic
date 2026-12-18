@@ -1310,3 +1310,13 @@ managed `StartsWith("multipart/form-data")`: il gate resta in
 e il marshalling. Originale già in `deprecated/commonlib/http/RequestBodyParser.cs`.
 Verifica: `HttpParserCBackedTests` 3/3 (aggiunti content-type con form in coda e null);
 build standard verdi.
+
+## commonlib/datetime/ — DateDiff oggetto/TimeSpan nel runtime C
+
+`DateUtils.CoreDateDiff` non normalizza più l'intervallo né sceglie i tick per d/h/n/s in
+managed: `gmb_dt_abi_datediff_object` (`gmb_datetime_abi.c`) valida l'intervallo, calcola
+il diff col kernel C e per d/h/n/s ritorna i tick con arrotondamento ties-to-even (pari a
+`Math.Round`), altrimenti il valore troncato; `DateUtilsNative.DateDiffObject` fa il
+marshalling e `DateUtils` converte solo in `TimeSpan`/`long`. Originale già in
+`deprecated/commonlib/datetime/DateUtils.cs`. Verifica: `DateUtilsCBackedTests` 2/2
+(aggiunti `D` maiuscolo, h/n/s con TimeSpan); build standard verdi.
