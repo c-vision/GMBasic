@@ -278,6 +278,13 @@ int gmb_screen_font_is_legacy_mono(const char* font_family)
     return (strcmp(s, "Monaco") == 0 || strcmp(s, "AndaleMono") == 0 || strcmp(s, "CourierNewPS") == 0) ? 1 : 0;
 }
 
+int gmb_screen_config_optimal_mono_flags(const char* font_family)
+{
+    if (gmb_screen_font_is_legacy_mono(font_family))
+        return (int)GMB_FH_MONOSPACE;
+    return (int)GMB_FH_NORMAL | (1 << 2) | (1 << 3);
+}
+
 int gmb_screen_c64_petscii_pairs(unsigned int* out_from, unsigned int* out_to, int cap)
 {
     static const unsigned int k_from[] = {

@@ -233,19 +233,13 @@ public sealed record ScreenConfig
             CharGridHeight = gridHeight
         };
 
-        return NativeScreenConfig.gmb_screen_font_is_legacy_mono(fontFamilyName ?? "") != 0
-            ? baseConfig with
-            {
-                FontHinting = SdlFontHinting.Monospace,
-                UseLogicalSizeScaling = false,
-                UseNativeResolutionRendering = false
-            }
-            : baseConfig with
-            {
-                FontHinting = SdlFontHinting.Normal,
-                UseLogicalSizeScaling = true,
-                UseNativeResolutionRendering = true
-            };
+        var flags = NativeScreenConfig.gmb_screen_config_optimal_mono_flags(fontFamilyName ?? "");
+        return baseConfig with
+        {
+            FontHinting = (SdlFontHinting)(flags & 3),
+            UseLogicalSizeScaling = (flags & 4) != 0,
+            UseNativeResolutionRendering = (flags & 8) != 0
+        };
     }
 
     /// <summary>Mappa box drawing Unicode -> codici PETSCII del Commodore 64.

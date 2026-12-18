@@ -25,6 +25,8 @@ public class ScreenConfigCBackedTests
         Assert.Equal(SdlFontHinting.Normal, modern.FontHinting);
         Assert.True(modern.UseLogicalSizeScaling);
         Assert.True(modern.UseNativeResolutionRendering);
+        Assert.Equal(90, spaced.CharGridWidth);
+        Assert.Equal(35, spaced.CharGridHeight);
 
         var map = ScreenConfig.GetC64PetsciiRemapping();
         Assert.Equal(27, map.Count);

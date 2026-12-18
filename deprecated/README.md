@@ -1341,3 +1341,14 @@ invoca `gmb_crypto_keygen_pem` e ritorna status + kind (1 ECDSA / 2 RSA) e PEM;
 eccezioni e costruisce i `CryptoKey`. Originale già in
 `deprecated/commonlib/crypto/CryptoUtils.cs`. Verifica: `CryptoCBackedTests` 5/5
 (aggiunti algoritmo sconosciuto, RSA 1024 e curva non supportata); build standard verdi.
+
+## commonlib/screens/ — flag configurazione ottimale REPL nel runtime C
+
+`ScreenConfig.GetOptimalConfigForMonospaceRepl` non decide più in managed tra font
+legacy-mono e moderno: `gmb_screen_config_optimal_mono_flags` (`gmb_screen_config.c`)
+ritorna un bitmask con hinting (bit0-1), `use_logical_size_scaling` (bit2) e
+`use_native_resolution_rendering` (bit3), usando `gmb_screen_font_is_legacy_mono`;
+`NativeScreenConfig` fa il bridge e `ScreenConfig` mappa il bitmask nel record. Restano
+i campi host (font/griglia) e il modello. Originale già in
+`deprecated/commonlib/screens/ScreenConfig.cs`. Verifica: `ScreenConfigCBackedTests` 1/1
+(esteso a griglia); build standard verdi.

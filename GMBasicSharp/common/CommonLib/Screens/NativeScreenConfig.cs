@@ -41,6 +41,7 @@ public static class NativeScreenConfig
     public static extern int gmb_screen_palette_named([MarshalAs(UnmanagedType.LPStr)] string name, [Out] byte[] out48);
     [DllImport(Lib)] public static extern int gmb_screen_palette_named_list([Out] byte[] names, int cap);
     [DllImport(Lib)] public static extern int gmb_screen_font_is_legacy_mono([MarshalAs(UnmanagedType.LPUTF8Str)] string fontFamily);
+    [DllImport(Lib)] public static extern int gmb_screen_config_optimal_mono_flags([MarshalAs(UnmanagedType.LPUTF8Str)] string fontFamily);
     [DllImport(Lib)] public static extern int gmb_screen_c64_petscii_pairs([Out] uint[] from, [Out] uint[] to, int cap);
 
     public static byte[][] Rgb(byte[] flat, int count)
