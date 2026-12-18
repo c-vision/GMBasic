@@ -33,6 +33,21 @@ internal static class CryptoNative
     [DllImport(Lib, EntryPoint = "gmb_crypto_abi_b64_valid", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int Base64Valid([MarshalAs(UnmanagedType.LPUTF8Str)] string? s);
 
+    [DllImport(Lib, EntryPoint = "gmb_crypto_hash_named", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_hash_named([MarshalAs(UnmanagedType.LPUTF8Str)] string? algorithm,
+        byte[] data, nuint len, [Out] byte[] output, nuint outCap);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_hmac_named", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_hmac_named([MarshalAs(UnmanagedType.LPUTF8Str)] string? algorithm,
+        byte[] key, nuint keyLen, byte[] msg, nuint msgLen, [Out] byte[] output, nuint outCap);
+
+    internal static int HashNamed(string? algorithm, byte[] data, nuint len, byte[] output, nuint outCap)
+        => p_hash_named(algorithm, data, len, output, outCap);
+
+    internal static int HmacNamed(string? algorithm, byte[] key, nuint keyLen, byte[] msg, nuint msgLen,
+        byte[] output, nuint outCap)
+        => p_hmac_named(algorithm, key, keyLen, msg, msgLen, output, outCap);
+
     [DllImport(Lib, EntryPoint = "gmb_md5", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Md5(byte[] data, nuint len, byte[] out16);
 

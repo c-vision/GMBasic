@@ -1287,3 +1287,14 @@ grezza a `gmb_graph_find_path` (`gmb_graph.c`), che confronta `bfs`/`breadth`/`a
 in modo ASCII case-insensitive (`graph_ieq_ascii`). Restano mapping id→nodo e decodifica
 path. Originale già in `deprecated/commonlib/collections/Graph.cs`. Verifica:
 `GraphAlgorithmsTests` 17/17 (aggiunti BFS/Breadth/A* maiuscoli); build standard verdi.
+
+## commonlib/crypto/ — selezione hash/HMAC per nome nel runtime C
+
+`CryptoUtils.CoreHashData`/`CoreHmac` non contengono più gli switch sugli algoritmi né le
+dimensioni dei digest: `gmb_crypto_hash_named`/`gmb_crypto_hmac_named`
+(`gmb_crypto_abi.c`) confrontano i nomi in modo ASCII case-insensitive e invocano il kernel
+C, ritornando la lunghezza del digest; `CryptoNative.HashNamed/HmacNamed` fanno il
+marshalling. Restano in managed solo l'eccezione per algoritmo sconosciuto e la copia del
+buffer. Originale già in `deprecated/commonlib/crypto/CryptoUtils.cs`. Verifica:
+`CryptoCBackedTests` 5/5 (aggiunti nomi lowercase e algoritmi sconosciuti); build
+standard verdi.

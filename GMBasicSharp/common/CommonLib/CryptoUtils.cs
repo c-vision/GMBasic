@@ -27,31 +27,16 @@ public static class CryptoUtils
 
     public static byte[] CoreHashData(string algorithmName, byte[] data)
     {
-        switch (algorithmName.ToUpperInvariant())
-        {
-            case "MD5": return Digest(data, 16, CryptoNative.Md5);
-            case "SHA1": return Digest(data, 20, CryptoNative.Sha1);
-            case "SHA256": return Digest(data, 32, CryptoNative.Sha256);
-            case "SHA512": return Digest(data, 64, CryptoNative.Sha512);
-            case "SHA384": return Digest(data, 48, CryptoNative.Sha384);
-            case "RIPEMD160": return Digest(data, 20, CryptoNative.Ripemd160);
-            case "KECCAK256": return Digest(data, 32, CryptoNative.Keccak256);
-            case "BLAKE2B-256": return Digest(data, 32, CryptoNative.Blake2b256);
-            case "SHA224": return Digest(data, 28, CryptoNative.Sha224);
-            case "SHA3-256": return Digest(data, 32, CryptoNative.Sha3_256);
-            case "SHA3-512": return Digest(data, 64, CryptoNative.Sha3_512);
-            default:
-                throw new ArgumentException($"Unsupported hash algorithm: {algorithmName}", nameof(algorithmName));
-        }
-    }
-
-    private delegate void HashKernel(byte[] data, nuint len, byte[] output);
-
-    private static byte[] Digest(byte[] data, int size, HashKernel kernel)
-    {
-        var output = new byte[size];
-        kernel(data, (nuint)data.Length, output);
-        return output;
+        var input = data ?? [];
+        var outBuf = new byte[64];
+        var n = CryptoNative.HashNamed(algorithmName, input, (nuint)input.Length,
+            outBuf, (nuint)outBuf.Length);
+        if (n <= 0)
+            throw new ArgumentException($"Unsupported hash algorithm: {algorithmName}", nameof(algorithmName));
+        if (n == outBuf.Length) return outBuf;
+        var result = new byte[n];
+        Array.Copy(outBuf, result, n);
+        return result;
     }
 
     public static byte[] CoreHashFile(string algorithmName, string filePath)
@@ -68,41 +53,17 @@ public static class CryptoUtils
 
     public static byte[] CoreHmac(string algorithmName, byte[] key, byte[] data)
     {
-        switch (algorithmName.ToUpperInvariant())
-        {
-            case "SHA256":
-            {
-                var o = new byte[32];
-                CryptoNative.HmacSha256(key, (nuint)key.Length, data, (nuint)data.Length, o);
-                return o;
-            }
-            case "SHA384":
-            {
-                var o = new byte[48];
-                CryptoNative.HmacSha384(key, (nuint)key.Length, data, (nuint)data.Length, o);
-                return o;
-            }
-            case "SHA512":
-            {
-                var o = new byte[64];
-                CryptoNative.HmacSha512(key, (nuint)key.Length, data, (nuint)data.Length, o);
-                return o;
-            }
-            case "SHA1":
-            {
-                var o = new byte[20];
-                CryptoNative.HmacSha1(key, (nuint)key.Length, data, (nuint)data.Length, o);
-                return o;
-            }
-            case "MD5":
-            {
-                var o = new byte[16];
-                CryptoNative.HmacMd5(key, (nuint)key.Length, data, (nuint)data.Length, o);
-                return o;
-            }
-            default:
-                throw new ArgumentException($"Unsupported HMAC algorithm: {algorithmName}", nameof(algorithmName));
-        }
+        var k = key ?? [];
+        var d = data ?? [];
+        var outBuf = new byte[64];
+        var n = CryptoNative.HmacNamed(algorithmName, k, (nuint)k.Length, d, (nuint)d.Length,
+            outBuf, (nuint)outBuf.Length);
+        if (n <= 0)
+            throw new ArgumentException($"Unsupported HMAC algorithm: {algorithmName}", nameof(algorithmName));
+        if (n == outBuf.Length) return outBuf;
+        var result = new byte[n];
+        Array.Copy(outBuf, result, n);
+        return result;
     }
 
     public static byte[] CoreAesEncrypt(byte[] data, string password)

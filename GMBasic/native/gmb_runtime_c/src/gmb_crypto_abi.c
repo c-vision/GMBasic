@@ -37,3 +37,49 @@ int gmb_crypto_abi_b64_valid(const char* s) {
 }
 
 void gmb_crypto_abi_free(void* p) { free(p); }
+
+static int crypto_abi_ieq(const char* a, const char* b)
+{
+    if (!a || !b) return 0;
+    while (*a && *b)
+    {
+        char ca = *a, cb = *b;
+        if (ca >= 'a' && ca <= 'z') ca = (char)(ca - 32);
+        if (cb >= 'a' && cb <= 'z') cb = (char)(cb - 32);
+        if (ca != cb) return 0;
+        a++; b++;
+    }
+    return *a == *b;
+}
+
+int gmb_crypto_hash_named(const char* algorithm, const unsigned char* data, size_t len,
+                          unsigned char* out, size_t out_cap)
+{
+    if (!algorithm || !out) return 0;
+    if (crypto_abi_ieq(algorithm, "MD5")) { if (out_cap < 16) return 0; gmb_md5(data, len, out); return 16; }
+    if (crypto_abi_ieq(algorithm, "SHA1")) { if (out_cap < 20) return 0; gmb_sha1(data, len, out); return 20; }
+    if (crypto_abi_ieq(algorithm, "SHA256")) { if (out_cap < 32) return 0; gmb_sha256(data, len, out); return 32; }
+    if (crypto_abi_ieq(algorithm, "SHA512")) { if (out_cap < 64) return 0; gmb_sha512(data, len, out); return 64; }
+    if (crypto_abi_ieq(algorithm, "SHA384")) { if (out_cap < 48) return 0; gmb_sha384(data, len, out); return 48; }
+    if (crypto_abi_ieq(algorithm, "RIPEMD160")) { if (out_cap < 20) return 0; gmb_ripemd160(data, len, out); return 20; }
+    if (crypto_abi_ieq(algorithm, "KECCAK256")) { if (out_cap < 32) return 0; gmb_keccak256(data, len, out); return 32; }
+    if (crypto_abi_ieq(algorithm, "BLAKE2B-256")) { if (out_cap < 32) return 0; gmb_blake2b256(data, len, out); return 32; }
+    if (crypto_abi_ieq(algorithm, "SHA224")) { if (out_cap < 28) return 0; gmb_sha224(data, len, out); return 28; }
+    if (crypto_abi_ieq(algorithm, "SHA3-256")) { if (out_cap < 32) return 0; gmb_sha3_256(data, len, out); return 32; }
+    if (crypto_abi_ieq(algorithm, "SHA3-512")) { if (out_cap < 64) return 0; gmb_sha3_512(data, len, out); return 64; }
+    return 0;
+}
+
+int gmb_crypto_hmac_named(const char* algorithm,
+                          const unsigned char* key, size_t key_len,
+                          const unsigned char* msg, size_t msg_len,
+                          unsigned char* out, size_t out_cap)
+{
+    if (!algorithm || !out) return 0;
+    if (crypto_abi_ieq(algorithm, "SHA256")) { if (out_cap < 32) return 0; gmb_hmac_sha256(key, key_len, msg, msg_len, out); return 32; }
+    if (crypto_abi_ieq(algorithm, "SHA384")) { if (out_cap < 48) return 0; gmb_hmac_sha384(key, key_len, msg, msg_len, out); return 48; }
+    if (crypto_abi_ieq(algorithm, "SHA512")) { if (out_cap < 64) return 0; gmb_hmac_sha512(key, key_len, msg, msg_len, out); return 64; }
+    if (crypto_abi_ieq(algorithm, "SHA1")) { if (out_cap < 20) return 0; gmb_hmac_sha1(key, key_len, msg, msg_len, out); return 20; }
+    if (crypto_abi_ieq(algorithm, "MD5")) { if (out_cap < 16) return 0; gmb_hmac_md5(key, key_len, msg, msg_len, out); return 16; }
+    return 0;
+}

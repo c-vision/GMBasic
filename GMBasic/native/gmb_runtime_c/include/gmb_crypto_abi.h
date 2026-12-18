@@ -17,6 +17,15 @@ int   gmb_crypto_abi_ct_eq(const unsigned char* a, const unsigned char* b, size_
 int   gmb_crypto_abi_b64_valid(const char* s);
 void  gmb_crypto_abi_free(void* p);
 
+/* Selezione per nome (case-insensitive ASCII) di hash/HMAC: scrive in out (cap >= size)
+ * e ritorna la lunghezza del digest, 0 se algoritmo sconosciuto o buffer insufficiente. */
+int   gmb_crypto_hash_named(const char* algorithm, const unsigned char* data, size_t len,
+                            unsigned char* out, size_t out_cap);
+int   gmb_crypto_hmac_named(const char* algorithm,
+                            const unsigned char* key, size_t key_len,
+                            const unsigned char* msg, size_t msg_len,
+                            unsigned char* out, size_t out_cap);
+
 /* Hash/HMAC aggiunti per CommonLib.CryptoUtils (BouncyCastle rimosso da hash/HMAC). */
 void  gmb_sha224(const unsigned char* data, size_t len, unsigned char* out28);
 void  gmb_sha384(const unsigned char* data, size_t len, unsigned char* out48);

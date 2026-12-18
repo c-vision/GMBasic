@@ -43,6 +43,11 @@ public class CryptoCBackedTests
             Convert.ToHexString(CryptoUtils.CoreHmac("MD5", kMd5, hi)).ToLowerInvariant());
         Assert.Equal("b617318655057264e28bc0b6fb378c8ef146be00",
             Convert.ToHexString(CryptoUtils.CoreHmac("SHA1", kSha1, hi)).ToLowerInvariant());
+        Assert.Equal(32, CryptoUtils.CoreHashData("sha256", hello).Length);
+        Assert.Equal(16, CryptoUtils.CoreHashData("md5", hello).Length);
+        Assert.Equal(16, CryptoUtils.CoreHmac("md5", kMd5, hi).Length);
+        Assert.Throws<ArgumentException>(() => CryptoUtils.CoreHashData("NOPE", hello));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.CoreHmac("NOPE", key, msg));
     }
 
     [Fact]
