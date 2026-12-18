@@ -1279,3 +1279,11 @@ rifiuta `len % 4 == 1` restituendo NULL (→ `FormatException` dal bridge); la v
 dei caratteri resta nel kernel condiviso. Originale già in
 `deprecated/commonlib/crypto/CryptoUtils.cs`. Verifica: `CryptoCBackedTests` 5/5
 (aggiunti input con spazi, "A" e caratteri invalidi); build standard verdi.
+
+## commonlib/collections/ — strategia di Graph.FindPath normalizzata nel runtime C
+
+`Graph.FindPath` non applica più `strategy.ToLowerInvariant()` in managed: passa la stringa
+grezza a `gmb_graph_find_path` (`gmb_graph.c`), che confronta `bfs`/`breadth`/`astar`/`a*`
+in modo ASCII case-insensitive (`graph_ieq_ascii`). Restano mapping id→nodo e decodifica
+path. Originale già in `deprecated/commonlib/collections/Graph.cs`. Verifica:
+`GraphAlgorithmsTests` 17/17 (aggiunti BFS/Breadth/A* maiuscoli); build standard verdi.

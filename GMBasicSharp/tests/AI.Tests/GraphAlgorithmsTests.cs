@@ -52,8 +52,11 @@ public sealed class GraphAlgorithmsTests
     {
         var g = MakeChain();
         Assert.Equal(4, g.FindPath("a", "e", "bfs").Count);
+        Assert.Equal(4, g.FindPath("a", "e", "BFS").Count);
+        Assert.Equal(4, g.FindPath("a", "e", "Breadth").Count);
         Assert.Equal(new[] { "a", "c", "d", "e" }, g.FindPath("a", "e", "dijkstra"));
         Assert.Equal(new[] { "a", "c", "d", "e" }, g.FindPath("a", "e", "astar"));
+        Assert.Equal(new[] { "a", "c", "d", "e" }, g.FindPath("a", "e", "A*"));
         Assert.Equal(new[] { "a", "c", "d", "e" }, g.FindPath("a", "e", "x"));
     }
 

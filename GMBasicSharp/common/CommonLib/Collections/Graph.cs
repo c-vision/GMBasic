@@ -214,8 +214,7 @@ public class Graph<TNode> where TNode : notnull
     public List<TNode> FindPath(TNode from, TNode to, string strategy)
     {
         if (!_nodeToId.TryGetValue(from, out var fid) || !_nodeToId.TryGetValue(to, out var tid)) return [];
-        var s = (strategy ?? "").ToLowerInvariant();
-        var ptr = CollectionsNative.GraphFindPathPtr(_handle, fid, tid, s, out var n);
+        var ptr = CollectionsNative.GraphFindPathPtr(_handle, fid, tid, strategy ?? "", out var n);
         return DecodePath(ptr, n);
     }
 

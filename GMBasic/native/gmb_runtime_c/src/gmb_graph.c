@@ -776,11 +776,25 @@ char** gmb_graph_dijkstra_path(int64_t h, const char* from, const char* to, int*
     return result;
 }
 
+static int graph_ieq_ascii(const char* a, const char* b)
+{
+    if (!a || !b) return 0;
+    while (*a && *b)
+    {
+        char ca = *a, cb = *b;
+        if (ca >= 'A' && ca <= 'Z') ca = (char)(ca + 32);
+        if (cb >= 'A' && cb <= 'Z') cb = (char)(cb + 32);
+        if (ca != cb) return 0;
+        a++; b++;
+    }
+    return *a == *b;
+}
+
 char** gmb_graph_find_path(int64_t h, const char* from, const char* to, const char* strategy, int* out_len)
 {
-    if (strategy && (strcmp(strategy, "bfs") == 0 || strcmp(strategy, "breadth") == 0))
+    if (strategy && (graph_ieq_ascii(strategy, "bfs") || graph_ieq_ascii(strategy, "breadth")))
         return gmb_graph_shortest_path(h, from, to, out_len);
-    if (strategy && (strcmp(strategy, "astar") == 0 || strcmp(strategy, "a*") == 0))
+    if (strategy && (graph_ieq_ascii(strategy, "astar") || graph_ieq_ascii(strategy, "a*")))
         return gmb_graph_dijkstra_path(h, from, to, out_len); /* A* con euristica 0 = Dijkstra */
     return gmb_graph_dijkstra_path(h, from, to, out_len);
 }
