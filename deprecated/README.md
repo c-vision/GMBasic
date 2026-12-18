@@ -1511,3 +1511,16 @@ ACF troppo corto in `YuleWalker`. `gmb_interp_polynomial` (`gmb_math.c`) ritorna
 per `n <= 0` (o puntatori nulli), rimuovendo la guardia managed in
 `InterpolatePolynomial`. Originali già in `deprecated/commonlib/numerics/{Advanced,
 Interpolation}.cs`. Verifica: `NumericsCBackedTests` 26/26; build standard verdi.
+
+## commonlib/numerics/ — guardie serie temporali degeneri nel runtime C
+
+`TimeSeries` non decide più in managed i casi vuoti/degeneri: `Returns`, `Volatility`,
+`Outliers`, `FracDiff`, `BmaWeights`, `Kalman1D`, `StationaryBootstrap`, `OuFit`,
+`Garch11`, `Granger` e `HurstDfa` inoltrano direttamente ai kernel C, che già
+ritornano array vuoti o NaN nei casi limite. `TimeSeriesNative.TakeAllowEmpty` tratta
+`out_len <= 0` come `[]` solo per i kernel che allocano buffer opzionali, preservando
+il lancio su errore per le altre funzioni. Restano le eccezioni API
+(`ArgumentNullException`/`ArgumentException`) e la selezione metodo Z/IQR.
+Originali in `deprecated/commonlib/numerics/TimeSeries.cs` e `TimeSeriesNative.cs`.
+Verifica: `NumericsCBackedTests` + `NumericsPortedKernelsTests` 38/38; build standard
+verdi.

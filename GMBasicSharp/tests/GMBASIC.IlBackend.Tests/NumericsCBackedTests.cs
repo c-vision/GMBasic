@@ -590,6 +590,24 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void TimeSeries_Degenerate_Guards_Are_In_C_Kernels()
+    {
+        Assert.Empty(CommonLib.Numerics.Returns([1.0]));
+        Assert.Equal([0.0], CommonLib.Numerics.Returns([2.0, 2.0]));
+        Assert.Equal(0.0, CommonLib.Numerics.Volatility([1.0]));
+        Assert.Empty(CommonLib.Numerics.Outliers([1.0, 2.0], "Z"));
+        Assert.Empty(CommonLib.Numerics.FracDiff([1.0, 2.0], -1));
+        Assert.Empty(CommonLib.Numerics.BmaWeights([]));
+        Assert.Empty(CommonLib.Numerics.Kalman1D([], 1, 1, 1, 1));
+        Assert.Empty(CommonLib.Numerics.StationaryBootstrap([], 2, 1));
+        Assert.True(double.IsNaN(CommonLib.Numerics.OuFit([1.0, 2.0], 1.0).Theta));
+        Assert.True(double.IsNaN(CommonLib.Numerics.Garch11([1.0, 2.0]).Omega));
+        Assert.True(double.IsNaN(CommonLib.Numerics.Granger([1.0, 2.0], [1.0, 2.0], 1).Statistic));
+        Assert.True(double.IsNaN(CommonLib.Numerics.HurstDfa([1.0, 2.0])));
+        Assert.Empty(CommonLib.Numerics.StationaryBootstrap([1.0, 2.0], 0, 1));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

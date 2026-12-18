@@ -77,7 +77,6 @@ public static partial class Numerics
     public static int[] Outliers(double[] data, string method = "Z", double? threshold = null)
     {
         if (data == null) throw new ArgumentNullException(nameof(data));
-        if (data.Length < 3) return [];
         method = method.ToUpperInvariant();
         if (method == "Z")
             return TimeSeriesNative.OutliersZ(data, threshold ?? 3.0);
@@ -120,7 +119,6 @@ public static partial class Numerics
     public static double[] Returns(double[] data, string type = "SIMPLE")
     {
         if (data == null) throw new ArgumentNullException(nameof(data));
-        if (data.Length < 2) return [];
         var log = type.Equals("LOG", StringComparison.InvariantCultureIgnoreCase);
         return TimeSeriesNative.Returns(data, log);
     }
@@ -136,7 +134,7 @@ public static partial class Numerics
     /// </example>
     public static double Volatility(double[] data, string type = "SIMPLE")
     {
-        if (data == null || data.Length < 2) return 0.0;
+        if (data == null) return 0.0;
         var log = type.Equals("LOG", StringComparison.InvariantCultureIgnoreCase);
         return TimeSeriesNative.Volatility(data, log);
     }
@@ -663,8 +661,6 @@ public static partial class Numerics
 
     public static double[] BmaWeights(double[] ic)
     {
-        var n = ic.Length;
-        if (n == 0) return Array.Empty<double>();
         return TimeSeriesNative.BmaWeights(ic);
     }
 
@@ -675,52 +671,38 @@ public static partial class Numerics
 
     public static (double Theta, double Mu, double Sigma, double Phi, double HalfLife) OuFit(double[] x, double dt)
     {
-        var n = x.Length;
-        if (n < 3 || dt <= 0) return (double.NaN, double.NaN, double.NaN, double.NaN, double.NaN);
         return TimeSeriesNative.OuFit(x, dt);
     }
 
     public static double[] StationaryBootstrap(double[] x, int window, int seed)
     {
-        var n = x.Length;
-        if (n == 0 || window < 1) return Array.Empty<double>();
         return TimeSeriesNative.StationaryBootstrap(x, window, seed);
     }
 
     public static double[] Kalman1D(double[] z, double a, double h, double q, double r)
     {
-        var n = z.Length;
-        if (n == 0) return Array.Empty<double>();
         return TimeSeriesNative.Kalman1D(z, a, h, q, r);
     }
 
     public static (double Omega, double Alpha, double Beta) Garch11(double[] r)
     {
-        var n = r.Length;
-        if (n < 5) return (double.NaN, double.NaN, double.NaN);
         return TimeSeriesNative.Garch11(r);
     }
 
 
     public static StatisticalTestResult Granger(double[] x, double[] y, int p)
     {
-        var n = Math.Min(x.Length, y.Length);
-        if (p < 1 || n < 3 * p + 2)
-            return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
         var (stat, pv, df) = TimeSeriesNative.Granger(x, y, p);
         return new StatisticalTestResult(stat, pv, df);
     }
 
     public static double[] FracDiff(double[] x, double d)
     {
-        if (d < 0) return Array.Empty<double>();
         return TimeSeriesNative.FracDiff(x, d);
     }
 
     public static double HurstDfa(double[] x, int minBox = 4)
     {
-        var n = x.Length;
-        if (n < 20 || minBox < 2) return double.NaN;
         return TimeSeriesNative.HurstDfa(x, minBox);
     }
     // Condivisi con gli altri file della classe partial (Stats.cs, Fitting.cs, SciPyP1.cs).

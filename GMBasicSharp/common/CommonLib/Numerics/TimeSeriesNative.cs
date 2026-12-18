@@ -166,6 +166,16 @@ internal static class TimeSeriesNative
         }
     }
 
+    private static double[] TakeAllowEmpty(IntPtr p, long len)
+    {
+        if (len <= 0)
+        {
+            if (p != IntPtr.Zero) { try { libc_free(p); } catch { /* non fatale */ } }
+            return [];
+        }
+        return Take(p, len);
+    }
+
     private static double[] Take(IntPtr p, long len)
     {
         try
@@ -203,7 +213,7 @@ internal static class TimeSeriesNative
     internal static double[] Returns(double[] data, bool logReturns)
     {
         Begin();
-        return Take(NativeReturns(data, data.Length, logReturns ? 1 : 0, out var n), n);
+        return TakeAllowEmpty(NativeReturns(data, data.Length, logReturns ? 1 : 0, out var n), n);
     }
 
     internal static double[] Difference(double[] data, int order)
@@ -229,19 +239,19 @@ internal static class TimeSeriesNative
     internal static double[] FracDiff(double[] x, double d)
     {
         Begin();
-        return Take(NativeFracDiff(x, x.Length, d, out var n), n);
+        return TakeAllowEmpty(NativeFracDiff(x, x.Length, d, out var n), n);
     }
 
     internal static double[] Kalman1D(double[] z, double a, double h, double q, double r)
     {
         Begin();
-        return Take(NativeKalman1D(z, z.Length, a, h, q, r, out var n), n);
+        return TakeAllowEmpty(NativeKalman1D(z, z.Length, a, h, q, r, out var n), n);
     }
 
     internal static double[] StationaryBootstrap(double[] x, int window, int seed)
     {
         Begin();
-        return Take(NativeStationaryBootstrap(x, x.Length, window, seed, out var n), n);
+        return TakeAllowEmpty(NativeStationaryBootstrap(x, x.Length, window, seed, out var n), n);
     }
 
     internal static double SampleEntropy(double[] x, int m, double r)
@@ -277,7 +287,7 @@ internal static class TimeSeriesNative
     internal static double[] BmaWeights(double[] ic)
     {
         Begin();
-        return Take(NativeBmaWeights(ic, ic.Length, out var n), n);
+        return TakeAllowEmpty(NativeBmaWeights(ic, ic.Length, out var n), n);
     }
 
     internal static double HmmForward(double[] lpi, double[] lA, double[] lE, int k, int n)
