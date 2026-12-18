@@ -26,6 +26,10 @@ int gmb_stf_chi2(const double* observed, int nobs, const double* expected, int n
                  double* stat, double* p, double* df);
 int gmb_stf_chi2_check(const double* observed, int nobs, const double* expected, int nexp);
 int gmb_stf_check_sample(const double* x, int n, int min_len);
+int gmb_stf_check_pair(const double* a, int na, const double* b, int nb, int min_len, int require_equal);
+int gmb_stf_check_fisher4(int a, int b, int c, int d);
+int gmb_stf_check_ztest(double sigma);
+int gmb_stf_check_max_len(int len, int max_len);
 int gmb_stf_fisher(long a, long b, long c, long d,
                    double* stat, double* p, double* df);
 int gmb_stf_ks(const double* x, int nx, const double* y, int ny,

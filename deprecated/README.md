@@ -1533,3 +1533,15 @@ ritornano il dict a `NaN` (parità con la facciata) invece di un errore. Restano
 managed il conteggio totale e il flatten/sizes. Originale già in
 `deprecated/commonlib/numerics/StatsCommon.cs`. Verifica: `NumericsCBackedTests`
 28/28; build standard verdi.
+
+## commonlib/numerics/ — validazioni coppie/Fisher/Z/Shapiro nel runtime C
+
+`HypothesisTests` delega al C anche i controlli su coppie di campioni
+(`gmb_stats_check_pair`: null/lunghezza/non-finiti/lunghezze diverse per
+`TTestIndependent`, `TTestPaired`, `KolmogorovSmirnovTwoSample`), conteggi Fisher
+(`gmb_stats_check_fisher4`), deviazione standard dello Z-test
+(`gmb_stats_check_ztest`) e limite massimo Shapiro (`gmb_stats_check_max_len`);
+wrapper `gmb_stf_check_*` in `gmb_stats_flat.c`/`.h` e metodi in
+`HypothesisNative`. `ValidatePair` mappa gli status nelle stesse eccezioni tipate.
+Originale già in `deprecated/commonlib/numerics/HypothesisTests.cs`. Verifica:
+`NumericsCBackedTests` + `SciPyStatsInverseTests` 40/40; build standard verdi.

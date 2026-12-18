@@ -374,6 +374,29 @@ int gmb_stats_check_sample(const double* x, int n, int min_len) {
     return 0;
 }
 
+int gmb_stats_check_pair(const double* a, int na, const double* b, int nb, int min_len, int require_equal) {
+    if (!a) return 1;
+    if (na < min_len) return 2;
+    for (int i = 0; i < na; i++) if (!isfinite(a[i])) return 3;
+    if (!b) return 4;
+    if (nb < min_len) return 5;
+    for (int i = 0; i < nb; i++) if (!isfinite(b[i])) return 6;
+    if (require_equal && na != nb) return 7;
+    return 0;
+}
+
+int gmb_stats_check_fisher4(int a, int b, int c, int d) {
+    return (a < 0 || b < 0 || c < 0 || d < 0) ? 1 : 0;
+}
+
+int gmb_stats_check_ztest(double sigma) {
+    return sigma <= 0.0 ? 1 : 0;
+}
+
+int gmb_stats_check_max_len(int len, int max_len) {
+    return len > max_len ? 1 : 0;
+}
+
 int gmb_chi2_gof_check(const double* observed, int nobs, const double* expected, int nexp) {
     if (!observed) return 1;
     if (nobs < 2) return 2;

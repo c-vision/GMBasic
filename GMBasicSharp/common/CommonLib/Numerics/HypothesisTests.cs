@@ -25,8 +25,7 @@ public static partial class Numerics
     /// <exception cref="ArgumentException">Sollevata se un campione ha meno di due osservazioni.</exception>
     public static StatisticalTestResult TTestIndependent(double[] first, double[] second)
     {
-        ValidateSample(first, nameof(first), 2);
-        ValidateSample(second, nameof(second), 2);
+        ValidatePair(first, second, 2, false);
         return HypothesisNative.TTestIndependent(first, second);
     }
 
@@ -40,11 +39,8 @@ public static partial class Numerics
     /// <exception cref="ArgumentException">Sollevata se i campioni sono troppo corti o hanno lunghezze diverse.</exception>
     public static StatisticalTestResult TTestPaired(double[] first, double[] second)
     {
-        ValidateSample(first, nameof(first), 2);
-        ValidateSample(second, nameof(second), 2);
-        if (first.Length != second.Length)
-            throw new ArgumentException("Il t-test appaiato richiede campioni della stessa lunghezza.", nameof(second));
-
+        ValidatePair(first, second, 2, true,
+            "Il t-test appaiato richiede campioni della stessa lunghezza.");
         return HypothesisNative.TTestPaired(first, second);
     }
 
@@ -99,7 +95,7 @@ public static partial class Numerics
     /// <exception cref="ArgumentOutOfRangeException">Sollevata se un conteggio è negativo.</exception>
     public static StatisticalTestResult FisherExact(int a, int b, int c, int d)
     {
-        if (a < 0 || b < 0 || c < 0 || d < 0)
+        if (HypothesisNative.CheckFisher4(a, b, c, d) != 0)
             throw new ArgumentOutOfRangeException(nameof(a), "FISHER richiede conteggi non negativi.");
 
         return HypothesisNative.Fisher(a, b, c, d);
@@ -121,7 +117,7 @@ public static partial class Numerics
         double populationStandardDeviation)
     {
         ValidateSample(sample, nameof(sample), 1);
-        if (populationStandardDeviation <= 0d)
+        if (HypothesisNative.CheckZTest(populationStandardDeviation) != 0)
             throw new ArgumentOutOfRangeException(
                 nameof(populationStandardDeviation),
                 "La deviazione standard della popolazione deve essere positiva.");
@@ -138,8 +134,7 @@ public static partial class Numerics
     /// <exception cref="ArgumentException">Sollevata se un campione è vuoto.</exception>
     public static StatisticalTestResult KolmogorovSmirnovTwoSample(double[] first, double[] second)
     {
-        ValidateSample(first, nameof(first), 1);
-        ValidateSample(second, nameof(second), 1);
+        ValidatePair(first, second, 1, false);
         return HypothesisNative.KolmogorovSmirnov(first, second);
     }
 
@@ -152,7 +147,7 @@ public static partial class Numerics
     public static StatisticalTestResult ShapiroWilk(double[] sample)
     {
         ValidateSample(sample, nameof(sample), 3);
-        if (sample.Length > 5000)
+        if (HypothesisNative.CheckMaxLen(sample.Length, 5000) != 0)
             throw new ArgumentException("SHAPIRO supporta al massimo 5000 osservazioni.", nameof(sample));
 
         return HypothesisNative.ShapiroWilk(sample);
@@ -178,6 +173,22 @@ public static partial class Numerics
     /// <param name="minimumLength">Numero minimo di osservazioni richiesto.</param>
     /// <exception cref="ArgumentNullException">Sollevata se il campione è null.</exception>
     /// <exception cref="ArgumentException">Sollevata se dimensione o valori non sono validi.</exception>
+    private static void ValidatePair(double[] first, double[] second, int minimumLength,
+        bool requireSameLength, string? differentLengthMessage = null)
+    {
+        switch (HypothesisNative.CheckPair(first, first?.Length ?? 0, second, second?.Length ?? 0,
+                    minimumLength, requireSameLength))
+        {
+            case 1: throw new ArgumentNullException(nameof(first));
+            case 2: throw new ArgumentException($"Il campione richiede almeno {minimumLength} osservazioni.", nameof(first));
+            case 3: throw new ArgumentException("Il campione contiene valori non finiti.", nameof(first));
+            case 4: throw new ArgumentNullException(nameof(second));
+            case 5: throw new ArgumentException($"Il campione richiede almeno {minimumLength} osservazioni.", nameof(second));
+            case 6: throw new ArgumentException("Il campione contiene valori non finiti.", nameof(second));
+            case 7: throw new ArgumentException(differentLengthMessage ?? "I campioni devono avere la stessa lunghezza.", nameof(second));
+        }
+    }
+
     private static void ValidateSample(double[] sample, string parameterName, int minimumLength)
     {
         switch (HypothesisNative.CheckSample(sample, sample?.Length ?? 0, minimumLength))

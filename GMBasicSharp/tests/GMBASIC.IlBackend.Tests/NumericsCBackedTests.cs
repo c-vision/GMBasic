@@ -584,6 +584,8 @@ public class NumericsCBackedTests
         Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.ZTestOneSample([1.0, 2.0], 0.0, 0.0));
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.KolmogorovSmirnovTwoSample([], [1.0]));
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ShapiroWilk([1.0, 2.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ShapiroWilk(new double[5001]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.FisherExact(-1, 1, 1, 1));
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.NormalityTest([1.0, 2.0]));
         var tt = CommonLib.Numerics.TTestIndependent([1.0, 2.0, 3.0, 4.0], [2.0, 3.0, 4.0, 5.0]);
         AssertClose(6.0, tt.DegreesOfFreedom);

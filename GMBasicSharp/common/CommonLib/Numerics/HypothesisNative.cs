@@ -33,6 +33,14 @@ internal static class HypothesisNative
     private static extern int NativeChi2Check(double[]? observed, int nobs, double[]? expected, int nexp);
     [DllImport(Lib, EntryPoint = "gmb_stf_check_sample", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeCheckSample(double[]? x, int n, int minLen);
+    [DllImport(Lib, EntryPoint = "gmb_stf_check_pair", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckPair(double[]? a, int na, double[]? b, int nb, int minLen, int requireEqual);
+    [DllImport(Lib, EntryPoint = "gmb_stf_check_fisher4", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckFisher4(int a, int b, int c, int d);
+    [DllImport(Lib, EntryPoint = "gmb_stf_check_ztest", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckZTest(double sigma);
+    [DllImport(Lib, EntryPoint = "gmb_stf_check_max_len", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckMaxLen(int len, int maxLen);
     [DllImport(Lib, EntryPoint = "gmb_stf_fisher", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeFisher(long a, long b, long c, long d,
         out double stat, out double p, out double df);
@@ -131,6 +139,18 @@ internal static class HypothesisNative
 
     internal static int CheckSample(double[]? sample, int n, int minLen)
         => NativeCheckSample(sample, n, minLen);
+
+    internal static int CheckPair(double[]? a, int na, double[]? b, int nb, int minLen, bool requireEqual)
+        => NativeCheckPair(a, na, b, nb, minLen, requireEqual ? 1 : 0);
+
+    internal static int CheckFisher4(int a, int b, int c, int d)
+        => NativeCheckFisher4(a, b, c, d);
+
+    internal static int CheckZTest(double sigma)
+        => NativeCheckZTest(sigma);
+
+    internal static int CheckMaxLen(int len, int maxLen)
+        => NativeCheckMaxLen(len, maxLen);
 
     internal static StatisticalTestResult Chi2(double[] observed, double[] expected)
     {
