@@ -18,6 +18,8 @@ void gmb_bsp_rc_clear(void);
 void gmb_bsp_rc_free(void* p);
 int  gmb_bsp_rc_page_fresh(const char* path, long long source_ticks,
                            const char* const* deps, int ndeps);
+long long gmb_bsp_rc_source_ticks(const char* path, const char* const* deps, int ndeps,
+                                  long long fallback_ticks);
 
 #ifdef __cplusplus
 }

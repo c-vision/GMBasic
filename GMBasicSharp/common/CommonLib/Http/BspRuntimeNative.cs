@@ -39,6 +39,29 @@ internal static class BspRuntimeNative
     private static extern int p_page_fresh([MarshalAs(UnmanagedType.LPUTF8Str)] string path, long sourceTicks,
         [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 3)] IntPtr[]? deps, int ndeps);
 
+    [DllImport(Lib, EntryPoint = "gmb_bsp_rc_source_ticks", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long p_source_ticks([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] IntPtr[]? deps, int ndeps, long fallbackTicks);
+
+    internal static long SourceTicks(string path, string[]? deps, long fallbackTicks)
+    {
+        if (deps is null || deps.Length == 0)
+            return p_source_ticks(path, null, 0, fallbackTicks);
+        var ptrs = new IntPtr[deps.Length];
+        try
+        {
+            for (var i = 0; i < deps.Length; i++)
+                if (!string.IsNullOrEmpty(deps[i]))
+                    ptrs[i] = Marshal.StringToCoTaskMemUTF8(deps[i]);
+            return p_source_ticks(path, ptrs, ptrs.Length, fallbackTicks);
+        }
+        finally
+        {
+            for (var i = 0; i < ptrs.Length; i++)
+                if (ptrs[i] != IntPtr.Zero) Marshal.FreeCoTaskMem(ptrs[i]);
+        }
+    }
+
     internal static bool PageFresh(string path, long sourceTicks, string[]? deps)
     {
         if (deps is null || deps.Length == 0)

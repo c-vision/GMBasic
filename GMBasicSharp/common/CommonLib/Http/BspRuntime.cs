@@ -64,14 +64,8 @@ public static class BspRuntime
             // pagina). Con la sola mtime della pagina, il controllo sulle dipendenze invalidava
             // l'entry appena creata → ricompilazione a ogni richiesta (e il chiamante che
             // ricontrollava la cache trovava null → "0 opcodes").
-            var newest = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.UtcNow;
-            if (dependencies != null)
-                foreach (var dep in dependencies)
-                    if (File.Exists(dep))
-                    {
-                        var m = File.GetLastWriteTimeUtc(dep);
-                        if (m > newest) newest = m;
-                    }
+            var newest = new DateTime(
+                BspRuntimeNative.SourceTicks(path, dependencies, DateTime.UtcNow.Ticks), DateTimeKind.Utc);
             _pageCache[path] = new CachedPage(pcode, constants, lines, globalCount, DateTime.UtcNow,
                 newest, globalNameSlots, entryPoint, dependencies);
             // Una ricompilazione invalida la resa memoizzata di quella pagina.

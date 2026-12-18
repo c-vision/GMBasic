@@ -50,14 +50,18 @@ public class BspRuntimeCBackedTests
             BspRuntime.ClearAll();
             BspRuntime.CacheStore(page, new byte[] { 1 }, System.Array.Empty<object>(), System.Array.Empty<int>(),
                 dependencies: new[] { dep, System.IO.Path.Combine(dir, "missing.inc") });
-            Assert.NotNull(BspRuntime.CacheGet(page));
+            var first = BspRuntime.CacheGet(page);
+            Assert.NotNull(first);
+            Assert.Equal(t0, first!.SourceModified);
 
             System.IO.File.SetLastWriteTimeUtc(dep, t0.AddMinutes(1));
             Assert.Null(BspRuntime.CacheGet(page));
 
             BspRuntime.CacheStore(page, new byte[] { 2 }, System.Array.Empty<object>(), System.Array.Empty<int>(),
                 dependencies: new[] { dep });
-            Assert.NotNull(BspRuntime.CacheGet(page));
+            var second = BspRuntime.CacheGet(page);
+            Assert.NotNull(second);
+            Assert.Equal(t0.AddMinutes(1), second!.SourceModified);
 
             System.IO.File.Delete(page);
             Assert.Null(BspRuntime.CacheGet(page));

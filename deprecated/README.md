@@ -1604,3 +1604,14 @@ e `Mad`: `gmb_stats_check_array`, `gmb_stats_check_correlation` e
 status nelle stesse eccezioni. Originale già in `deprecated/commonlib/numerics/Stats.cs`.
 Verifica: `NumericsCBackedTests` + `SciPyStatsInverseTests` 43/43; build standard
 verdi.
+
+## commonlib/http/ — SourceModified cache pagine BSP nel runtime C
+
+`BspRuntime.CacheStore` non legge più in managed `File.Exists`/`File.GetLastWriteTimeUtc`
+per calcolare `SourceModified`: `gmb_bsp_rc_source_ticks` (`gmb_bsp_cache_abi.c`)
+calcola in C il massimo tra mtime della pagina e delle dipendenze esistenti (in tick
+.NET, fallback `DateTime.UtcNow.Ticks` se la pagina manca); `BspRuntimeNative.SourceTicks`
+fa il marshalling UTF-8 e `CacheStore` costruisce solo il `DateTime` UTC. Originale già
+in `deprecated/commonlib/http/BspRuntime.cs` (e `BspRuntimeNative.cs`). Verifica:
+`BspRuntimeCBackedTests` 3/3 (verificato anche `SourceModified` = max pagina/dipendenza);
+build standard verdi.

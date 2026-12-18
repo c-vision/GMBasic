@@ -186,3 +186,21 @@ int gmb_bsp_rc_page_fresh(const char* path, long long source_ticks,
     }
     return 1;
 }
+
+/* SourceModified in tick .NET: MAX(mtime pagina, mtime dipendenze esistenti);
+ * se la pagina manca parte da fallback_ticks (DateTime.UtcNow lato host). */
+long long gmb_bsp_rc_source_ticks(const char* path, const char* const* deps, int ndeps,
+                                  long long fallback_ticks)
+{
+    long long m = bsp_file_mtime_ticks(path);
+    long long newest = m >= 0 ? m : fallback_ticks;
+    if (deps)
+    {
+        for (int i = 0; i < ndeps; i++)
+        {
+            long long dm = bsp_file_mtime_ticks(deps[i]);
+            if (dm >= 0 && dm > newest) newest = dm;
+        }
+    }
+    return newest;
+}
