@@ -66,8 +66,6 @@ public static partial class Numerics
     /// </example>
     public static double InterpolatePolynomial(double[] x, double[] y, double targetX)
     {
-        // n == 0 dava NaN (0/0) nel calcolo barycentric: mantenuto esplicitamente.
-        if (x.Length == 0) return double.NaN;
         return InterpolationNative.Polynomial(x, y, x.Length, targetX);
     }
 

@@ -1319,6 +1319,7 @@ double gmb_interp_clamp(const double* x, const double* y, int n, double tx, doub
 
 double gmb_interp_polynomial(const double* x, const double* y, int n, double tx)
 {
+    if (!x || !y || n <= 0) return NAN;
     double* w = (double*)calloc(n, sizeof(double));
     if (!w) return 0;
     for (int j = 0; j < n; j++)

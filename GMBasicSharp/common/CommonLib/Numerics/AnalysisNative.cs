@@ -178,9 +178,9 @@ internal static class AnalysisNative
     {
         try
         {
+            if (len <= 0) return [];
             if (p == IntPtr.Zero)
                 throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto " + what + ".");
-            if (len <= 0) return [];
             var outArr = new double[len];
             Marshal.Copy(p, outArr, 0, (int)len);
             return outArr;

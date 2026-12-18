@@ -416,7 +416,7 @@ double gmb_anf_copula_frank_cdf(double u, double v, double theta) { return gmb_c
 /* ── Advanced: ACF 0..maxLag e centratura per vettore riga ─────────────────────────────── */
 double* gmb_anf_autocorrelation(const double* x, int n, int max_lag, int* out_len) {
     if (out_len) *out_len = 0;
-    if (!x || n < 1 || max_lag < 0) return NULL;
+    if (!x || n <= 1 || max_lag < 0) return NULL;
     if (max_lag > n - 1) max_lag = n - 1;
     double* out = (double*)calloc((size_t)max_lag + 1, sizeof(double));
     if (!out) return NULL;

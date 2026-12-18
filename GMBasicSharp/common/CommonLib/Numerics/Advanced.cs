@@ -70,8 +70,7 @@ public static partial class Numerics
     /// </example>
     public static double[] AutoCorrelation(double[] series, int maxLag)
     {
-        if (series.Length <= 1 || maxLag < 0) return [];
-        return AnalysisNative.Autocorrelation(series, Math.Min(maxLag, series.Length - 1));
+        return AnalysisNative.Autocorrelation(series, maxLag);
     }
 
     /// <summary>
@@ -88,7 +87,6 @@ public static partial class Numerics
     /// </example>
     public static double[] YuleWalker(double[] acf, int p)
     {
-        if (p == 0) return [];
         if (acf == null || acf.Length < p + 1)
             throw new ArgumentException("ACF troppo corto per l'ordine AR specificato.");
 
@@ -107,7 +105,6 @@ public static partial class Numerics
     /// </example>
     public static double[] MaCoefficients(double[] residuals, int q)
     {
-        if (q == 0 || residuals.Length <= q) return [];
         return AnalysisNative.MaCoefficients(residuals, q);
     }
 

@@ -650,6 +650,10 @@ public class NumericsCBackedTests
         Assert.Equal([1.0], CommonLib.Numerics.AutoCorrelation([1.0, 2.0, 3.0], 0));
         Assert.Empty(CommonLib.Numerics.AutoCorrelation([1.0], 2));
         Assert.Empty(CommonLib.Numerics.AutoCorrelation([1.0, 2.0], -1));
+        Assert.Empty(CommonLib.Numerics.MaCoefficients([1.0, 2.0, 3.0], 0));
+        Assert.Empty(CommonLib.Numerics.MaCoefficients([1.0, 2.0], 2));
+        Assert.Empty(CommonLib.Numerics.MaCoefficients([1.0, 1.0, 1.0], 1));
+        Assert.Empty(CommonLib.Numerics.YuleWalker([1.0, 2.0], 0));
 
         var m = Matrix.Build.DenseOfArray(new[,] { { 1.0, 2.0 }, { 3.0, 4.0 } });
         var r = CommonLib.Numerics.SubtractRowVector(m, Vector.Build.DenseOfArray([1.0, 1.0]));
@@ -679,6 +683,7 @@ public class NumericsCBackedTests
         AssertClose(20.0, CommonLib.Numerics.InterpolateClamp([0.0, 1.0], [10.0, 20.0], 2.0,
             CommonLib.Numerics.InterpolateLinear));
         AssertClose(15.0, CommonLib.Numerics.InterpolateGeneric("linear", [0.0, 1.0], [10.0, 20.0], 0.5));
+        Assert.True(double.IsNaN(CommonLib.Numerics.InterpolatePolynomial([], [], 0.5)));
     }
 
     [Fact]

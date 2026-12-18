@@ -1500,3 +1500,14 @@ status 1/2/3, esposto da `gmb_stf_check_sample` (`gmb_stats_flat.c`/`.h`) e
 eccezioni (`ArgumentNullException`/`ArgumentException`). Originale già in
 `deprecated/commonlib/numerics/HypothesisTests.cs`. Verifica: `NumericsCBackedTests`
 + `SciPyStatsInverseTests` 38/38; build standard verdi.
+
+## commonlib/numerics/ — serie vuote/degeneri e interpolazione polinomiale nel C
+
+`Advanced.AutoCorrelation`, `YuleWalker` (`p == 0`) e `MaCoefficients` non decidono
+più in managed i casi vuoti/degeneri: il kernel/facciata C gestisce `n <= 1`, `max_lag < 0`,
+`q <= 0`/`q >= n` e varianza nulla ritornando buffer vuoto (`out_len = 0`), e
+`AnalysisNative.Take` interpreta `len <= 0` come `[]`; resta solo l'eccezione API per
+ACF troppo corto in `YuleWalker`. `gmb_interp_polynomial` (`gmb_math.c`) ritorna `NaN`
+per `n <= 0` (o puntatori nulli), rimuovendo la guardia managed in
+`InterpolatePolynomial`. Originali già in `deprecated/commonlib/numerics/{Advanced,
+Interpolation}.cs`. Verifica: `NumericsCBackedTests` 26/26; build standard verdi.
