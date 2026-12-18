@@ -195,13 +195,7 @@ public static partial class Numerics
             sizes[gi] = group.Length;
             flat.AddRange(group);
         }
-        var (fStatistic, pValue, ssBetween, ssWithin) =
-            AnalysisNative.Anova(flat.ToArray(), sizes, groupCount);
-        if (ssWithin == 0d && ssBetween == 0d)
-            return (double.NaN, double.NaN, 0d, 0d);
-        if (ssWithin == 0d)
-            return (double.PositiveInfinity, 1d, ssBetween, ssWithin);
-        return (fStatistic, pValue, ssBetween, ssWithin);
+        return AnalysisNative.Anova(flat.ToArray(), sizes, groupCount);
     }
 
 

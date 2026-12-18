@@ -214,6 +214,17 @@ public class NumericsCBackedTests
         Assert.Equal(0.07098765432098765, p, 13);
         Assert.Equal(8.0, ssb, 13);
         Assert.Equal(10.0, ssw, 13);
+
+        var degenerate = CommonLib.Numerics.Anova([[1, 1], [1, 1]]);
+        Assert.True(double.IsNaN(degenerate.fStat));
+        Assert.True(double.IsNaN(degenerate.pValue));
+        Assert.Equal(0.0, degenerate.ssBetween);
+        Assert.Equal(0.0, degenerate.ssWithin);
+        var separated = CommonLib.Numerics.Anova([[1, 1], [2, 2]]);
+        Assert.True(double.IsPositiveInfinity(separated.fStat));
+        Assert.Equal(1.0, separated.pValue);
+        Assert.True(separated.ssBetween > 0.0);
+        Assert.Equal(0.0, separated.ssWithin);
     }
 
     [Fact]

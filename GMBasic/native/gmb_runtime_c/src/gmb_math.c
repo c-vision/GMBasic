@@ -2125,6 +2125,11 @@ void gmb_analysis_anova(const double* groups, int* groupSizes, int k, double* f,
         for (int i = 0; i < groupSizes[gi]; i++) sswV += pow(g[i] - gm, 2);
         g += groupSizes[gi];
     }
+    if (N > k && sswV == 0)
+    {
+        if (ssbV == 0) { *f = NAN; *p = NAN; *ssb = 0; *ssw = 0; return; }
+        *f = INFINITY; *p = 1.0; *ssb = ssbV; *ssw = 0; return;
+    }
     double msb = ssbV / (k - 1);
     double msw = N > k ? sswV / (N - k) : 1;
     double fv = msw != 0 ? msb / msw : 0;

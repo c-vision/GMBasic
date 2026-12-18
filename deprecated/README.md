@@ -1404,3 +1404,13 @@ ai kernel. `gmb_jarquebera` (`gmb_stats.c`) ritorna dict a NaN per `n < 3` (prim
 e NaN senza accedere a `a[0]`. Originale già in
 `deprecated/commonlib/numerics/StatsCommon.cs`. Verifica: `NumericsCBackedTests` +
 `SciPyStatsInverseTests` 32/32 (nuovo test guardie); build standard verdi.
+
+## commonlib/numerics/ — ANOVA caso ssWithin zero nel kernel C
+
+`Advanced.Anova` non decide più in managed i casi degeneri: `gmb_analysis_anova`
+(`gmb_math.c`) con `sswV == 0` ritorna `NaN`/`NaN` con ss a 0 quando anche `ssbV == 0`,
+oppure `+Inf`/p=1 con `ssWithin=0` quando `ssbV > 0`; `Anova` inoltra direttamente il
+risultato di `AnalysisNative.Anova`, mantenendo solo validazione, flatten e sizes.
+Originale già in `deprecated/commonlib/numerics/Advanced.cs`. Verifica:
+`NumericsCBackedTests` + `SciPyAnovaParityTests.CommonLibAnovaMatchesSciPyFOneWay` verdi
+(aggiunti casi gruppi identici/gruppi separati); build standard verdi.
