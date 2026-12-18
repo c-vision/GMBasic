@@ -425,6 +425,9 @@ public class NumericsCBackedTests
         Assert.True(double.IsNaN(zero.Statistic));
         Assert.True(double.IsNaN(zero.PValue));
         Assert.True(double.IsNaN(zero.DegreesOfFreedom));
+        var noRows = CommonLib.Numerics.Chi2Contingency([]);
+        Assert.True(double.IsNaN(noRows.Statistic));
+        Assert.True(double.IsNaN(noRows.PValue));
         var emptyCols = CommonLib.Numerics.Chi2Contingency([new double[0]]);
         Assert.True(double.IsNaN(emptyCols.Statistic));
         Assert.True(double.IsNaN(emptyCols.PValue));

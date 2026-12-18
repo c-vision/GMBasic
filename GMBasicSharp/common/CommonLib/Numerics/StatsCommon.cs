@@ -71,9 +71,7 @@ public static partial class Numerics
     public static StatisticalTestResult Chi2Contingency(double[][] table)
     {
         var rows = table.Length;
-        if (rows == 0) return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
-        var cols = table[0].Length;
-        if (cols == 0) return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
+        var cols = rows == 0 ? 0 : table[0].Length;
         var flat = new double[rows * cols];
         for (var i = 0; i < rows; i++)
             for (var j = 0; j < cols; j++) flat[i * cols + j] = table[i][j];

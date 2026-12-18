@@ -942,7 +942,8 @@ gmb_val_t gmb_linregress(gmb_val_t x, gmb_val_t y)
 
 gmb_val_t gmb_chi2con_flat(const double* t, int nr, int nc)
 {
-    if (nr <= 0 || nc <= 0) return gmb_make_error("CHI2CON richiede una tabella");    double* rs = (double*)calloc((size_t)nr, sizeof(double));
+    if (nr <= 0 || nc <= 0) return gmb_make_dict(3, "Statistic", gmb_make_val_double(NAN), "PValue", gmb_make_val_double(NAN), "DegreesOfFreedom", gmb_make_val_double(NAN));
+    double* rs = (double*)calloc((size_t)nr, sizeof(double));
     double* cs = (double*)calloc((size_t)nc, sizeof(double));
     if (!rs || !cs) { free(rs); free(cs); return gmb_make_error("CHI2CON oom"); }
     double total = 0;
@@ -967,7 +968,7 @@ gmb_val_t gmb_chi2con_flat(const double* t, int nr, int nc)
 
 gmb_val_t gmb_chi2con_jagged(const double** rows, int nr, int nc)
 {
-    if (nr <= 0 || nc <= 0 || !rows) return gmb_make_error("CHI2CON richiede una tabella");
+    if (nr <= 0 || nc <= 0 || !rows) return gmb_make_dict(3, "Statistic", gmb_make_val_double(NAN), "PValue", gmb_make_val_double(NAN), "DegreesOfFreedom", gmb_make_val_double(NAN));
     double* t = (double*)malloc(sizeof(double) * (size_t)nr * (size_t)nc);
     if (!t) return gmb_make_error("CHI2CON oom");
     for (int i = 0; i < nr; i++)

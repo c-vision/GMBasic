@@ -1615,3 +1615,12 @@ fa il marshalling UTF-8 e `CacheStore` costruisce solo il `DateTime` UTC. Origin
 in `deprecated/commonlib/http/BspRuntime.cs` (e `BspRuntimeNative.cs`). Verifica:
 `BspRuntimeCBackedTests` 3/3 (verificato anche `SourceModified` = max pagina/dipendenza);
 build standard verdi.
+
+## commonlib/numerics/ — Chi2Contingency tabella vuota nel runtime C
+
+`StatsCommon.Chi2Contingency` non decide più in managed i casi `rows == 0`/`cols == 0`:
+calcola solo `rows`/`cols` per il flatten e delega; `gmb_chi2con_flat` e
+`gmb_chi2con_jagged` (`gmb_stats.c`) ritornano il dict a `NaN` anche per tabella
+vuota/invalida (parità con la facciata). Originale già in
+`deprecated/commonlib/numerics/StatsCommon.cs`. Verifica: `NumericsCBackedTests`
+31/31; build standard verdi.
