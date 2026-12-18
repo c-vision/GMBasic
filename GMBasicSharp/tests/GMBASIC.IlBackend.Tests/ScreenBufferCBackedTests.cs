@@ -14,6 +14,10 @@ public class ScreenBufferCBackedTests
         using var buf = new ScreenBuffer(6, 3);
         buf.SetChar(0, 0, 'a', CellColor.Red, CellColor.Blue);
         buf.SetChar(1, 0, 'b', CellColor.Green, CellColor.Yellow);
+        buf.SetChar(0, 0, 'q');
+        Assert.Equal('q', buf.Cells[0, 0].Character);
+        Assert.Equal(CellColor.Red, buf.Cells[0, 0].ForegroundRgb!.Value);
+        Assert.Equal(CellColor.Blue, buf.Cells[0, 0].BackgroundRgb!.Value);
         buf.SetString(0, 0, "cd");
         Assert.Equal('c', buf.Cells[0, 0].Character);
         Assert.Equal(CellColor.Red, buf.Cells[0, 0].ForegroundRgb!.Value);

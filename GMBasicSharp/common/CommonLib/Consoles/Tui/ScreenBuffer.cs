@@ -17,6 +17,8 @@ public class ScreenBuffer : IDisposable
     [DllImport(Lib)] private static extern int gmb_screen_height(IntPtr b);
     [DllImport(Lib)] private static extern void gmb_screen_clear(IntPtr b, GColor fg, GColor bg);
     [DllImport(Lib)] private static extern void gmb_screen_setchar(IntPtr b, int x, int y, uint ch, GColor fg, GColor bg);
+    [DllImport(Lib)] private static extern void gmb_screen_setchar_opts(IntPtr b, int x, int y, uint ch,
+        GColor fg, int useFg, GColor bg, int useBg);
     [DllImport(Lib)] private static extern void gmb_screen_resize(IntPtr b, int w, int h);
     [DllImport(Lib)] private static extern IntPtr gmb_screen_clone(IntPtr b);
     [DllImport(Lib)] private static extern void gmb_screen_get_cell(IntPtr b, int x, int y, int[] out10);
@@ -89,14 +91,9 @@ public class ScreenBuffer : IDisposable
     }
 
     public void SetChar(int x, int y, char ch, CellColor? fg = null, CellColor? bg = null)
-    {
-        if (x < 0 || x >= Width || y < 0 || y >= Height) return;
-        ScreenCell cur = default;
-        if (fg is null || bg is null) cur = GetCell(x, y);
-        var f = fg ?? cur.ForegroundRgb ?? CellColor.White;
-        var b = bg ?? cur.BackgroundRgb ?? CellColor.Black;
-        gmb_screen_setchar(_b, x, y, ch, ToG(f), ToG(b));
-    }
+        => gmb_screen_setchar_opts(_b, x, y, ch,
+            ToG(fg ?? CellColor.White), fg is null ? 0 : 1,
+            ToG(bg ?? CellColor.Black), bg is null ? 0 : 1);
 
     public void SetString(int x, int y, string s, CellColor? fg = null, CellColor? bg = null)
     {

@@ -1260,3 +1260,13 @@ build standard verdi.
 (esposta da `FormatNative.HasNumericTokens`). Restano dispatch per tipo host e conversione
 OADate/seriali. Verifica: `FormatCBackedTests` 3/3 (aggiunti TimeSpan con maschera
 numerica `0` e data `HH:mm`); build standard verdi.
+
+## commonlib/tui/ — SetChar con colori opzionali di ScreenBuffer nel runtime C
+
+`ScreenBuffer.SetChar` non legge più la cella esistente in managed (`GetCell` + fallback
+`ForegroundRgb/BackgroundRgb ?? White/Black`) per i colori null: delega a
+`gmb_screen_setchar_opts` in `gmb_screen_buffer.c` (use_fg/use_bg=0 conserva il colore
+della cella), la stessa primitiva usata da SetString/FillRect. Originale già in
+`deprecated/commonlib/tui/ScreenBuffer.cs`. Verifica: `ScreenBufferCBackedTests` +
+`ConsoleRendererCBackedTests` 3/3 (aggiunto SetChar con colore preservato); build
+standard verdi.

@@ -191,6 +191,9 @@ void gmb_screen_setchar(gmb_screen_buffer_t* b, int x, int y, uint32_t ch,
    preservando i colori di cella esistenti. Ritorna la larghezza consumata. */
 int gmb_screen_setstring(gmb_screen_buffer_t* b, int x, int y, const char* s,
                          gmb_cell_color_t fg, gmb_cell_color_t bg);
+/* SetChar con colori opzionali: use_fg/use_bg=0 conserva il colore della cella esistente. */
+void gmb_screen_setchar_opts(gmb_screen_buffer_t* b, int x, int y, uint32_t ch,
+                             gmb_cell_color_t fg, int use_fg, gmb_cell_color_t bg, int use_bg);
 /* Prompt su riga messaggio: cancella old_message_text da *message_col se has_message_row
  * e message_row==row, scrive text in (col,row) e aggiorna *message_col. */
 void gmb_screen_prompt_message(gmb_screen_buffer_t* b, int has_message_row, int message_row,

@@ -263,6 +263,12 @@ static void screen_setchar_opts(gmb_screen_buffer_t* b, int x, int y, uint32_t c
     gmb_screen_setchar(b, x, y, ch, fg, bg);
 }
 
+void gmb_screen_setchar_opts(gmb_screen_buffer_t* b, int x, int y, uint32_t ch,
+                             gmb_cell_color_t fg, int use_fg, gmb_cell_color_t bg, int use_bg)
+{
+    screen_setchar_opts(b, x, y, ch, fg, use_fg, bg, use_bg);
+}
+
 int gmb_screen_setstring_opts(gmb_screen_buffer_t* b, int x, int y, const char* s,
                               gmb_cell_color_t fg, int use_fg, gmb_cell_color_t bg, int use_bg)
 {
