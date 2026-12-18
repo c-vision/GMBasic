@@ -30,8 +30,12 @@ internal static class CryptoNative
     [DllImport(Lib, EntryPoint = "gmb_crypto_abi_ct_eq", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int ConstantTimeEqual(byte[] a, byte[] b, nuint n);
 
-    [DllImport(Lib, EntryPoint = "gmb_crypto_abi_b64_valid", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern int Base64Valid([MarshalAs(UnmanagedType.LPUTF8Str)] string? s);
+    [DllImport(Lib, EntryPoint = "gmb_crypto_base64_decode_checked", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_base64_decode_checked([MarshalAs(UnmanagedType.LPUTF8Str)] string? input,
+        out IntPtr outPtr, out nuint outLen);
+
+    internal static int Base64DecodeChecked(string? input, out IntPtr outPtr, out nuint outLen)
+        => p_base64_decode_checked(input, out outPtr, out outLen);
 
     [DllImport(Lib, EntryPoint = "gmb_crypto_hash_named", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_hash_named([MarshalAs(UnmanagedType.LPUTF8Str)] string? algorithm,

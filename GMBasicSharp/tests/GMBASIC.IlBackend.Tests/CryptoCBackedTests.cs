@@ -69,6 +69,9 @@ public class CryptoCBackedTests
         Assert.Equal(b, CryptoUtils.CoreFromHex(CryptoUtils.CoreToHexString(b)));
         Assert.Equal("ff", CryptoUtils.CoreToHexString([0xFF]));
         Assert.Throws<FormatException>(() => CryptoUtils.CoreFromBase64("@@@"));
+        Assert.Empty(CryptoUtils.CoreFromBase64(""));
+        Assert.Equal(Encoding.UTF8.GetBytes("hello"),
+            CryptoUtils.CoreFromBase64(" aGVsbG8= "));
         Assert.Throws<FormatException>(() => CryptoUtils.CoreFromHex("zz"));
 
         Assert.True(CryptoUtils.CoreConstantTimeEquals(b, (byte[])b.Clone()));

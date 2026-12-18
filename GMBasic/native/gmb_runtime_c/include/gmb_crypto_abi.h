@@ -17,6 +17,9 @@ int   gmb_crypto_abi_ct_eq(const unsigned char* a, const unsigned char* b, size_
 int   gmb_crypto_abi_b64_valid(const char* s);
 void  gmb_crypto_abi_free(void* p);
 
+/* Base64 standard: valida e decodifica in un solo passo (1 ok, 0 formato invalido). */
+int   gmb_crypto_base64_decode_checked(const char* input, unsigned char** out, size_t* out_len);
+
 /* Selezione per nome (case-insensitive ASCII) di hash/HMAC: scrive in out (cap >= size)
  * e ritorna la lunghezza del digest, 0 se algoritmo sconosciuto o buffer insufficiente. */
 int   gmb_crypto_hash_named(const char* algorithm, const unsigned char* data, size_t len,

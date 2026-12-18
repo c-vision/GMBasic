@@ -1352,3 +1352,13 @@ ritorna un bitmask con hinting (bit0-1), `use_logical_size_scaling` (bit2) e
 i campi host (font/griglia) e il modello. Originale già in
 `deprecated/commonlib/screens/ScreenConfig.cs`. Verifica: `ScreenConfigCBackedTests` 1/1
 (esteso a griglia); build standard verdi.
+
+## commonlib/crypto/ — decode Base64 validato nel runtime C
+
+`CryptoUtils.CoreFromBase64` non chiama più separatamente `Base64Valid` + `Base64Decode`
+né il helper managed `ConvertBool`: `gmb_crypto_base64_decode_checked`
+(`gmb_crypto_abi.c`) valida con `gmb_crypto_abi_b64_valid` e decodifica in un solo passo,
+ritornando 1/0 + buffer heap; `CryptoNative.Base64DecodeChecked` fa il marshalling. Resta
+solo il `FormatException` managed sul fallimento. Originale già in
+`deprecated/commonlib/crypto/CryptoUtils.cs`. Verifica: `CryptoCBackedTests` 5/5
+(aggiunti Base64 vuoto e con spazi/padding); build standard verdi.

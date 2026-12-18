@@ -38,6 +38,19 @@ int gmb_crypto_abi_b64_valid(const char* s) {
 
 void gmb_crypto_abi_free(void* p) { free(p); }
 
+int gmb_crypto_base64_decode_checked(const char* input, unsigned char** out, size_t* out_len)
+{
+    if (out) *out = NULL;
+    if (out_len) *out_len = 0;
+    if (!gmb_crypto_abi_b64_valid(input)) return 0;
+    size_t n = 0;
+    uint8_t* p = gmb_base64_decode(input ? input : "", &n);
+    if (!p) return 0;
+    if (out) *out = p; else free(p);
+    if (out_len) *out_len = n;
+    return 1;
+}
+
 static int crypto_abi_ieq(const char* a, const char* b)
 {
     if (!a || !b) return 0;

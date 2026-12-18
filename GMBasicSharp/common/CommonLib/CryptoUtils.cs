@@ -100,9 +100,9 @@ public static class CryptoUtils
 
     public static byte[] CoreFromBase64(string base64String)
     {
-        if (!ConvertBool(CryptoNative.Base64Valid(base64String)))
+        if (CryptoNative.Base64DecodeChecked(base64String, out var p, out var len) == 0 || p == IntPtr.Zero)
             throw new FormatException("The input is not a valid Base-64 string.");
-        return CryptoNative.TakeBytes(CryptoNative.Base64Decode(base64String, out var len), len);
+        return CryptoNative.TakeBytes(p, len);
     }
 
     public static string CoreToBase64Url(byte[] data)
@@ -132,8 +132,6 @@ public static class CryptoUtils
         if (a.Length == 0) return true;
         return CryptoNative.ConstantTimeEqual(a, b, (nuint)a.Length) != 0;
     }
-
-    private static bool ConvertBool(int v) => v != 0;
 
     public static (CryptoKey privateKey, CryptoKey publicKey) GenerateKeyPair(
         string algorithm, int? keySize = null, string? curveName = null)
