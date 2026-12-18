@@ -56,6 +56,10 @@ public class CryptoCBackedTests
         var b = new byte[] { 0, 1, 2, 253, 254, 255 };
         Assert.Equal(b, CryptoUtils.CoreFromBase64(CryptoUtils.CoreToBase64(b)));
         Assert.Equal(b, CryptoUtils.CoreFromBase64Url(CryptoUtils.CoreToBase64Url(b)));
+        Assert.Equal(Encoding.UTF8.GetBytes("hello"),
+            CryptoUtils.CoreFromBase64Url(" aGVsbG8 "));
+        Assert.Throws<FormatException>(() => CryptoUtils.CoreFromBase64Url("A"));
+        Assert.Throws<FormatException>(() => CryptoUtils.CoreFromBase64Url("!!"));
         Assert.Equal(b, CryptoUtils.CoreFromHex(CryptoUtils.CoreToHexString(b)));
         Assert.Equal("ff", CryptoUtils.CoreToHexString([0xFF]));
         Assert.Throws<FormatException>(() => CryptoUtils.CoreFromBase64("@@@"));

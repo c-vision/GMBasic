@@ -154,9 +154,7 @@ public static class CryptoUtils
 
     public static byte[] CoreFromBase64Url(string base64UrlString)
     {
-        var s = base64UrlString.Trim();
-        if (s.Length % 4 == 1) throw new FormatException("Invalid Base64URL string.");
-        var p = CryptoNative.Base64UrlDecode(s, out var len);
+        var p = CryptoNative.Base64UrlDecode(base64UrlString, out var len);
         if (p == IntPtr.Zero) throw new FormatException("Invalid Base64URL string.");
         return CryptoNative.TakeBytes(p, len);
     }

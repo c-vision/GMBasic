@@ -1270,3 +1270,12 @@ della cella), la stessa primitiva usata da SetString/FillRect. Originale già in
 `deprecated/commonlib/tui/ScreenBuffer.cs`. Verifica: `ScreenBufferCBackedTests` +
 `ConsoleRendererCBackedTests` 3/3 (aggiunto SetChar con colore preservato); build
 standard verdi.
+
+## commonlib/crypto/ — validazione Base64URL nel runtime C
+
+`CryptoUtils.CoreFromBase64Url` non fa più in managed `Trim()` né il controllo
+`s.Length % 4 == 1`: `gmb_base64url_decode` (`gmb_encoding.c`) trimma gli spazi esterni e
+rifiuta `len % 4 == 1` restituendo NULL (→ `FormatException` dal bridge); la validazione
+dei caratteri resta nel kernel condiviso. Originale già in
+`deprecated/commonlib/crypto/CryptoUtils.cs`. Verifica: `CryptoCBackedTests` 5/5
+(aggiunti input con spazi, "A" e caratteri invalidi); build standard verdi.

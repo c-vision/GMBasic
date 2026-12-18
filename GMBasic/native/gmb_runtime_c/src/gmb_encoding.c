@@ -7,6 +7,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
+#include <ctype.h>
 
 #if defined(HAVE_OPENSSL)
 #endif
@@ -260,7 +261,12 @@ static int b64url_index(char c) {
 uint8_t* gmb_base64url_decode(const char* input, size_t* len_out) {
     *len_out = 0;
     if (!input) return NULL;
-    size_t in_len = strlen(input);
+    /* Trim spazi esterni e rifiuta lunghezza %4==1 (parita' CoreFromBase64Url). */
+    while (*input && isspace((unsigned char)*input)) input++;
+    const char* end = input + strlen(input);
+    while (end > input && isspace((unsigned char)end[-1])) end--;
+    size_t in_len = (size_t)(end - input);
+    if (in_len % 4 == 1) return NULL;
     if (in_len == 0) { uint8_t* e = (uint8_t*)malloc(1); if (e) { e[0] = 0; } return e; }
     size_t cap = in_len / 4 * 3 + 3;
     uint8_t* out = (uint8_t*)malloc(cap);
