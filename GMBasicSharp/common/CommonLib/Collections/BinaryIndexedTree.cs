@@ -45,10 +45,7 @@ public class BinaryIndexedTree<T> where T : notnull
     public T QueryRange(int start, int end)
     {
         if (start > end) return default!;
-        var endVal = Query(end);
-        if (start == 0) return endVal;
-        var startVal = Query(start - 1);
-        return FromDouble(ToDouble(endVal) - ToDouble(startVal));
+        return FromDouble(CollectionsNative.BitreeQueryRange(_handle, start, end));
     }
 
     private static double ToDouble(T value)

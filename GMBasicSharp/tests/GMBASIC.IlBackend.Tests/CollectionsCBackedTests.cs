@@ -119,6 +119,8 @@ public class CollectionsCBackedTests
         Assert.Equal(5, bit.Count);
         Assert.Equal(6.0, bit.Query(2));
         Assert.Equal(9.0, bit.QueryRange(1, 3));
+        Assert.Equal(6.0, bit.QueryRange(0, 2));
+        Assert.Equal(0.0, bit.QueryRange(0, 10));
         bit.Update(1, 10.0);
         Assert.Equal(19.0, bit.QueryRange(1, 3));
         Assert.Equal(0.0, bit.Query(-1));
@@ -127,6 +129,7 @@ public class CollectionsCBackedTests
         var empty = new CommonLib.Collections.BinaryIndexedTree<double>([]);
         Assert.Equal(0, empty.Count);
         Assert.Equal(0.0, empty.Query(0));
+        Assert.Equal(0.0, empty.QueryRange(0, 2));
     }
 
     [Fact]

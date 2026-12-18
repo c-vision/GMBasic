@@ -1219,3 +1219,12 @@ solo i casi host `decimal` e il default `IConvertible`. `PixelWindow.Lines` sett
 più `LinesClear`+`LineInsert` per riga: chiama in batch `gmb_managed_window_set_lines`
 attraverso `GfxWmNative.SetLines`. Verifica: `StringUtilsCBackedTests` 2/2 +
 `PixelWindowCBackedTests` 1/1 (incluso `Lines = null` e set batch); build standard verdi.
+
+## commonlib/collections/ — QueryRange di BinaryIndexedTree nel runtime C
+
+`BinaryIndexedTree.QueryRange` non ricalcola più la somma come `Query(end)-Query(start-1)`
+in managed: delega a `gmb_colf_bitree_query_range` → `gmb_coll_bitree_query_range`
+(`gmb_collections.c`), reso bounds-safe (fuori range contributo 0, come i guard di
+`Query`). Restano solo la conversione `T`↔double e `start > end`. Verifica:
+`CollectionsCBackedTests` 13/13 (aggiunti range 0..2, 0..10 e albero vuoto); build
+standard verdi.

@@ -1005,7 +1005,15 @@ double gmb_coll_bitree_query(int64_t h, int idx)
 double gmb_coll_bitree_query_range(int64_t h, int lo, int hi)
 {
     if (lo > hi) return 0;
-    return gmb_coll_bitree_query(h, hi) - gmb_coll_bitree_query(h, lo - 1);
+    gmb_collection_t* c = coll_get(h);
+    if (!c || c->type_code != 10 || !c->bit) return 0;
+    int n = (int)c->count;
+    /* Fuori range: contributo 0 (parita' BinaryIndexedTree.Query che ritorna default). */
+    double endv = (hi < 0 || hi >= n) ? 0.0 : gmb_coll_bitree_query(h, hi);
+    if (lo == 0) return endv;
+    int s = lo - 1;
+    double startv = (s < 0 || s >= n) ? 0.0 : gmb_coll_bitree_query(h, s);
+    return endv - startv;
 }
 
 /* ---- Bag (15): UniqueCount = numero di valori distinti ---- */
