@@ -1330,3 +1330,14 @@ marshalling e `DateUtils` converte solo in `TimeSpan`/`long`. Originale già in
 delega allo stesso helper. `CryptoNative.AesDecryptChecked` fa il marshalling. Originale già
 in `deprecated/commonlib/crypto/CryptoUtils.cs`. Verifica: `CryptoCBackedTests` 5/5
 (aggiunto input cifrato troppo corto); build standard verdi.
+
+## commonlib/crypto/ — policy keygen RSA/ECDSA nel runtime C
+
+`CryptoUtils.GenerateKeyPair` non contiene più dispatch algoritmo/default/validazioni
+chiave-curva: `gmb_crypto_keygen_named` (`gmb_crypto_abi.c`) riconosce RSA/ECDSA
+case-insensitive, valida RSA ≥2048 e curva ECDSA supportata (default `secp256k1`),
+invoca `gmb_crypto_keygen_pem` e ritorna status + kind (1 ECDSA / 2 RSA) e PEM;
+`CryptoNative.KeygenNamed` fa il marshalling e `CryptoUtils` mappa gli status nelle
+eccezioni e costruisce i `CryptoKey`. Originale già in
+`deprecated/commonlib/crypto/CryptoUtils.cs`. Verifica: `CryptoCBackedTests` 5/5
+(aggiunti algoritmo sconosciuto, RSA 1024 e curva non supportata); build standard verdi.

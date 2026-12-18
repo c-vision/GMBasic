@@ -83,3 +83,31 @@ int gmb_crypto_hmac_named(const char* algorithm,
     if (crypto_abi_ieq(algorithm, "MD5")) { if (out_cap < 16) return 0; gmb_hmac_md5(key, key_len, msg, msg_len, out); return 16; }
     return 0;
 }
+
+int gmb_crypto_keygen_named(const char* algorithm, int key_size, const char* curve_name,
+                            int* out_kind, char** out_private, char** out_public)
+{
+    if (out_kind) *out_kind = 0;
+    if (out_private) *out_private = NULL;
+    if (out_public) *out_public = NULL;
+    if (!algorithm || !out_private || !out_public) return 1;
+    int is_rsa = crypto_abi_ieq(algorithm, "RSA");
+    int is_ec = crypto_abi_ieq(algorithm, "ECDSA");
+    if (!is_rsa && !is_ec) return 1;
+    if (is_rsa)
+    {
+        if (key_size < 2048) return 2;
+    }
+    else
+    {
+        const char* curve = curve_name ? curve_name : "secp256k1";
+        if (gmb_crypto_curve_supported(curve) == 0) return 3;
+    }
+    int ok = gmb_crypto_keygen_pem(is_rsa ? "RSA" : "ECDSA",
+                                   is_rsa ? key_size : 0,
+                                   is_rsa ? NULL : curve_name,
+                                   out_private, out_public);
+    if (!ok) return is_rsa ? 4 : 5;
+    if (out_kind) *out_kind = is_ec ? 1 : 2;
+    return 0;
+}

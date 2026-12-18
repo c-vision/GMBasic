@@ -116,6 +116,15 @@ internal static class CryptoNative
         out IntPtr outPtr, out nuint outLen)
         => p_aes_decrypt_checked(data, len, password, out outPtr, out outLen);
 
+    [DllImport(Lib, EntryPoint = "gmb_crypto_keygen_named", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_keygen_named([MarshalAs(UnmanagedType.LPUTF8Str)] string? algorithm,
+        int keySize, [MarshalAs(UnmanagedType.LPUTF8Str)] string? curve,
+        out int kind, out IntPtr outPrivate, out IntPtr outPublic);
+
+    internal static int KeygenNamed(string? algorithm, int keySize, string? curve,
+        out int kind, out IntPtr outPrivate, out IntPtr outPublic)
+        => p_keygen_named(algorithm, keySize, curve, out kind, out outPrivate, out outPublic);
+
     [DllImport(Lib, EntryPoint = "gmb_password_hash", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr PasswordHash([MarshalAs(UnmanagedType.LPUTF8Str)] string? password);
 

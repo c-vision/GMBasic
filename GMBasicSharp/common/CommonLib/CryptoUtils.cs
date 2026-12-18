@@ -138,28 +138,17 @@ public static class CryptoUtils
     public static (CryptoKey privateKey, CryptoKey publicKey) GenerateKeyPair(
         string algorithm, int? keySize = null, string? curveName = null)
     {
-        if (algorithm.Equals("RSA", StringComparison.OrdinalIgnoreCase))
-        {
-            var rsaKeySize = keySize ?? 2048;
-            if (rsaKeySize < 2048) throw new ArgumentException("RSA key size must be at least 2048 bits.");
-            if (CryptoNative.KeygenPem("RSA", rsaKeySize, null, out var privPtr, out var pubPtr) == 0)
-                throw new CryptographicException("Generazione coppia chiavi RSA fallita.");
-            var privPem = TakeString(privPtr);
-            var pubPem = TakeString(pubPtr);
-            return (new CryptoKey(privPem, true, 2), new CryptoKey(pubPem, false, 2));
-        }
-        if (algorithm.Equals("ECDSA", StringComparison.OrdinalIgnoreCase))
-        {
-            var curve = curveName ?? "secp256k1";
-            if (CryptoNative.CurveSupported(curve) == 0)
-                throw new ArgumentException($"Curve ECDSA non supportata: {curveName}");
-            if (CryptoNative.KeygenPem("ECDSA", 0, curve, out var privPtr, out var pubPtr) == 0)
-                throw new CryptographicException("Generazione coppia chiavi ECDSA fallita.");
-            var privPem = TakeString(privPtr);
-            var pubPem = TakeString(pubPtr);
-            return (new CryptoKey(privPem, true, 1), new CryptoKey(pubPem, false, 1));
-        }
-        throw new ArgumentException("Unsupported key algorithm. Use 'RSA' or 'ECDSA'.");
+        var rc = CryptoNative.KeygenNamed(algorithm, keySize ?? 2048, curveName,
+            out var kind, out var privPtr, out var pubPtr);
+        if (rc == 1) throw new ArgumentException("Unsupported key algorithm. Use 'RSA' or 'ECDSA'.");
+        if (rc == 2) throw new ArgumentException("RSA key size must be at least 2048 bits.");
+        if (rc == 3) throw new ArgumentException($"Curve ECDSA non supportata: {curveName}");
+        if (rc == 4) throw new CryptographicException("Generazione coppia chiavi RSA fallita.");
+        if (rc == 5) throw new CryptographicException("Generazione coppia chiavi ECDSA fallita.");
+        if (rc != 0) throw new CryptographicException("Generazione coppia chiavi fallita.");
+        var privPem = TakeString(privPtr);
+        var pubPem = TakeString(pubPtr);
+        return (new CryptoKey(privPem, true, kind), new CryptoKey(pubPem, false, kind));
     }
 
     private static string TakeString(IntPtr p) => CryptoNative.TakeString(p);

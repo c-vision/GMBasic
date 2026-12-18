@@ -30,6 +30,11 @@ int   gmb_crypto_hmac_named(const char* algorithm,
 int   gmb_crypto_aes_decrypt_checked(const unsigned char* enc, size_t len, const char* password,
                                      unsigned char** out, size_t* out_len);
 
+/* Keygen con policy CommonLib: 0 ok, 1 alg sconosciuto, 2 RSA<2048, 3 curva non supportata,
+ * 4/5 generazione fallita (RSA/ECDSA). out_kind: 1=ECDSA, 2=RSA. */
+int   gmb_crypto_keygen_named(const char* algorithm, int key_size, const char* curve_name,
+                              int* out_kind, char** out_private, char** out_public);
+
 /* Hash/HMAC aggiunti per CommonLib.CryptoUtils (BouncyCastle rimosso da hash/HMAC). */
 void  gmb_sha224(const unsigned char* data, size_t len, unsigned char* out28);
 void  gmb_sha384(const unsigned char* data, size_t len, unsigned char* out48);
