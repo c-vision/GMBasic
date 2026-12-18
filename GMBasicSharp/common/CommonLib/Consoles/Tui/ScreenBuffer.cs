@@ -112,11 +112,9 @@ public class ScreenBuffer : IDisposable
 
     public int SetStringN(int x, int y, string s, int maxLen, CellColor? fg = null, CellColor? bg = null)
     {
-        var n = Math.Min(s.Length, maxLen);
-        gmb_screen_setstring_n_opts(_b, x, y, s ?? "", n,
+        return gmb_screen_setstring_n_opts(_b, x, y, s ?? "", maxLen,
             ToG(fg ?? CellColor.White), fg is null ? 0 : 1,
             ToG(bg ?? CellColor.Black), bg is null ? 0 : 1);
-        return x + n;
     }
 
     internal void PromptMessage(bool hasRow, int messageRow, int row, int col,

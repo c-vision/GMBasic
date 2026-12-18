@@ -37,6 +37,7 @@ public class ArrayUtilsCBackedTests
         Assert.Equal(new double[] { 3.0, 4.0 }, (double[])chunks.GetValue(1)!);
         Assert.Equal(new double[] { 5.0 }, (double[])chunks.GetValue(2)!);
         Assert.Throws<ArgumentOutOfRangeException>(() => ArrayUtils.Chunk(new double[] { 1.0 }, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ArrayUtils.Chunk(new double[] { 1.0 }, -2));
 
         var jagged = new double[][]
         {

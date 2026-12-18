@@ -1545,3 +1545,14 @@ wrapper `gmb_stf_check_*` in `gmb_stats_flat.c`/`.h` e metodi in
 `HypothesisNative`. `ValidatePair` mappa gli status nelle stesse eccezioni tipate.
 Originale già in `deprecated/commonlib/numerics/HypothesisTests.cs`. Verifica:
 `NumericsCBackedTests` + `SciPyStatsInverseTests` 40/40; build standard verdi.
+
+## commonlib/ — SetStringN e guardia Chunk delegate al C
+
+`ScreenBuffer.SetStringN` non calcola più in managed `Math.Min(s.Length, maxLen)` né
+il cursore `x + n`: passa `maxLen` al kernel `gmb_screen_setstring_n_opts`, che conta
+i caratteri UTF-8 e ritorna direttamente la nuova colonna. `ArrayUtils.Chunk` non
+duplica più `ArgumentOutOfRangeException.ThrowIfNegativeOrZero`: `ArrayUtilsNative.Chunk`
+solleva già `ArgumentOutOfRangeException` sul codice negativo del kernel C. Originali
+già in `deprecated/commonlib/tui/ScreenBuffer.cs` e `deprecated/commonlib/ArrayUtils.cs`.
+Verifica: `ScreenBufferCBackedTests` + `ArrayUtilsCBackedTests` 3/3; build standard
+verdi.

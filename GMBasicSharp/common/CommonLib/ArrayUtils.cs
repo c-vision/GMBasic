@@ -21,10 +21,7 @@ public static class ArrayUtils
 
     /// <summary>Suddivide un array in blocchi di dimensione fissa.</summary>
     public static Array Chunk(Array array, int chunkSize)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chunkSize);
-        return ArrayUtilsNative.Chunk(array, chunkSize);
-    }
+        => ArrayUtilsNative.Chunk(array, chunkSize);
 
     /// <summary>Appiattisce un array annidato di qualsiasi profondità.</summary>
     public static Array Flatten(Array array) => ArrayUtilsNative.Flatten(array);

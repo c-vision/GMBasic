@@ -43,6 +43,9 @@ public class ScreenBufferCBackedTests
         Assert.Equal('a', buf.Cells[2, 2].Character);
         Assert.Equal('b', buf.Cells[2, 3].Character);
         Assert.Equal('c', buf.Cells[2, 4].Character);
+        Assert.Equal(3, buf.SetStringN(1, 2, "ab", 10));
+        Assert.Equal('a', buf.Cells[2, 1].Character);
+        Assert.Equal('b', buf.Cells[2, 2].Character);
         buf.SetString(-3, -3, "noop");
     }
 }
