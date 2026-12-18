@@ -214,6 +214,10 @@ long long gmb_anf_mod_mul_inverse(long long a, long long n, int* ok);
 double    gmb_anf_sum_d(const double* a, int n);
 double    gmb_anf_average_d(const double* a, int n);
 double    gmb_anf_factorial_ld(long long n);
+int       gmb_anf_check_svm(int n, int d, int k, double C, int max_iter);
+int       gmb_anf_check_rmt_spectral(int n, int len);
+int       gmb_anf_check_mv_dim(int d, int loc_len, int cov_len);
+int       gmb_anf_check_mv_student(double nu, int d, int loc_len, int cov_len);
 
 #ifdef __cplusplus
 }

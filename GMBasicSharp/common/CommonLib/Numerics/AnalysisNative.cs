@@ -104,6 +104,15 @@ internal static class AnalysisNative
     [DllImport(Lib, EntryPoint = "gmb_anf_svm_predict", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeSvmPredict(double[] w, double[] x, int d, int k);
 
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_svm", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckSvm(int n, int d, int k, double c, int maxIter);
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_rmt_spectral", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckRmtSpectral(int n, int len);
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_mv_dim", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckMvDim(int d, int locLen, int covLen);
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_mv_student", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckMvStudent(double nu, int d, int locLen, int covLen);
+
     [DllImport(Lib, EntryPoint = "gmb_anf_adf_test", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeAdfTest(double[] y, int n, out double statistic, out double pvalue);
 
@@ -238,6 +247,13 @@ internal static class AnalysisNative
     internal static double RmtTightness(double observed, double bound) => NativeRmtTightness(observed, bound);
 
     /// <summary>Perceptron multi-classe: `w` (k·d) è preallocato dal chiamante.</summary>
+    internal static int CheckSvm(int n, int d, int k, double c, int maxIter)
+        => NativeCheckSvm(n, d, k, c, maxIter);
+    internal static int CheckRmtSpectral(int n, int len) => NativeCheckRmtSpectral(n, len);
+    internal static int CheckMvDim(int d, int locLen, int covLen) => NativeCheckMvDim(d, locLen, covLen);
+    internal static int CheckMvStudent(double nu, int d, int locLen, int covLen)
+        => NativeCheckMvStudent(nu, d, locLen, covLen);
+
     internal static void SvmFit(double[] xFlat, double[] y, int n, int d, int k, double c, int maxIter, double[] w)
         => NativeSvmFit(xFlat, y, n, d, k, c, maxIter, w);
 

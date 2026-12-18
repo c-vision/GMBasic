@@ -445,7 +445,7 @@ public static partial class Numerics
     {
         var n = x.Length;
         var m = xs.Length;
-        if (n < 1 || m < 1 || l2 <= 0.0 || y.Length < n)
+        if (HypothesisNative.CheckGpRegress(n, y.Length, m, l2) != 0)
             return (new[] { double.NaN }, new[] { double.NaN });
         return HypothesisNative.GpRegress(x, y, xs, l2, noise);
     }
@@ -455,7 +455,7 @@ public static partial class Numerics
     public static (double[] Mu, double[] Variance, double[] Weight) GmmEm1D(double[] x, int k, int iters)
     {
         var n = x.Length;
-        if (n < 2 || k < 1) return (Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>());
+        if (HypothesisNative.CheckGmm(n, k) != 0) return (Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>());
         return HypothesisNative.GmmEm1D(x, k, iters);
     }
 
@@ -466,7 +466,7 @@ public static partial class Numerics
     {
         var n = X.Length;
         var d = n > 0 ? X[0].Length : 0;
-        if (n < 1 || d < 1 || k < 2 || C <= 0.0 || maxIter < 1)
+        if (AnalysisNative.CheckSvm(n, d, k, C, maxIter) != 0)
             return (Array.Empty<double>(), k, d);
         var flat = new double[n * d];
         for (var i = 0; i < n; i++)
@@ -500,7 +500,7 @@ public static partial class Numerics
 
     public static double RmtSpectralNorm(double[] A, int n)
     {
-        if (n < 1 || A.Length < n * n) return double.NaN;
+        if (AnalysisNative.CheckRmtSpectral(n, A.Length) != 0) return double.NaN;
         return AnalysisNative.RmtSpectralNorm(A, n);
     }
 
@@ -521,23 +521,19 @@ public static partial class Numerics
 
     public static double MvGaussLogPdf(double[] x, double[] loc, double[] cov)
     {
-        var d = x.Length;
-        if (d <= 0 || loc.Length < d || cov.Length < d * d) return double.NaN;
+        if (AnalysisNative.CheckMvDim(x.Length, loc.Length, cov.Length) != 0) return double.NaN;
         return AnalysisNative.MvGaussLogPdf(x, loc, cov);
     }
 
     public static double MvGaussPdf(double[] x, double[] loc, double[] cov)
     {
-        var d = x.Length;
-        if (d <= 0 || loc.Length < d || cov.Length < d * d) return double.NaN;
+        if (AnalysisNative.CheckMvDim(x.Length, loc.Length, cov.Length) != 0) return double.NaN;
         return AnalysisNative.MvGaussPdf(x, loc, cov);
     }
 
     public static double MvStudentPdf(double[] x, double[] loc, double[] cov, double nu)
     {
-        if (nu <= 0) return double.NaN;
-        var d = x.Length;
-        if (d <= 0 || loc.Length < d || cov.Length < d * d) return double.NaN;
+        if (AnalysisNative.CheckMvStudent(nu, x.Length, loc.Length, cov.Length) != 0) return double.NaN;
         return AnalysisNative.MvStudentPdf(x, loc, cov, nu);
     }
 

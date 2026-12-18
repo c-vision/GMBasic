@@ -1581,3 +1581,14 @@ dipendenze (UTF-8). Restano in managed la cache dei `CachedPage` e il calcolo di
 `deprecated/commonlib/http/BspRuntime.cs` e `BspRuntimeNative.cs`. Verifica:
 `BspRuntimeCBackedTests` 3/3 (incluso test con dipendenze aggiornate/mancanti/pagina
 cancellata); build standard verdi.
+
+## commonlib/numerics/ — validazioni GP/GMM/SVM/RMT/multivariate nel C
+
+`Stats` non valuta più in managed i controlli di validità di GP regression, GMM EM 1D,
+SVM multiclasse, RMT spectral norm e distribuzioni multivariate: `gmb_mv_check_gp`,
+`check_gmm`, `check_svm`, `check_rmt_spectral`, `check_dim`, `check_student` in
+`gmb_math.c` ritornano status espliciti; wrapper in `gmb_stats_flat.c`/`.h`
+(`gmb_stf_check_gp/gmm`) e `gmb_analysis_flat.c`/`.h` (`gmb_anf_check_*`) con bridge
+`HypothesisNative.CheckGpRegress/CheckGmm` e `AnalysisNative.CheckSvm/CheckRmtSpectral/
+CheckMvDim/CheckMvStudent`. Originale già in `deprecated/commonlib/numerics/Stats.cs`.
+Verifica: `NumericsCBackedTests` 30/30; build standard verdi.

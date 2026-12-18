@@ -2657,6 +2657,26 @@ double gmb_mv_student_pdf(int d, const double* x, const double* loc, const doubl
     lognorm = lgamma(0.5 * (nu + d)) - lgamma(0.5 * nu) - 0.5 * d * log(nu * 3.141592653589793);
     return exp(lognorm - hl - 0.5 * (nu + d) * log1p(q / nu));
 }
+
+/* Validazioni delle facciate managed per GP/GMM/SVM/RMT/multivariate. */
+int gmb_mv_check_gp(int nx, int ny, int nxs, double l2)
+{
+    return (nx < 1 || nxs < 1 || l2 <= 0.0 || ny < nx) ? 1 : 0;
+}
+int gmb_mv_check_gmm(int nx, int k) { return (nx < 2 || k < 1) ? 1 : 0; }
+int gmb_mv_check_svm(int n, int d, int k, double C, int max_iter)
+{
+    return (n < 1 || d < 1 || k < 2 || C <= 0.0 || max_iter < 1) ? 1 : 0;
+}
+int gmb_mv_check_rmt_spectral(int n, int len) { return (n < 1 || len < n * n) ? 1 : 0; }
+int gmb_mv_check_dim(int d, int loc_len, int cov_len)
+{
+    return (d <= 0 || loc_len < d || cov_len < d * d) ? 1 : 0;
+}
+int gmb_mv_check_student(double nu, int d, int loc_len, int cov_len)
+{
+    return (nu <= 0.0 || d <= 0 || loc_len < d || cov_len < d * d) ? 1 : 0;
+}
 double gmb_copula_clayton_cdf(double u, double v, double theta)
 {
     if (theta <= 0 || u <= 0 || u >= 1 || v <= 0 || v >= 1) return NAN;

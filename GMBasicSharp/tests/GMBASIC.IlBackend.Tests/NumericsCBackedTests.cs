@@ -643,6 +643,26 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Stats_Multivariate_Gp_Gmm_Svm_Rmt_Guards_In_C()
+    {
+        var gp = CommonLib.Numerics.GpRegress([], [], [1.0], 1.0, 0.1);
+        Assert.True(double.IsNaN(gp.Mean[0]));
+        Assert.True(double.IsNaN(gp.Variance[0]));
+        var gmm = CommonLib.Numerics.GmmEm1D([1.0], 1, 10);
+        Assert.Empty(gmm.Mu);
+        Assert.Empty(gmm.Variance);
+        Assert.Empty(gmm.Weight);
+        var svm = CommonLib.Numerics.SvmFit([], [], 2, 1.0, 10);
+        Assert.Empty(svm.W);
+        Assert.Equal(2, svm.Classes);
+        Assert.Equal(0, svm.Features);
+        Assert.True(double.IsNaN(CommonLib.Numerics.RmtSpectralNorm([1.0, 2.0], 2)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.MvGaussLogPdf([], [], [])));
+        Assert.True(double.IsNaN(CommonLib.Numerics.MvGaussPdf([0.0], [], [1.0])));
+        Assert.True(double.IsNaN(CommonLib.Numerics.MvStudentPdf([0.0], [0.0], [1.0], 0.0)));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

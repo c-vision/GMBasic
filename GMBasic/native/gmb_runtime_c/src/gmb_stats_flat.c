@@ -187,6 +187,9 @@ static int stf_copy_list(gmb_dict_t d, const char* key, double* out, int cap) {
     return n;
 }
 
+int gmb_stf_check_gp(int nx, int ny, int nxs, double l2) { return gmb_mv_check_gp(nx, ny, nxs, l2); }
+int gmb_stf_check_gmm(int nx, int k) { return gmb_mv_check_gmm(nx, k); }
+
 int gmb_stf_gp_regress(const double* x, const double* y, int n, const double* xs, int m,
                        double l2, double noise, double* mean, double* var) {
     gmb_val_t v = gmb_mv_gp_regress(x, y, n, xs, m, l2, noise);

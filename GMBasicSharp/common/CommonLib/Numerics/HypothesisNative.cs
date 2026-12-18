@@ -41,6 +41,10 @@ internal static class HypothesisNative
     private static extern int NativeCheckZTest(double sigma);
     [DllImport(Lib, EntryPoint = "gmb_stf_check_max_len", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeCheckMaxLen(int len, int maxLen);
+    [DllImport(Lib, EntryPoint = "gmb_stf_check_gp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckGp(int nx, int ny, int nxs, double l2);
+    [DllImport(Lib, EntryPoint = "gmb_stf_check_gmm", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckGmm(int nx, int k);
     [DllImport(Lib, EntryPoint = "gmb_stf_fisher", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeFisher(long a, long b, long c, long d,
         out double stat, out double p, out double df);
@@ -151,6 +155,12 @@ internal static class HypothesisNative
 
     internal static int CheckMaxLen(int len, int maxLen)
         => NativeCheckMaxLen(len, maxLen);
+
+    internal static int CheckGpRegress(int nx, int ny, int nxs, double l2)
+        => NativeCheckGp(nx, ny, nxs, l2);
+
+    internal static int CheckGmm(int nx, int k)
+        => NativeCheckGmm(nx, k);
 
     internal static StatisticalTestResult Chi2(double[] observed, double[] expected)
     {
