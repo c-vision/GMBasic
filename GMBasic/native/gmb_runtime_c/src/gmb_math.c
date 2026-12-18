@@ -578,8 +578,7 @@ double gmb_incbeta(double a, double b, double x)
 {
     /* I_x(a,b) — port fedele di MathNet BetaRegularized (continued fraction,
      * eps=2.22e-16, fpmin=DBL_MIN). Sostituisce gmb_betacf (eps 3e-14). */
-    if (a < 0 || b < 0) return NAN;
-    if (x < 0 || x > 1) return NAN;
+    if (isnan(a) || isnan(b) || isnan(x) || a <= 0 || b <= 0 || x < 0 || x > 1) return NAN;
     double bt = (x == 0.0 || x == 1.0) ? 0.0
         : exp(gmb_mathnet_gammaln(a + b) - gmb_mathnet_gammaln(a) - gmb_mathnet_gammaln(b)
               + (a * log(x)) + (b * log(1.0 - x)));
@@ -620,7 +619,7 @@ static double gmb_normal_cdf(double z) { return 0.5 * erfc(-z / sqrt(2.0)); }
 double gmb_gamma_p(double a, double x)
 {
     /* regularized lower incomplete gamma P(a,x) via series/continued fraction */
-    if (x < 0 || a <= 0) return 0;
+    if (isnan(a) || isnan(x) || x < 0 || a <= 0) return NAN;
     if (x == 0) return 0;
     double lg = gmb_mathnet_gammaln(a);  /* log Γ(a) — canone MathNet (non lgamma C: 1 ULP) */
     if (x < a + 1)
@@ -663,14 +662,14 @@ double gmb_erf(double x) { return 1.0 - erfc(x); }
 /* gammaincc(a,x) = Q(a,x) = 1 − P(a,x) */
 double gmb_gammaincc(double a, double x)
 {
-    if (a <= 0 || x < 0) return NAN;
+    if (isnan(a) || isnan(x) || a <= 0 || x < 0) return NAN;
     return 1.0 - gmb_gamma_p(a, x);
 }
 
 /* betaln(a,b) = log B(a,b) */
 double gmb_betaln(double a, double b)
 {
-    if (a <= 0 || b <= 0) return NAN;
+    if (isnan(a) || isnan(b) || a <= 0 || b <= 0) return NAN;
     return gmb_mathnet_gammaln(a) + gmb_mathnet_gammaln(b) - gmb_mathnet_gammaln(a + b);
 }
 
@@ -698,7 +697,7 @@ double gmb_digamma(double x)
 /* erfinv(x): Newton su erf. */
 double gmb_erfinv(double x)
 {
-    if (x < -1 || x > 1) return NAN;
+    if (isnan(x) || x < -1 || x > 1) return NAN;
     if (x == 1) return INFINITY;
     if (x == -1) return -INFINITY;
     double y = x * 0.8862269254527580; /* sqrt(pi)/2 * x come stima */
@@ -714,7 +713,7 @@ double gmb_erfinv(double x)
 /* erfcinv(x): Newton su erfc. */
 double gmb_erfcinv(double x)
 {
-    if (x < 0 || x > 2) return NAN;
+    if (isnan(x) || x < 0 || x > 2) return NAN;
     if (x == 0) return INFINITY;
     if (x == 2) return -INFINITY;
     double y = 1.0 - x / 2.0;
@@ -730,7 +729,7 @@ double gmb_erfcinv(double x)
 /* gammaincinv(a,y): x tale che P(a,x)=y — bisection con upper crescente. */
 double gmb_gammaincinv(double a, double y)
 {
-    if (a <= 0 || y < 0 || y > 1) return NAN;
+    if (isnan(a) || isnan(y) || a <= 0 || y < 0 || y > 1) return NAN;
     if (y == 0) return 0;
     if (y == 1) return INFINITY;
     double lo = 0, hi = 1;
@@ -746,7 +745,7 @@ double gmb_gammaincinv(double a, double y)
 /* gammainccinv(a,y): x tale che Q(a,x)=y (Q=1−P). */
 double gmb_gammainccinv(double a, double y)
 {
-    if (a <= 0 || y < 0 || y > 1) return NAN;
+    if (isnan(a) || isnan(y) || a <= 0 || y < 0 || y > 1) return NAN;
     if (y == 0) return INFINITY;
     if (y == 1) return 0;
     return gmb_gammaincinv(a, 1.0 - y);
@@ -755,7 +754,7 @@ double gmb_gammainccinv(double a, double y)
 /* betaincinv(a,b,y): x tale che I_x(a,b)=y — bisection su [0,1]. */
 double gmb_betaincinv(double a, double b, double y)
 {
-    if (a <= 0 || b <= 0 || y < 0 || y > 1) return NAN;
+    if (isnan(a) || isnan(b) || isnan(y) || a <= 0 || b <= 0 || y < 0 || y > 1) return NAN;
     if (y == 0) return 0;
     if (y == 1) return 1;
     double lo = 0, hi = 1;
@@ -787,12 +786,14 @@ static double gmb_bessel_series(double v, double x, double sign)
 
 double gmb_besselj(double v, double x)
 {
+    if (isnan(v) || isnan(x)) return NAN;
     if (x < 0) return gmb_besselj(v, -x) * (fmod(v, 2.0) == 0 ? 1.0 : -1.0);
     return gmb_bessel_series(v, x, -1.0);
 }
 
 double gmb_besseli(double v, double x)
 {
+    if (isnan(v) || isnan(x)) return NAN;
     if (x < 0) return gmb_bessel_series(v, -x, 1.0) * (fmod(v, 2.0) == 0 ? 1.0 : -1.0);
     return gmb_bessel_series(v, x, 1.0);
 }

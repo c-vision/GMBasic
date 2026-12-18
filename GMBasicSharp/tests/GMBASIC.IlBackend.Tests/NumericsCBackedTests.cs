@@ -470,6 +470,26 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Special_Domain_Guards_Are_In_C_Kernels()
+    {
+        Assert.True(double.IsNaN(CommonLib.Numerics.SpecialGamma(double.NaN)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.SpecialGamma(-double.PositiveInfinity)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.SpecialBeta(0, 1)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.SpecialGammaInc(-1, 1)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.SpecialBetaInc(0, 1, 0.5)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.SpecialGammaIncc(double.NaN, 1)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.SpecialBesselJ(double.NaN, 1)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.SpecialBesselI(1, double.NaN)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.SpecialErfInv(double.NaN)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.SpecialErfcInv(double.NaN)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.SpecialGammaIncInv(double.NaN, 0.5)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.SpecialGammaInccInv(2, double.NaN)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.SpecialBetaIncInv(2, 3, double.NaN)));
+        Assert.Equal(0.0, CommonLib.Numerics.SpecialBetaIncInv(2, 3, 0.0));
+        Assert.Equal(1.0, CommonLib.Numerics.SpecialBetaIncInv(2, 3, 1.0));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

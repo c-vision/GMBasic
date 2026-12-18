@@ -1436,3 +1436,15 @@ vuoti/invalidi con gli stessi valori restituiti. Resta solo l'adattamento delle
 lunghezze in `AnalysisNative.PolyLs` (`Math.Min`). Originale archiviato in
 `deprecated/commonlib/numerics/Fitting.cs`. Verifica: `NumericsCBackedTests` 20/20 +
 test PolyLs/RSquared 23/23; build standard verdi.
+
+## commonlib/numerics/ — validazione dominio Special nei kernel C
+
+`Special.cs` non applica più guardie di dominio managed (NaN/infiniti/range): i controlli
+sono nei kernel `gmb_math.c` — `gmb_gamma_p` e `gmb_incbeta` rifiutano con NaN i domini
+non validi (incluso `a<=0`/`b<=0`), `gmb_gammaincc`/`gmb_betaln`/`gmb_erfinv`/
+`gmb_erfcinv`/`gmb_gammaincinv`/`gmb_gammainccinv`/`gmb_betaincinv` gestiscono NaN e
+range, `gmb_besselj`/`gmb_besseli` rifiutano argomenti NaN. `Special.cs` resta pura
+inoltro a `SpecialNative`; originali in `deprecated/commonlib/numerics/Special.cs`.
+Verifica: `NumericsCBackedTests` + `SciPySpecialTests` (escluso il test PCode
+`PCode_Dispatches_Vector_Metrics` per cache `gmbmath`/`ofx_vector_create` mancante)
+27/27; build standard verdi.
