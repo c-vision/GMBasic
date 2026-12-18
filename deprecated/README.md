@@ -1414,3 +1414,15 @@ risultato di `AnalysisNative.Anova`, mantenendo solo validazione, flatten e size
 Originale già in `deprecated/commonlib/numerics/Advanced.cs`. Verifica:
 `NumericsCBackedTests` + `SciPyAnovaParityTests.CommonLibAnovaMatchesSciPyFOneWay` verdi
 (aggiunti casi gruppi identici/gruppi separati); build standard verdi.
+
+## commonlib/numerics/ — guardie duplicate Bo/Boost rimosse dalle facciate
+
+`Bo` (`BoNext`, `AteIpw`, `AteMatching`) e `Boost` (`BoostFit`, `BoostPredict`,
+`BoostScore`) non duplicano più in managed i controlli già presenti nei kernel C:
+`gmb_mv_boost_score` (`gmb_math.c`) aggiunge il controllo `mlen < 4` e `BoostFit`
+lascia a `gmb_mv_boost_fit_alloc` la validazione e il default `lr=0.1`. Restano
+l'adattamento dei parametri (min lunghezze, flatten `double[][]`) e la guardia su `x`
+vuota in `BoostPredict` (ABI senza lunghezza). Originali già in
+`deprecated/commonlib/numerics/Bo.cs` e `Boost.cs`. Verifica:
+`NumericsCBackedTests` 20/20 (aggiunti casi invalidi/default lr); build standard
+verdi.

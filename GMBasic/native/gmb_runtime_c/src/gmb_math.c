@@ -3821,7 +3821,7 @@ double gmb_mv_boost_score(const double* model, int mlen, const double* X, int n,
 {
     double ym = 0, sst = 0, sse = 0;
     int i;
-    if (!model || !X || !y || n <= 0 || p <= 0) return NAN;
+    if (!model || !X || !y || mlen < 4 || n <= 0 || p <= 0) return NAN;
     for (i = 0; i < n; i++) ym += y[i];
     ym /= n;
     for (i = 0; i < n; i++) {

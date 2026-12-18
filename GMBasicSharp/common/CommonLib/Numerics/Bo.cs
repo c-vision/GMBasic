@@ -16,10 +16,7 @@ public static partial class Numerics
 
     public static (int Index, double Value) BoNext(double[] x, double[] y, double[] cand,
         double l2, double noise, double kappa)
-    {
-        if (x.Length < 2 || cand.Length < 1) return (-1, double.NaN);
-        return BoBoostNative.BoNext(x, y, cand, l2, noise, kappa);
-    }
+        => BoBoostNative.BoNext(x, y, cand, l2, noise, kappa);
 
     public static double GamblerRuinProb(double i, double N, double p)
         => BoBoostNative.GamblerProb(i, N, p);
@@ -30,14 +27,12 @@ public static partial class Numerics
     public static double AteIpw(double[] t, double[] y, double[] ps)
     {
         var n = Math.Min(t.Length, Math.Min(y.Length, ps.Length));
-        if (n < 1) return double.NaN;
         return BoBoostNative.AteIpw(t, y, ps, n);
     }
 
     public static double AteMatching(double[] t, double[] y, double[] ps)
     {
         var n = Math.Min(t.Length, Math.Min(y.Length, ps.Length));
-        if (n < 2) return double.NaN;
         return BoBoostNative.AteMatching(t, y, ps, n);
     }
 }

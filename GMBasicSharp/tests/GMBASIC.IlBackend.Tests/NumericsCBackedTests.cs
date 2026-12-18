@@ -64,6 +64,19 @@ public class NumericsCBackedTests
         Assert.True(CommonLib.Numerics.BoostPredict(model, [1.5]) > 2.0);
         Assert.True(CommonLib.Numerics.BoostScore(model, X, y) > 0.9);
         Assert.Empty(CommonLib.Numerics.BoostFit(X, y, 99, 10, 0.1, 2));
+
+        // Guardie/parametri di default sono nel kernel C.
+        var (boIndex, boValue) = CommonLib.Numerics.BoNext([1.0], [1.0], [1.0], 1.0, 0.0, 1.0);
+        Assert.Equal(-1, boIndex);
+        Assert.True(double.IsNaN(boValue));
+        Assert.True(double.IsNaN(CommonLib.Numerics.AteIpw([], [], [])));
+        Assert.True(double.IsNaN(CommonLib.Numerics.AteMatching([1.0], [2.0], [0.5])));
+        var lrDefault = CommonLib.Numerics.BoostFit(X, y, 0, 3, 0.0, 2);
+        Assert.Equal(CommonLib.Numerics.BoostFit(X, y, 0, 3, 0.1, 2), lrDefault);
+        Assert.True(double.IsNaN(CommonLib.Numerics.BoostPredict([], [1.0])));
+        Assert.True(double.IsNaN(CommonLib.Numerics.BoostPredict(model, [])));
+        Assert.True(double.IsNaN(CommonLib.Numerics.BoostScore([], X, y)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.BoostScore(model, [], [])));
     }
 
     [Fact]
