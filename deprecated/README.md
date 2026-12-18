@@ -1461,3 +1461,14 @@ e l'adattamento d'ordine `StatsDistNative`. `gmb_dist_pareto_cdf`,
 invalidi (parità con la facciata); `gmb_dstf_uniform_sf` inoltra direttamente.
 Originali in `deprecated/commonlib/numerics/Stats.cs` e `StatsInverse.cs`. Verifica:
 `NumericsCBackedTests` + `SciPyStatsInverseTests` 35/35; build standard verdi.
+
+## commonlib/numerics/ — guardie piccoli campioni e RMT nel runtime C
+
+`StatsCommon` (`PearsonR`, `SpearmanR`, `KendallTau`, `FTest`, `LinRegress`,
+`MannWhitneyU`, `GammaPdf/Cdf/Ppf`), `Stats` (`RmtLambdaPlus/Minus`, `RmtCoherence`,
+`RmtPrincipalAngle`) e `Advanced.MaxReturn` non duplicano più le guardie managed:
+`gmb_stats.c` (`gmb_pearsonr`/`spearmanr`/`kendalltau`/`linregress`/`mannwhitney`)
+ritorna dict a NaN per `n < 2` (o input vuoto), mentre gamma/RMT/max usano già i
+controlli dei kernel `gmb_math.c`. Restano l'API managed e le eccezioni host.
+Originali già in `deprecated/commonlib/numerics/{StatsCommon,Stats,Advanced}.cs`.
+Verifica: `NumericsCBackedTests` + `SciPySpecialTests` 29/29; build standard verdi.

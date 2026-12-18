@@ -21,16 +21,12 @@ public static partial class Numerics
     /// <summary>scipy.stats.pearsonr — coefficiente di correlazione di Pearson e p-value.</summary>
     public static StatisticalTestResult PearsonR(double[] x, double[] y)
     {
-        var n = Math.Min(x.Length, y.Length);
-        if (n < 2) return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
         return HypothesisNative.PearsonR(x, y);
     }
 
     /// <summary>scipy.stats.spearmanr — correlazione per ranghi di Spearman e p-value.</summary>
     public static StatisticalTestResult SpearmanR(double[] x, double[] y)
     {
-        var n = Math.Min(x.Length, y.Length);
-        if (n < 2) return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
         return HypothesisNative.SpearmanR(x, y);
     }
 
@@ -54,23 +50,17 @@ public static partial class Numerics
 
     public static StatisticalTestResult KendallTau(double[] x, double[] y)
     {
-        var n = Math.Min(x.Length, y.Length);
-        if (n < 2) return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
         return HypothesisNative.KendallTau(x, y);
     }
 
     public static StatisticalTestResult FTest(double[] x, double[] y)
     {
-        if (x.Length < 2 || y.Length < 2)
-            return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
         return HypothesisNative.FTest(x, y);
     }
 
     /// <summary>scipy.stats.linregress — regressione lineare OLS (slope, intercept, r, p, se).</summary>
     public static LinRegressResult LinRegress(double[] x, double[] y)
     {
-        var n = Math.Min(x.Length, y.Length);
-        if (n < 2) return new LinRegressResult(double.NaN, double.NaN, double.NaN, double.NaN, double.NaN);
         var (slope, intercept, r, p, stderr) = HypothesisNative.LinRegress(x, y);
         return new LinRegressResult(slope, intercept, r, p, stderr);
     }
@@ -95,8 +85,6 @@ public static partial class Numerics
     /// <summary>scipy.stats.mannwhitneyu — test U di Mann-Whitney (approssimazione normale).</summary>
     public static StatisticalTestResult MannWhitneyU(double[] x, double[] y)
     {
-        if (x.Length == 0 || y.Length == 0)
-            return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
         return HypothesisNative.MannWhitney(x, y);
     }
 
@@ -113,14 +101,12 @@ public static partial class Numerics
     /// <summary>scipy.stats.gamma.pdf — shape a, scale s.</summary>
     public static double GammaPdf(double shape, double scale, double x)
     {
-        if (x < 0 || shape <= 0 || scale <= 0) return 0;
         return StatsDistNative.GammaPdf(shape, scale, x);
     }
 
     /// <summary>scipy.stats.gamma.cdf — incomplete gamma regolarizzata P(a, x/s).</summary>
     public static double GammaCdf(double shape, double scale, double x)
     {
-        if (x < 0) return 0;
         return StatsDistNative.GammaCdf(shape, scale, x);
     }
     /// <summary>Funzione di sopravvivenza Gamma (1 - CDF).</summary>
@@ -129,8 +115,6 @@ public static partial class Numerics
     /// <summary>scipy.stats.gamma.ppf — inversa della CDF (kernel C, gammaincinv).</summary>
     public static double GammaPpf(double shape, double scale, double p)
     {
-        if (p <= 0) return 0;
-        if (p >= 1) return double.PositiveInfinity;
         return StatsDistNative.GammaPpf(shape, scale, p);
     }
 

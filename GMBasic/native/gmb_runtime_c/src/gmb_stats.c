@@ -757,6 +757,7 @@ gmb_val_t gmb_pearsonr(gmb_val_t x, gmb_val_t y)
     double* b = gmb_stats_to_arr(&y, &ny);
     int n = nx < ny ? nx : ny;
     double p;
+    if (n < 2) { free(a); free(b); return gmb_make_dict(3, "Statistic", gmb_make_val_double(NAN), "PValue", gmb_make_val_double(NAN), "DegreesOfFreedom", gmb_make_val_double(NAN)); }
     double r = gmb_stats_pearson(a, b, n, &p);
     free(a); free(b);
     return gmb_make_dict(3, "Statistic", gmb_make_val_double(r), "PValue", gmb_make_val_double(p), "DegreesOfFreedom", gmb_make_val_double(n - 2));
@@ -768,6 +769,7 @@ gmb_val_t gmb_spearmanr(gmb_val_t x, gmb_val_t y)
     double* a = gmb_stats_to_arr(&x, &nx);
     double* b = gmb_stats_to_arr(&y, &ny);
     int n = nx < ny ? nx : ny;
+    if (n < 2) { free(a); free(b); return gmb_make_dict(3, "Statistic", gmb_make_val_double(NAN), "PValue", gmb_make_val_double(NAN), "DegreesOfFreedom", gmb_make_val_double(NAN)); }
     double* ra = (double*)malloc(sizeof(double) * (size_t)n);
     double* rb = (double*)malloc(sizeof(double) * (size_t)n);
     gmb_stats_rank_sum(a, n, ra);
@@ -784,6 +786,7 @@ gmb_val_t gmb_kendalltau(gmb_val_t x, gmb_val_t y)
     double* a = gmb_stats_to_arr(&x, &nx);
     double* b = gmb_stats_to_arr(&y, &ny);
     int n = nx < ny ? nx : ny;
+    if (n < 2) { free(a); free(b); return gmb_make_dict(3, "Statistic", gmb_make_val_double(NAN), "PValue", gmb_make_val_double(NAN), "DegreesOfFreedom", gmb_make_val_double(NAN)); }
     int conc = 0, disc = 0, tx = 0, ty = 0;
     for (int i = 0; i < n; i++)
         for (int j = i + 1; j < n; j++) {
@@ -830,6 +833,13 @@ gmb_val_t gmb_linregress(gmb_val_t x, gmb_val_t y)
     double* a = gmb_stats_to_arr(&x, &nx);
     double* b = gmb_stats_to_arr(&y, &ny);
     int n = nx < ny ? nx : ny;
+    if (n < 2)
+    {
+        free(a); free(b);
+        return gmb_make_dict(6, "Slope", gmb_make_val_double(NAN), "Intercept", gmb_make_val_double(NAN),
+            "R", gmb_make_val_double(NAN), "R2", gmb_make_val_double(NAN),
+            "PValue", gmb_make_val_double(NAN), "Stderr", gmb_make_val_double(NAN));
+    }
     double mx = 0, my = 0;
     for (int i = 0; i < n; i++) { mx += a[i]; my += b[i]; }
     mx /= n; my /= n;
@@ -908,6 +918,7 @@ gmb_val_t gmb_mannwhitney(gmb_val_t x, gmb_val_t y)
     int nx = 0, ny = 0;
     double* a = gmb_stats_to_arr(&x, &nx);
     double* b = gmb_stats_to_arr(&y, &ny);
+    if (nx <= 0 || ny <= 0) { free(a); free(b); return gmb_make_dict(3, "Statistic", gmb_make_val_double(NAN), "PValue", gmb_make_val_double(NAN), "DegreesOfFreedom", gmb_make_val_double(NAN)); }
     double u = 0;
     for (int i = 0; i < nx; i++)
         for (int j = 0; j < ny; j++)

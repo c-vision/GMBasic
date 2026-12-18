@@ -485,20 +485,16 @@ public static partial class Numerics
 
     public static double RmtLambdaPlus(int n, int T, double sigma2)
     {
-        if (n < 1 || T < 1 || sigma2 < 0.0) return double.NaN;
         return AnalysisNative.RmtLambdaPlus(n, T, sigma2);
     }
 
     public static double RmtLambdaMinus(int n, int T, double sigma2)
     {
-        if (n < 1 || T < 1 || sigma2 < 0.0) return double.NaN;
         return AnalysisNative.RmtLambdaMinus(n, T, sigma2);
     }
 
     public static double RmtCoherence(double[] v)
     {
-        var n = v.Length;
-        if (n < 1) return double.NaN;
         return AnalysisNative.RmtCoherence(v);
     }
 
@@ -520,8 +516,6 @@ public static partial class Numerics
 
     public static double RmtPrincipalAngle(double[] u, double[] v)
     {
-        var n = Math.Min(u.Length, v.Length);
-        if (n < 1) return double.NaN;
         return AnalysisNative.RmtPrincipalAngle(u, v);
     }
 

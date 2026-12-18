@@ -522,6 +522,43 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Hypothesis_Tests_SmallInputs_And_RMT_Use_C_Guards()
+    {
+        var pearson = CommonLib.Numerics.PearsonR([1.0], [2.0]);
+        Assert.True(double.IsNaN(pearson.Statistic));
+        Assert.True(double.IsNaN(pearson.PValue));
+        Assert.True(double.IsNaN(pearson.DegreesOfFreedom));
+        var spearman = CommonLib.Numerics.SpearmanR([], []);
+        Assert.True(double.IsNaN(spearman.Statistic));
+        Assert.True(double.IsNaN(spearman.PValue));
+        var kendall = CommonLib.Numerics.KendallTau([1.0], [2.0]);
+        Assert.True(double.IsNaN(kendall.Statistic));
+        Assert.True(double.IsNaN(kendall.PValue));
+        var ftest = CommonLib.Numerics.FTest([1.0], [2.0]);
+        Assert.True(double.IsNaN(ftest.Statistic));
+        Assert.True(double.IsNaN(ftest.PValue));
+        var linreg = CommonLib.Numerics.LinRegress([1.0], [2.0]);
+        Assert.True(double.IsNaN(linreg.Slope));
+        Assert.True(double.IsNaN(linreg.Intercept));
+        Assert.True(double.IsNaN(linreg.R));
+        Assert.True(double.IsNaN(linreg.PValue));
+        Assert.True(double.IsNaN(linreg.Stderr));
+        var mw = CommonLib.Numerics.MannWhitneyU([], []);
+        Assert.True(double.IsNaN(mw.Statistic));
+        Assert.True(double.IsNaN(mw.PValue));
+
+        Assert.Equal(0.0, CommonLib.Numerics.GammaPdf(0, 1, 1));
+        Assert.Equal(0.0, CommonLib.Numerics.GammaCdf(1, 1, -1));
+        Assert.Equal(0.0, CommonLib.Numerics.GammaPpf(1, 1, 0));
+        Assert.True(double.IsPositiveInfinity(CommonLib.Numerics.GammaPpf(1, 1, 1)));
+        Assert.Equal(0.0, CommonLib.Numerics.MaxReturn([]));
+        Assert.True(double.IsNaN(CommonLib.Numerics.RmtLambdaPlus(0, 1, 1)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.RmtLambdaMinus(1, 0, 1)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.RmtCoherence([])));
+        Assert.True(double.IsNaN(CommonLib.Numerics.RmtPrincipalAngle([], [])));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

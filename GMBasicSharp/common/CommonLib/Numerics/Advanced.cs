@@ -149,7 +149,7 @@ public static partial class Numerics
     // ── Portfolio / Risk ──
     public static double MaxDrawdown(double[] returns) => AnalysisNative.MaxDrawdown(returns);
 
-    public static double MaxReturn(double[] returns) => returns.Length > 0 ? AnalysisNative.Max(returns) : 0;
+    public static double MaxReturn(double[] returns) => AnalysisNative.Max(returns);
 
     public static double MinSemiVariance(double[] returns, double threshold = 0)
     {
