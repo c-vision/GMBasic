@@ -559,6 +559,21 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void ChiSquareGoodnessOfFit_Validation_Is_In_C()
+    {
+        var ok = CommonLib.Numerics.ChiSquareGoodnessOfFit([10.0, 20.0], [15.0, 15.0]);
+        AssertClose(10.0 / 3.0, ok.Statistic);
+        AssertClose(1.0, ok.DegreesOfFreedom);
+        Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit(null!, [1.0, 2.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([1.0], [1.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([1.0, double.NaN], [1.0, 1.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([1.0, 2.0], [1.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([-1.0, 3.0], [1.0, 1.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([1.0, 1.0], [1.0, 0.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([1.0, 2.0], [1.0, 2.1]));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

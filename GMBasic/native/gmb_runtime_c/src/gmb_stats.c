@@ -367,6 +367,25 @@ gmb_val_t gmb_chi2(gmb_val_t observed_val, gmb_val_t expected_val) {
         "DegreesOfFreedom", gmb_make_val_double(df));
 }
 
+int gmb_chi2_gof_check(const double* observed, int nobs, const double* expected, int nexp) {
+    if (!observed) return 1;
+    if (nobs < 2) return 2;
+    for (int i = 0; i < nobs; i++) if (!isfinite(observed[i])) return 3;
+    if (!expected) return 4;
+    if (nexp < 2) return 5;
+    for (int i = 0; i < nexp; i++) if (!isfinite(expected[i])) return 6;
+    if (nobs != nexp) return 7;
+    double so = 0, se = 0;
+    for (int i = 0; i < nobs; i++) {
+        if (observed[i] < 0) return 8;
+        if (expected[i] <= 0) return 9;
+        so += observed[i]; se += expected[i];
+    }
+    double scale = fabs(so) > fabs(se) ? fabs(so) : fabs(se);
+    if (fabs(so - se) > 1e-12 * (scale > 1.0 ? scale : 1.0)) return 10;
+    return 0;
+}
+
 /* ============================================================================
  * Fisher's Exact Test
  * ============================================================================ */

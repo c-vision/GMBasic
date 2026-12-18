@@ -24,6 +24,7 @@ int gmb_stf_ttest_1samp(const double* x, int nx, double mu,
                         double* stat, double* p, double* df);
 int gmb_stf_chi2(const double* observed, int nobs, const double* expected, int nexp,
                  double* stat, double* p, double* df);
+int gmb_stf_chi2_check(const double* observed, int nobs, const double* expected, int nexp);
 int gmb_stf_fisher(long a, long b, long c, long d,
                    double* stat, double* p, double* df);
 int gmb_stf_ks(const double* x, int nx, const double* y, int ny,

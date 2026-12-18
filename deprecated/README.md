@@ -1480,3 +1480,13 @@ Verifica: `NumericsCBackedTests` + `SciPySpecialTests` 29/29; build standard ver
 da `gmb_flf_ellip_phase` (`gmb_filter_flat.c`/`.h`) e chiamato da `SignalFiltersNative`.
 Originale in `deprecated/commonlib/numerics/SignalFilters.cs`. Verifica:
 `SciPySignalFiltersTests` + `NumericsCBackedTests` 35/35; build standard verdi.
+
+## commonlib/numerics/ — validazione ChiSquareGoodnessOfFit nel runtime C
+
+`HypothesisTests.ChiSquareGoodnessOfFit` non esegue più in managed controlli su
+lunghezze, valori non finiti, negatività, attese positive e somma delle frequenze:
+`gmb_chi2_gof_check` (`gmb_stats.c`) ritorna uno status esplicito (1..10), esposto da
+`gmb_stf_chi2_check` (`gmb_stats_flat.c`/`.h`) e `HypothesisNative.Chi2Check`;
+`HypothesisTests` mappa gli status nelle stesse eccezioni tipate. Originale in
+`deprecated/commonlib/numerics/HypothesisTests.cs`. Verifica: `NumericsCBackedTests`
+25/25 (nuovo test validazione/successo); build standard verdi.

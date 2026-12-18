@@ -72,21 +72,20 @@ public static partial class Numerics
     /// <exception cref="ArgumentException">Sollevata per dimensioni, frequenze o somme non valide.</exception>
     public static StatisticalTestResult ChiSquareGoodnessOfFit(double[] observed, double[] expected)
     {
-        ValidateSample(observed, nameof(observed), 2);
-        ValidateSample(expected, nameof(expected), 2);
-        if (observed.Length != expected.Length)
-            throw new ArgumentException("CHI2 richiede vettori della stessa lunghezza.", nameof(expected));
-        if (Array.Exists(observed, static value => value < 0d) ||
-            Array.Exists(expected, static value => value <= 0d))
-            throw new ArgumentException("CHI2 richiede osservazioni non negative e attese positive.");
-
-        var observedSum = observed.Sum();
-        var expectedSum = expected.Sum();
-        var scale = Math.Max(Math.Abs(observedSum), Math.Abs(expectedSum));
-        if (Math.Abs(observedSum - expectedSum) > 1e-12 * Math.Max(1d, scale))
-            throw new ArgumentException("Le frequenze osservate e attese devono avere la stessa somma.");
-
-        return HypothesisNative.Chi2(observed, expected);
+        switch (HypothesisNative.Chi2Check(observed, observed?.Length ?? 0, expected, expected?.Length ?? 0))
+        {
+            case 1: throw new ArgumentNullException(nameof(observed));
+            case 2: throw new ArgumentException("Il campione richiede almeno 2 osservazioni.", nameof(observed));
+            case 3: throw new ArgumentException("Il campione contiene valori non finiti.", nameof(observed));
+            case 4: throw new ArgumentNullException(nameof(expected));
+            case 5: throw new ArgumentException("Il campione richiede almeno 2 osservazioni.", nameof(expected));
+            case 6: throw new ArgumentException("Il campione contiene valori non finiti.", nameof(expected));
+            case 7: throw new ArgumentException("CHI2 richiede vettori della stessa lunghezza.", nameof(expected));
+            case 8:
+            case 9: throw new ArgumentException("CHI2 richiede osservazioni non negative e attese positive.");
+            case 10: throw new ArgumentException("Le frequenze osservate e attese devono avere la stessa somma.");
+        }
+        return HypothesisNative.Chi2(observed!, expected!);
     }
 
     /// <summary>
