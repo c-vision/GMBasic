@@ -44,3 +44,4 @@ double gmb_flf_ellip_sn(double u, double m) { return gmb_ellip_sn(u, m); }
 void gmb_flf_ellip_scndn(double u, double m, double* sn, double* cn, double* dn) {
     gmb_ellip_scndn(u, m, sn, cn, dn);
 }
+double gmb_flf_ellip_phase(double u, double m) { return gmb_ellip_phase(u, m); }

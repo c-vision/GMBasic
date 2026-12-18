@@ -114,10 +114,11 @@ public class SciPySignalFiltersTests
         var ck1Sq = epsSq / (Math.Pow(10, 2.0) - 1.0);
         Assert.Equal(1.5718249089323806, CommonLib.Numerics.EllipticK(ck1Sq), 10);
         // _ellipdeg(3, ck1Sq) = 0.5846852904478214 — esposto indirettamente; testiamo sn:
-        CommonLib.Numerics.EllipSnCnDn(1.2889043025, 0.5846852904478214, out var sn, out var cn, out var dn, out _);
+        CommonLib.Numerics.EllipSnCnDn(1.2889043025, 0.5846852904478214, out var sn, out var cn, out var dn, out var ph);
         Assert.True(Math.Abs(sn - 0.908245734013) < 1e-9, $"sn={sn}");
         Assert.True(Math.Abs(cn - 0.418437195583) < 1e-9, $"cn={cn}");
         Assert.True(Math.Abs(dn - 0.719504742058) < 1e-9, $"dn={dn}");
+        Assert.True(Math.Abs(ph - Math.Asin(sn)) < 1e-12, $"ph={ph}");
     }
 
     [Fact]

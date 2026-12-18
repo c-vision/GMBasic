@@ -152,6 +152,14 @@ double gmb_ellip_sn(double u, double m)
     return sn;
 }
 
+/* am(u,m) = asin(sn(u,m)) — fase restituita da ellipj (parità CommonLib). */
+double gmb_ellip_phase(double u, double m)
+{
+    double sn, cn, dn;
+    gmb_ellip_scndn(u, m, &sn, &cn, &dn);
+    return asin(sn);
+}
+
 /* inversa sn complessa via Landen (scipy _arc_jac_sn) */
 static double complex gmb_arc_jac_sn(double complex w, double m)
 {

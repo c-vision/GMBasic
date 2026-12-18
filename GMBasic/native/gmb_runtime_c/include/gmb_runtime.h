@@ -1427,6 +1427,7 @@ void gmb_filter_free(gmb_int_t h);
 double gmb_ellipk(double m);
 double gmb_ellip_sn(double u, double m);
 void gmb_ellip_scndn(double u, double m, double* sn, double* cn, double* dn);
+double gmb_ellip_phase(double u, double m);
 /* --- Distribuzioni statistiche (gmb_math.c) --- */
 double gmb_dist_normal_pdf(double mean, double sd, double x);
 double gmb_dist_normal_cdf(double mean, double sd, double x);

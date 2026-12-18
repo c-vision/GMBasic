@@ -99,7 +99,7 @@ public static partial class Numerics
     public static void EllipSnCnDn(double u, double m, out double sn, out double cn, out double dn, out double ph)
     {
         SignalFiltersNative.EllipSnCnDn(u, m, out sn, out cn, out dn);
-        ph = Math.Asin(sn);
+        ph = SignalFiltersNative.EllipPhase(u, m);
     }
 
     // ============================ applicazione ============================

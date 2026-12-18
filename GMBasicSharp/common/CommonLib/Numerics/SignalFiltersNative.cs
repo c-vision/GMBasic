@@ -49,6 +49,8 @@ internal static class SignalFiltersNative
     internal static extern double EllipSn(double u, double m);
     [DllImport(Lib, EntryPoint = "gmb_flf_ellip_scndn", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void EllipSnCnDn(double u, double m, out double sn, out double cn, out double dn);
+    [DllImport(Lib, EntryPoint = "gmb_flf_ellip_phase", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double EllipPhase(double u, double m);
 
     /* i buffer dei risultati sono allocati dal runtime: vanno liberati con `free` */
     [DllImport("libc", EntryPoint = "free", CallingConvention = CallingConvention.Cdecl)]

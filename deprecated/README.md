@@ -1472,3 +1472,11 @@ ritorna dict a NaN per `n < 2` (o input vuoto), mentre gamma/RMT/max usano già 
 controlli dei kernel `gmb_math.c`. Restano l'API managed e le eccezioni host.
 Originali già in `deprecated/commonlib/numerics/{StatsCommon,Stats,Advanced}.cs`.
 Verifica: `NumericsCBackedTests` + `SciPySpecialTests` 29/29; build standard verdi.
+
+## commonlib/numerics/ — fase ellittica (asin sn) nel runtime C
+
+`SignalFilters.EllipSnCnDn` non calcola più `Math.Asin(sn)` in managed: la fase
+`am(u,m) = asin(sn(u,m))` è nel kernel `gmb_ellip_phase` (`gmb_filters.c`), esposto
+da `gmb_flf_ellip_phase` (`gmb_filter_flat.c`/`.h`) e chiamato da `SignalFiltersNative`.
+Originale in `deprecated/commonlib/numerics/SignalFilters.cs`. Verifica:
+`SciPySignalFiltersTests` + `NumericsCBackedTests` 35/35; build standard verdi.
