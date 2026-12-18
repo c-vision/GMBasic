@@ -180,11 +180,12 @@ public static partial class Numerics
     /// <exception cref="ArgumentException">Sollevata se dimensione o valori non sono validi.</exception>
     private static void ValidateSample(double[] sample, string parameterName, int minimumLength)
     {
-        ArgumentNullException.ThrowIfNull(sample, parameterName);
-        if (sample.Length < minimumLength)
-            throw new ArgumentException($"Il campione richiede almeno {minimumLength} osservazioni.", parameterName);
-        if (Array.Exists(sample, static value => !double.IsFinite(value)))
-            throw new ArgumentException("Il campione contiene valori non finiti.", parameterName);
+        switch (HypothesisNative.CheckSample(sample, sample?.Length ?? 0, minimumLength))
+        {
+            case 1: throw new ArgumentNullException(parameterName);
+            case 2: throw new ArgumentException($"Il campione richiede almeno {minimumLength} osservazioni.", parameterName);
+            case 3: throw new ArgumentException("Il campione contiene valori non finiti.", parameterName);
+        }
     }
 
 }

@@ -1813,6 +1813,7 @@ gmb_val_t gmb_anova_result_jagged(const double* const* rows, const int* sizes, i
 gmb_val_t gmb_anova_result_rect(const double* data, int k, int ncol);
 gmb_val_t gmb_chi2(gmb_val_t observed_val, gmb_val_t expected_val);
 int gmb_chi2_gof_check(const double* observed, int nobs, const double* expected, int nexp);
+int gmb_stats_check_sample(const double* x, int n, int min_len);
 gmb_val_t gmb_fisher(gmb_int_t a, gmb_int_t b, gmb_int_t c, gmb_int_t d);
 gmb_val_t gmb_ztest(gmb_val_t x_val, gmb_val_t mu_val, gmb_val_t sigma_val);
 gmb_val_t gmb_ks(gmb_val_t x_val, gmb_val_t y_val);

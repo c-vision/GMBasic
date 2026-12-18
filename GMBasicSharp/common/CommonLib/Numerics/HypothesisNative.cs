@@ -31,6 +31,8 @@ internal static class HypothesisNative
         out double stat, out double p, out double df);
     [DllImport(Lib, EntryPoint = "gmb_stf_chi2_check", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeChi2Check(double[]? observed, int nobs, double[]? expected, int nexp);
+    [DllImport(Lib, EntryPoint = "gmb_stf_check_sample", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckSample(double[]? x, int n, int minLen);
     [DllImport(Lib, EntryPoint = "gmb_stf_fisher", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeFisher(long a, long b, long c, long d,
         out double stat, out double p, out double df);
@@ -126,6 +128,9 @@ internal static class HypothesisNative
 
     internal static int Chi2Check(double[]? observed, int nobs, double[]? expected, int nexp)
         => NativeChi2Check(observed, nobs, expected, nexp);
+
+    internal static int CheckSample(double[]? sample, int n, int minLen)
+        => NativeCheckSample(sample, n, minLen);
 
     internal static StatisticalTestResult Chi2(double[] observed, double[] expected)
     {

@@ -47,6 +47,10 @@ int gmb_stf_chi2_check(const double* observed, int nobs, const double* expected,
     return gmb_chi2_gof_check(observed, nobs, expected, nexp);
 }
 
+int gmb_stf_check_sample(const double* x, int n, int min_len) {
+    return gmb_stats_check_sample(x, n, min_len);
+}
+
 int gmb_stf_chi2(const double* observed, int nobs, const double* expected, int nexp,
                  double* stat, double* p, double* df) {
     gmb_val_t ov = stf_list(observed, nobs), ev = stf_list(expected, nexp);

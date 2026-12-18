@@ -1490,3 +1490,13 @@ lunghezze, valori non finiti, negatività, attese positive e somma delle frequen
 `HypothesisTests` mappa gli status nelle stesse eccezioni tipate. Originale in
 `deprecated/commonlib/numerics/HypothesisTests.cs`. Verifica: `NumericsCBackedTests`
 25/25 (nuovo test validazione/successo); build standard verdi.
+
+## commonlib/numerics/ — validazione campioni HypothesisTests nel runtime C
+
+`HypothesisTests.ValidateSample` non controlla più in managed nullità, lunghezza
+minima e finitezza dei campioni: `gmb_stats_check_sample` (`gmb_stats.c`) ritorna
+status 1/2/3, esposto da `gmb_stf_check_sample` (`gmb_stats_flat.c`/`.h`) e
+`HypothesisNative.CheckSample`; `ValidateSample` mappa gli status nelle stesse
+eccezioni (`ArgumentNullException`/`ArgumentException`). Originale già in
+`deprecated/commonlib/numerics/HypothesisTests.cs`. Verifica: `NumericsCBackedTests`
++ `SciPyStatsInverseTests` 38/38; build standard verdi.

@@ -367,6 +367,13 @@ gmb_val_t gmb_chi2(gmb_val_t observed_val, gmb_val_t expected_val) {
         "DegreesOfFreedom", gmb_make_val_double(df));
 }
 
+int gmb_stats_check_sample(const double* x, int n, int min_len) {
+    if (!x) return 1;
+    if (n < min_len) return 2;
+    for (int i = 0; i < n; i++) if (!isfinite(x[i])) return 3;
+    return 0;
+}
+
 int gmb_chi2_gof_check(const double* observed, int nobs, const double* expected, int nexp) {
     if (!observed) return 1;
     if (nobs < 2) return 2;

@@ -574,6 +574,22 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Hypothesis_Sample_Validation_Is_In_C()
+    {
+        Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.TTestIndependent(null!, [1.0, 2.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.TTestIndependent([1.0], [1.0, 2.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.TTestIndependent([1.0, double.NaN], [1.0, 2.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.TTestPaired([1.0, 2.0], [1.0, 2.0, 3.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.TTestOneSample([1.0], 0.0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.ZTestOneSample([1.0, 2.0], 0.0, 0.0));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.KolmogorovSmirnovTwoSample([], [1.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ShapiroWilk([1.0, 2.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.NormalityTest([1.0, 2.0]));
+        var tt = CommonLib.Numerics.TTestIndependent([1.0, 2.0, 3.0, 4.0], [2.0, 3.0, 4.0, 5.0]);
+        AssertClose(6.0, tt.DegreesOfFreedom);
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));
