@@ -1759,3 +1759,11 @@ nuovo `gmb_stats_check_pair_shape` in `gmb_stats.c`, esposto da
 status nelle stesse eccezioni/valori. Originali in
 `deprecated/commonlib/numerics/Integrate.cs` e `IntegrateNative.cs`. Verifica:
 `SciPyIntegrateInterpFftTests` + `NumericsCBackedTests` 47/47; build standard verdi.
+
+## commonlib/numerics/ — validazioni MatrixScipyLinalg nel runtime C
+
+`MatrixScipyLinalg` delega a `AnalysisNative.CheckSameLen` le verifiche di
+quadratezza/compatibilità di `SolveTriangular`, `GeneralEigen` e `RealSchur`,
+mantenendo solo il mapping status → `ArgumentException`/`NotSupportedException`.
+Originale archiviato in `deprecated/commonlib/numerics/MatrixScipyLinalg.cs`.
+Verifica: `NumericsCBackedTests` 39/39; build standard verdi.

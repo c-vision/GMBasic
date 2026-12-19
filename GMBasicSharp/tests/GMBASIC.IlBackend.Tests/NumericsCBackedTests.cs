@@ -822,6 +822,16 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void MatrixScipyLinalg_Validation_Is_In_C()
+    {
+        var rect = Matrix.Build.DenseOfArray(new double[,] { { 1.0, 2.0, 3.0 }, { 4.0, 5.0, 6.0 } });
+        var vec = Vector.Build.DenseOfArray([1.0, 2.0, 3.0]);
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.SolveTriangular(rect, vec, true));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.GeneralEigen(rect));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RealSchur(rect));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

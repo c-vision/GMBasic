@@ -127,7 +127,8 @@ public static partial class Numerics
     public static Vector<double> SolveTriangular(Matrix<double> a, Vector<double> b, bool lower)
     {
         var n = a.RowCount;
-        if (n != a.ColumnCount || n != b.Count)
+        if (AnalysisNative.CheckSameLen(n, a.ColumnCount) != 0 ||
+            AnalysisNative.CheckSameLen(n, b.Count) != 0)
             throw new ArgumentException("solve_triangular richiede matrice quadrata e vettore compatibile.");
         if (MatrixNativeKernels.TrySolveTriangular(a, b.ToArray(), lower, out var x)) return DenseVector.OfArray(x);
         throw new NotSupportedException("LINALG.SOLVETRIANGULAR: kernel C `gmb_matrix_solve_triangular` non disponibile (libgmb_matrix_flat).");
@@ -187,7 +188,7 @@ public static partial class Numerics
     public static GeneralEigenDecomposition GeneralEigen(Matrix<double> a)
     {
         var n = a.RowCount;
-        if (n != a.ColumnCount) throw new ArgumentException("eig richiede una matrice quadrata.");
+        if (AnalysisNative.CheckSameLen(n, a.ColumnCount) != 0) throw new ArgumentException("eig richiede una matrice quadrata.");
         if (MatrixNativeKernels.TryEig(a, withVectors: true, out var r))
             return new GeneralEigenDecomposition(n, r.T, r.Z, r.D, r.E, r.VR!, r.VI!);
         throw new NotSupportedException("LINALG.EIG: kernel C `gmb_matrix_eig` non disponibile (libgmb_matrix_flat).");
@@ -197,7 +198,7 @@ public static partial class Numerics
     public static GeneralEigenDecomposition RealSchur(Matrix<double> a)
     {
         var n = a.RowCount;
-        if (n != a.ColumnCount) throw new ArgumentException("schur richiede una matrice quadrata.");
+        if (AnalysisNative.CheckSameLen(n, a.ColumnCount) != 0) throw new ArgumentException("schur richiede una matrice quadrata.");
         if (MatrixNativeKernels.TryEig(a, withVectors: false, out var r))
             return new GeneralEigenDecomposition(n, r.T, r.Z, r.D, r.E, null!, null!);
         throw new NotSupportedException("LINALG.SCHUR: kernel C `gmb_matrix_schur` non disponibile (libgmb_matrix_flat).");
