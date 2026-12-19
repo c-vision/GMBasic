@@ -79,6 +79,27 @@ int gmb_matrix_solve_lin(int64_t n, const double* a, const double* b, double* x,
     return ok;
 }
 
+/* Validazioni di forma SimdMatrix. */
+int gmb_mxf_check_flat_len(int len, int rows, int cols)
+{
+    if (rows < 0 || cols < 0) return 1;
+    return ((long long)rows * (long long)cols == (long long)len) ? 0 : 1;
+}
+
+int gmb_mxf_check_same_shape(int r1, int c1, int r2, int c2)
+{
+    return (r1 == r2 && c1 == c2) ? 0 : 1;
+}
+
+int gmb_mxf_check_dim_eq(int a, int b) { return a == b ? 0 : 1; }
+int gmb_mxf_check_square(int rows, int cols) { return rows == cols ? 0 : 1; }
+
+int gmb_mxf_check_reshape(int r1, int c1, int r2, int c2)
+{
+    if (r1 < 0 || c1 < 0 || r2 < 0 || c2 < 0) return 1;
+    return ((long long)r1 * (long long)c1 == (long long)r2 * (long long)c2) ? 0 : 1;
+}
+
 /* Utility SimdMatrix: identità, confronto con tolleranza, swap righe/colonne. */
 void gmb_mxf_identity(double* data, int rows, int cols)
 {

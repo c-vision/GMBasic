@@ -32,6 +32,13 @@ int gmb_matrix_flat_op(const double* a, int64_t rows, int64_t cols, int op,
                        double* out, int64_t out_cap,
                        int64_t* out_rows, int64_t* out_cols);
 
+/* Validazioni di forma SimdMatrix: 0 = valido, 1 = non valido. */
+int  gmb_mxf_check_flat_len(int len, int rows, int cols);
+int  gmb_mxf_check_same_shape(int r1, int c1, int r2, int c2);
+int  gmb_mxf_check_dim_eq(int a, int b);
+int  gmb_mxf_check_square(int rows, int cols);
+int  gmb_mxf_check_reshape(int r1, int c1, int r2, int c2);
+
 /* Utility SimdMatrix (Matrice row-major piatta). */
 void gmb_mxf_identity(double* data, int rows, int cols);
 int  gmb_mxf_equal_tol(const double* a, const double* b, int len, double epsilon);

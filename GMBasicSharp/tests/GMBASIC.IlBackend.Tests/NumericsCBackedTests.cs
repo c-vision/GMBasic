@@ -1001,4 +1001,26 @@ public class NumericsCBackedTests
         Assert.True(m.Equals(new CommonLib.SimdMatrix([4.0, 3.0, 2.0, 1.0], 2, 2)));
         Assert.False(m.Equals(new CommonLib.SimdMatrix([4.0, 3.0, 2.0, 0.0], 2, 2)));
     }
+
+    [Fact]
+    public void SimdMatrix_Shape_Validation_Is_In_C()
+    {
+        var m = new CommonLib.SimdMatrix([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 2, 3);
+        Assert.Throws<ArgumentException>(() => new CommonLib.SimdMatrix([1.0, 2.0, 3.0], 2, 2));
+        Assert.Throws<ArgumentException>(() => m + new CommonLib.SimdMatrix([1.0, 2.0], 1, 2));
+        Assert.Throws<ArgumentException>(() => m * new CommonLib.SimdMatrix([1.0, 2.0], 1, 2));
+        Assert.Throws<ArgumentException>(() => m.Multiply([1.0, 2.0]));
+        Assert.Throws<ArgumentException>(() => m.MultiplyFromLeft([1.0, 2.0, 3.0]));
+        Assert.Throws<ArgumentException>(() => m.AddRowVector([1.0]));
+        Assert.Throws<ArgumentException>(() => m.AddColVector([1.0, 2.0, 3.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.SimdMatrix.ConcatCols(m, new CommonLib.SimdMatrix([1.0], 1, 1)));
+        Assert.Throws<ArgumentException>(() => CommonLib.SimdMatrix.ConcatRows(m, new CommonLib.SimdMatrix([1.0], 1, 1)));
+        Assert.Throws<ArgumentException>(() => m.Reshape(2, 2));
+        Assert.Throws<InvalidOperationException>(() => m.Determinant());
+        Assert.Throws<InvalidOperationException>(() => m.Inverse());
+        Assert.Throws<InvalidOperationException>(() => m.LU());
+        Assert.Throws<InvalidOperationException>(() => m.Cholesky());
+        Assert.False(m.IsSymmetric());
+        Assert.False(m.Equals(new CommonLib.SimdMatrix([1.0, 2.0], 1, 2)));
+    }
 }

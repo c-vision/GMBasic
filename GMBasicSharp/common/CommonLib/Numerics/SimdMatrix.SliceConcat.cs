@@ -14,7 +14,8 @@ public partial class SimdMatrix
 
     public static SimdMatrix ConcatCols(SimdMatrix a, SimdMatrix b)
     {
-        if (a.Rows != b.Rows) throw new ArgumentException("Row mismatch");
+        if (MatrixNativeKernels.CheckDimEq(a.Rows, b.Rows) != 0)
+            throw new ArgumentException("Row mismatch");
         return MatrixNativeKernels.TryConcat(a._data, a.Rows, a.Cols, b._data, b.Rows, b.Cols, rowsFirst: false,
                 out var flat, out var rows, out var cols)
             ? new SimdMatrix(flat, rows, cols)
@@ -23,7 +24,8 @@ public partial class SimdMatrix
 
     public static SimdMatrix ConcatRows(SimdMatrix a, SimdMatrix b)
     {
-        if (a.Cols != b.Cols) throw new ArgumentException("Column mismatch");
+        if (MatrixNativeKernels.CheckDimEq(a.Cols, b.Cols) != 0)
+            throw new ArgumentException("Column mismatch");
         return MatrixNativeKernels.TryConcat(a._data, a.Rows, a.Cols, b._data, b.Rows, b.Cols, rowsFirst: true,
                 out var flat, out var rows, out var cols)
             ? new SimdMatrix(flat, rows, cols)
@@ -32,7 +34,7 @@ public partial class SimdMatrix
 
     public SimdMatrix Reshape(int newRows, int newCols)
     {
-        if (newRows * newCols != Rows * Cols)
+        if (MatrixNativeKernels.CheckReshape(Rows, Cols, newRows, newCols) != 0)
             throw new ArgumentException("Total size mismatch");
         return MatrixNativeKernels.TryReshape(_data, Rows, Cols, newRows, newCols,
                 out var flat, out var rows, out var cols)

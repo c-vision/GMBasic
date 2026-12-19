@@ -8,7 +8,8 @@ public partial class SimdMatrix
 {
     public SimdMatrix AddRowVector(double[] rowVec)
     {
-        if (rowVec.Length != Cols) throw new ArgumentException("Row vector wrong length");
+        if (MatrixNativeKernels.CheckDimEq(Cols, rowVec.Length) != 0)
+            throw new ArgumentException("Row vector wrong length");
         return MatrixNativeKernels.TryAddRowVector(_data, Rows, Cols, rowVec,
                 out var flat, out var rows, out var cols)
             ? new SimdMatrix(flat, rows, cols)
@@ -17,7 +18,8 @@ public partial class SimdMatrix
 
     public SimdMatrix AddColVector(double[] colVec)
     {
-        if (colVec.Length != Rows) throw new ArgumentException("Col vector wrong length");
+        if (MatrixNativeKernels.CheckDimEq(Rows, colVec.Length) != 0)
+            throw new ArgumentException("Col vector wrong length");
         return MatrixNativeKernels.TryAddColVector(_data, Rows, Cols, colVec,
                 out var flat, out var rows, out var cols)
             ? new SimdMatrix(flat, rows, cols)

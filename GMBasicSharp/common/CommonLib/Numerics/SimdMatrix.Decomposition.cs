@@ -31,7 +31,8 @@ public partial class SimdMatrix
     /// </summary>
     public (SimdMatrix L, SimdMatrix U) LU()
     {
-        if (Rows != Cols) throw new InvalidOperationException("LU: Matrix must be square");
+        if (MatrixNativeKernels.CheckSquare(Rows, Cols) != 0)
+            throw new InvalidOperationException("LU: Matrix must be square");
         var nd = Decompose(NativeDecompKind.Lu, "LU");
         if (!nd.TryMatrix("L", out var l) || !nd.TryMatrix("U", out var u))
             throw new NotSupportedException("SIMDMATRIX.LU: fattori L/U assenti dal kernel C.");
@@ -50,7 +51,8 @@ public partial class SimdMatrix
     /// <summary>Decomposizione di Cholesky (matrici simmetriche positive definite), L tale che A = L·Lᵀ.</summary>
     public SimdMatrix Cholesky()
     {
-        if (Rows != Cols) throw new InvalidOperationException("Matrix must be square");
+        if (MatrixNativeKernels.CheckSquare(Rows, Cols) != 0)
+            throw new InvalidOperationException("Matrix must be square");
         var nd = Decompose(NativeDecompKind.Cholesky, "CHOLESKY");
         if (!nd.TryMatrix("L", out var l))
             throw new NotSupportedException("SIMDMATRIX.CHOLESKY: fattore L assente dal kernel C.");

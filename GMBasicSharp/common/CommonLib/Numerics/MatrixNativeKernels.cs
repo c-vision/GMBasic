@@ -37,6 +37,16 @@ internal static class MatrixNativeKernels
 
     [DllImport(Lib, EntryPoint = "gmb_matrix_solve_lin", CallingConvention = CallingConvention.Cdecl)]
     private static extern int MatrixSolveLin(long n, double[] a, double[] b, double[] x, double tol);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_check_flat_len", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckFlatLen(int len, int rows, int cols);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_check_same_shape", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckSameShape(int r1, int c1, int r2, int c2);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_check_dim_eq", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckDimEq(int a, int b);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_check_square", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckSquare(int rows, int cols);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_check_reshape", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckReshape(int r1, int c1, int r2, int c2);
     [DllImport(Lib, EntryPoint = "gmb_mxf_identity", CallingConvention = CallingConvention.Cdecl)]
     private static extern void NativeIdentity(double[] data, int rows, int cols);
     [DllImport(Lib, EntryPoint = "gmb_mxf_equal_tol", CallingConvention = CallingConvention.Cdecl)]
@@ -123,6 +133,11 @@ internal static class MatrixNativeKernels
         finally { NativeSerFree(p); }
     }
 
+    internal static int CheckFlatLen(int len, int rows, int cols) => NativeCheckFlatLen(len, rows, cols);
+    internal static int CheckSameShape(int r1, int c1, int r2, int c2) => NativeCheckSameShape(r1, c1, r2, c2);
+    internal static int CheckDimEq(int a, int b) => NativeCheckDimEq(a, b);
+    internal static int CheckSquare(int rows, int cols) => NativeCheckSquare(rows, cols);
+    internal static int CheckReshape(int r1, int c1, int r2, int c2) => NativeCheckReshape(r1, c1, r2, c2);
     internal static void Identity(double[] flat, int rows, int cols) => NativeIdentity(flat, rows, cols);
     internal static bool EqualTol(double[] a, double[] b, double epsilon)
         => NativeEqualTol(a, b, a.Length, epsilon) != 0;

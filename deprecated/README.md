@@ -1817,3 +1817,17 @@ status (stessi codici 1..6 + 7 tipo non supportato) e `min_count` per il messagg
 mappa solo status → eccezione. Originale `Interpolation.cs` già archiviato, nuovo archivio
 `InterpolationNative.cs` in `deprecated/commonlib/numerics/`. Verifica: `NumericsCBackedTests` +
 `NumericsPortedKernelsTests` + `SciPyIntegrateInterpFftTests` 60/60; build standard verdi.
+
+## commonlib/numerics/ — validazioni di forma SimdMatrix nel runtime C
+
+`SimdMatrix` e i suoi partial delegano al C le guardie di forma/quadratezza, non più
+confronti managed: nuovi `gmb_mxf_check_flat_len`, `check_same_shape`, `check_dim_eq`,
+`check_square`, `check_reshape` (`gmb_matrix_flat.c`/`.h`, shape prodotti in long long)
+esposti da `MatrixNativeKernels.CheckFlatLen/SameShape/DimEq/Square/Reshape`. Coprono
+costruttore da flat, operatori `+`/`-`/`*`, `Multiply`, `MultiplyFromLeft`, `Determinant`,
+`Inverse`, `Equals`, `AddRowVector`/`AddColVector`, `LU`/`Cholesky`, proprietà
+`IsSymmetric`/`IsOrthogonal`/`IsUpperTriangular`/`IsLowerTriangular`,
+`ConcatCols`/`ConcatRows`/`Reshape`. Originali già in `deprecated/commonlib/numerics/SimdMatrix.cs`
+e nuovi archivi `SimdMatrix.{Broadcasting,Decomposition,Properties,SliceConcat}.cs` +
+`MatrixNativeKernels.cs`. Verifica: `NumericsCBackedTests` + `NumericsPortedKernelsTests` +
+test SimdMatrix 55/55; build standard verdi.
