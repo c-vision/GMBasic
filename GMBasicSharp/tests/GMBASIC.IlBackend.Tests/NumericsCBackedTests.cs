@@ -706,6 +706,33 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void TimeSeries_Rolling_Validation_Guards_Are_In_C()
+    {
+        Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.RollingMean(null!, 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingMean([1.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingStdDev([1.0, 2.0], 0));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingSkewness([1.0, 2.0, 3.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingKurtosis([1.0, 2.0, 3.0], 3));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingMedian([1.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingQuantile([1.0], 2, 0.5));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingQuantile([1.0, 2.0], 2, 1.5));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingSharpe([1.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingMad([1.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingZScore([1.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingAutocorrelation([1.0, 2.0, 3.0], 2, 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingCovariance([1.0, 2.0, 3.0], [1.0, 2.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingCovariance([1.0, 2.0], [1.0, 2.0], 3));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingRegression([1.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingRegressionPairs([1.0, 2.0, 3.0], [1.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingDelta([1.0, 2.0, 3.0], 2, 0));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingSortino([1.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingMinMax([1.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingCorrelation([1.0, 2.0], [1.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingCorrelation([1.0, 2.0], [1.0, 2.0], 3));
+        Assert.Equal([2.0, 4.0], CommonLib.Numerics.RollingMean([1.0, 3.0, 5.0], 2));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

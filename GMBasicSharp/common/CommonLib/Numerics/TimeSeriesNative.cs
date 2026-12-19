@@ -38,6 +38,15 @@ internal static class TimeSeriesNative
     private static extern int NativeCheckLag(double[]? data, int n, int lag);
     [DllImport(Lib, EntryPoint = "gmb_tsf_check_season", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeCheckSeason(double[]? data, int n, int season);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_rolling", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckRolling(double[]? data, int n, int window, int minWindow, int order, int minOrder);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_rolling2", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckRolling2(double[]? x, int nx, double[]? y, int ny,
+        int window, int minWindow, int checkEqual);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_rolling_lag", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckRollingLag(double[]? data, int n, int window, int lag);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_fraction", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckFraction(double q);
     [DllImport(Lib, EntryPoint = "gmb_tsf_ema", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeEma(double[] data, long n, double alpha, out long outLen);
     [DllImport(Lib, EntryPoint = "gmb_tsf_returns", CallingConvention = CallingConvention.Cdecl)]
@@ -217,6 +226,13 @@ internal static class TimeSeriesNative
     internal static int CheckDifference(double[]? data, int order) => NativeCheckDifference(data, order);
     internal static int CheckLag(double[]? data, int n, int lag) => NativeCheckLag(data, n, lag);
     internal static int CheckSeason(double[]? data, int n, int season) => NativeCheckSeason(data, n, season);
+    internal static int CheckRolling(double[]? data, int n, int window, int minWindow, int order, int minOrder)
+        => NativeCheckRolling(data, n, window, minWindow, order, minOrder);
+    internal static int CheckRolling2(double[]? x, int nx, double[]? y, int ny, int window, int minWindow, bool checkEqual)
+        => NativeCheckRolling2(x, nx, y, ny, window, minWindow, checkEqual ? 1 : 0);
+    internal static int CheckRollingLag(double[]? data, int n, int window, int lag)
+        => NativeCheckRollingLag(data, n, window, lag);
+    internal static int CheckFraction(double q) => NativeCheckFraction(q);
 
     internal static double[] MovingAverage(double[] data, int window)
     {

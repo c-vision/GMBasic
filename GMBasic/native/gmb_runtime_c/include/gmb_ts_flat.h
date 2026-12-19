@@ -105,6 +105,10 @@ int gmb_tsf_check_ema(const double* data, int n, double alpha);
 int gmb_tsf_check_difference(const double* data, int order);
 int gmb_tsf_check_lag(const double* data, int n, int lag);
 int gmb_tsf_check_season(const double* data, int n, int season);
+int gmb_tsf_check_rolling(const double* data, int n, int window, int min_window, int order, int min_order);
+int gmb_tsf_check_rolling2(const double* x, int nx, const double* y, int ny, int window, int min_window, int check_equal);
+int gmb_tsf_check_rolling_lag(const double* data, int n, int window, int lag);
+int gmb_tsf_check_fraction(double q);
 
 /* Errore dell'ultima chiamata (stringa nel runtime; valida finché non viene sovrascritta). */
 const char*   gmb_tsf_last_error(void);

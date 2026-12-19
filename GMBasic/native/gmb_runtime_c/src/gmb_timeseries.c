@@ -47,6 +47,28 @@ int gmb_ts_check_season(const double* data, int n, int season)
     if (season < 2 || season > n / 2) return 2;
     return 0;
 }
+int gmb_ts_check_rolling(const double* data, int n, int window, int min_window,
+                         int order, int min_order)
+{
+    if (!data) return 1;
+    if (window < min_window || n < window) return 2;
+    if (order < min_order) return 3;
+    return 0;
+}
+int gmb_ts_check_rolling2(const double* x, int nx, const double* y, int ny,
+                          int window, int min_window, int check_equal)
+{
+    if (!x || !y) return 1;
+    if (check_equal && nx != ny) return 2;
+    if (window < min_window || nx < window || ny < window) return 3;
+    return 0;
+}
+int gmb_ts_check_rolling_lag(const double* data, int n, int window, int lag)
+{
+    if (!data) return 1;
+    if (window < lag + 1 || n < window || lag < 1) return 2;
+    return 0;
+}
 
 gmb_double_t* gmb_ts_rollautocorr(gmb_double_t* series, gmb_int_t n, gmb_int_t period, gmb_int_t lag, gmb_int_t* out_len) {
     if (!series || n < period || period < lag + 1 || lag < 1) { ts_err("Dati, finestra o lag non validi."); *out_len = 0; return NULL; }

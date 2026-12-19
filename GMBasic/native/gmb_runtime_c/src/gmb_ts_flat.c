@@ -13,6 +13,10 @@ int gmb_tsf_check_ema(const double* data, int n, double alpha) { return gmb_ts_c
 int gmb_tsf_check_difference(const double* data, int order) { return gmb_ts_check_difference(data, order); }
 int gmb_tsf_check_lag(const double* data, int n, int lag) { return gmb_ts_check_lag(data, n, lag); }
 int gmb_tsf_check_season(const double* data, int n, int season) { return gmb_ts_check_season(data, n, season); }
+int gmb_tsf_check_rolling(const double* data, int n, int window, int min_window, int order, int min_order) { return gmb_ts_check_rolling(data, n, window, min_window, order, min_order); }
+int gmb_tsf_check_rolling2(const double* x, int nx, const double* y, int ny, int window, int min_window, int check_equal) { return gmb_ts_check_rolling2(x, nx, y, ny, window, min_window, check_equal); }
+int gmb_tsf_check_rolling_lag(const double* data, int n, int window, int lag) { return gmb_ts_check_rolling_lag(data, n, window, lag); }
+int gmb_tsf_check_fraction(double q) { return gmb_stats_check_fraction(q); }
 
 gmb_double_t* gmb_tsf_moving_average(gmb_double_t* data, gmb_int_t n, gmb_int_t window, gmb_int_t* out_len) {
     return gmb_ts_moving_average(data, n, window, out_len);

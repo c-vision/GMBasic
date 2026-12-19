@@ -1636,3 +1636,16 @@ espliciti, esposti da `gmb_tsf_check_*` (`gmb_ts_flat.c`/`.h`) e
 la facciata mappa gli status nelle stesse eccezioni. Originali già in
 `deprecated/commonlib/numerics/TimeSeries.cs` e `TimeSeriesNative.cs`. Verifica:
 `NumericsCBackedTests` + `NumericsPortedKernelsTests` 43/43; build standard verdi.
+
+## commonlib/numerics/ — validazioni funzioni rolling TimeSeries nel C
+
+`TimeSeries` delega al C le validazioni di tutte le funzioni `Rolling*`
+(`Mean`, `StdDev`, `Skewness`, `Kurtosis`, `Median`, `Quantile`, `Sharpe`, `Mad`,
+`ZScore`, `Autocorrelation`, `Covariance`, `Regression`, `RegressionPairs`, `Delta`,
+`Sortino`, `MinMax`, `Correlation`): `gmb_ts_check_rolling`, `check_rolling2`,
+`check_rolling_lag` (`gmb_timeseries.c`) e `gmb_stats_check_fraction` ritornano status
+espliciti, esposti da `gmb_tsf_check_*` (`gmb_ts_flat.c`/`.h`) e
+`TimeSeriesNative.CheckRolling/CheckRolling2/CheckRollingLag/CheckFraction`;
+la facciata mappa gli status nelle stesse eccezioni. Originali già in
+`deprecated/commonlib/numerics/TimeSeries.cs` e `TimeSeriesNative.cs`. Verifica:
+`NumericsCBackedTests` + `NumericsPortedKernelsTests` 44/44; build standard verdi.
