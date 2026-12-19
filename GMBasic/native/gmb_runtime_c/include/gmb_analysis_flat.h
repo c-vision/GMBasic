@@ -60,6 +60,8 @@ int    gmb_anf_check_factorial(int n);
 int    gmb_anf_check_perm_comb(int n, int k);
 int    gmb_anf_check_finite_index(const double* a, const double* b, int n);
 int    gmb_anf_check_zero(double v);
+int    gmb_anf_check_interval(double a, double b);
+int    gmb_anf_check_pair_shape(const double* a, int na, const double* b, int nb, int min_len);
 double gmb_anf_fix(double v);
 double gmb_anf_fact(double v);
 double gmb_anf_perm(double n, double k);

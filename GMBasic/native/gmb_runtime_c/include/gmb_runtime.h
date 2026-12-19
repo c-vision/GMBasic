@@ -1374,6 +1374,7 @@ int gmb_math_check_factorial(int n);
 int gmb_math_check_perm_comb(int n, int k);
 int gmb_math_check_finite_index(const double* a, const double* b, int n);
 int gmb_math_check_zero(double v);
+int gmb_math_check_interval(double a, double b);
 /* Nucleo scipy.special (SPECIAL namespace) — condiviso VM/C e C99 */
 gmb_double_t gmb_gamma(gmb_double_t x);
 gmb_double_t gmb_lgamma(gmb_double_t x);
@@ -1857,6 +1858,7 @@ int gmb_stats_check_correlation(const double* a, int na, const double* b, int nb
 int gmb_stats_check_fraction(double fraction);
 int gmb_stats_check_same_len(int a, int b);
 int gmb_stats_check_anova(int k, const int* sizes);
+int gmb_stats_check_pair_shape(const double* a, int na, const double* b, int nb, int min_len);
 gmb_val_t gmb_fisher(gmb_int_t a, gmb_int_t b, gmb_int_t c, gmb_int_t d);
 gmb_val_t gmb_ztest(gmb_val_t x_val, gmb_val_t mu_val, gmb_val_t sigma_val);
 gmb_val_t gmb_ks(gmb_val_t x_val, gmb_val_t y_val);

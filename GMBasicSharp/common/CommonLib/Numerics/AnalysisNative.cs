@@ -116,6 +116,10 @@ internal static class AnalysisNative
     private static extern int NativeCheckAnova(int k, int[]? sizes);
     [DllImport(Lib, EntryPoint = "gmb_anf_check_zero", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeCheckZero(double v);
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_interval", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckInterval(double a, double b);
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_pair_shape", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckPairShape(double[]? a, int na, double[]? b, int nb, int minLen);
     [DllImport(Lib, EntryPoint = "gmb_anf_check_svm", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeCheckSvm(int n, int d, int k, double c, int maxIter);
     [DllImport(Lib, EntryPoint = "gmb_anf_check_rmt_spectral", CallingConvention = CallingConvention.Cdecl)]
@@ -270,6 +274,9 @@ internal static class AnalysisNative
     internal static int CheckSameLen(int a, int b) => NativeCheckSameLen(a, b);
     internal static int CheckAnova(int k, int[]? sizes) => NativeCheckAnova(k, sizes);
     internal static int CheckZero(double v) => NativeCheckZero(v);
+    internal static int CheckInterval(double a, double b) => NativeCheckInterval(a, b);
+    internal static int CheckPairShape(double[]? a, int na, double[]? b, int nb, int minLen)
+        => NativeCheckPairShape(a, na, b, nb, minLen);
     internal static int CheckSvm(int n, int d, int k, double c, int maxIter)
         => NativeCheckSvm(n, d, k, c, maxIter);
     internal static int CheckRmtSpectral(int n, int len) => NativeCheckRmtSpectral(n, len);

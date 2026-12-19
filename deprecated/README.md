@@ -1747,3 +1747,15 @@ matrice quadrata/uguali dimensioni (`MatrixDeterminant`, `VectorDotProduct`,
 Originali già in `deprecated/commonlib/numerics/{FFT,LinAlg,MatrixFuncs}.cs`.
 Verifica: `SciPyIntegrateInterpFftTests` + `NumericsCBackedTests` 47/47; build
 standard verdi.
+
+## commonlib/numerics/ — validazioni Integrate nel runtime C
+
+`Integrate` delega al C le guardie di `IntegrateQuad`/`IntegrateSimpson`/`IntegrateQuadError`
+(intervallo NaN o `a == b`, nuovo `gmb_math_check_interval` in `gmb_math.c`, esposto da
+`gmb_anf_check_interval` e `AnalysisNative.CheckInterval`) e di
+`IntegrateTrapezoid`/`IntegrateCumulativeTrapezoid` (null, lunghezze diverse, `< 2` punti,
+nuovo `gmb_stats_check_pair_shape` in `gmb_stats.c`, esposto da
+`gmb_anf_check_pair_shape` e `AnalysisNative.CheckPairShape`); la facciata mappa gli
+status nelle stesse eccezioni/valori. Originali in
+`deprecated/commonlib/numerics/Integrate.cs` e `IntegrateNative.cs`. Verifica:
+`SciPyIntegrateInterpFftTests` + `NumericsCBackedTests` 47/47; build standard verdi.

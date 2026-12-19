@@ -342,6 +342,12 @@ int gmb_math_check_finite_index(const double* a, const double* b, int n)
     return -1;
 }
 int gmb_math_check_zero(double v) { return v == 0.0 ? 1 : 0; }
+int gmb_math_check_interval(double a, double b)
+{
+    if (isnan(a) || isnan(b)) return 1;
+    if (a == b) return 2;
+    return 0;
+}
 
 gmb_double_t gmb_polarx(gmb_double_t r, gmb_double_t angle_deg) {
     return r * cos(angle_deg * 3.141592653589793 / 180.0);

@@ -427,6 +427,13 @@ int gmb_stats_check_anova(int k, const int* sizes) {
     return total <= k ? 2 : 0;
 }
 
+int gmb_stats_check_pair_shape(const double* a, int na, const double* b, int nb, int min_len) {
+    if (!a || !b) return 1;
+    if (na != nb) return 2;
+    if (na < min_len) return 3;
+    return 0;
+}
+
 int gmb_chi2_gof_check(const double* observed, int nobs, const double* expected, int nexp) {
     if (!observed) return 1;
     if (nobs < 2) return 2;

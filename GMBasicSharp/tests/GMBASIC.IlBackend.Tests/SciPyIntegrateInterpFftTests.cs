@@ -109,6 +109,13 @@ public class SciPyIntegrateInterpFftTests
         Assert.Empty(CommonLib.Numerics.IfftShift([]));
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MatrixDeterminant(MathNet.Numerics.LinearAlgebra.Double.DenseMatrix.OfArray(new double[,] { { 1, 2, 3 }, { 4, 5, 6 } })));
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MatrixExp(MathNet.Numerics.LinearAlgebra.Double.DenseMatrix.OfArray(new double[,] { { 1, 2, 3 }, { 4, 5, 6 } })));
+        Assert.Equal(0.0, CommonLib.Numerics.IntegrateQuad(x => x, 1.0, 1.0));
+        Assert.True(double.IsNaN(CommonLib.Numerics.IntegrateQuad(x => x, double.NaN, 1.0)));
+        Assert.True(double.IsNaN(CommonLib.Numerics.IntegrateSimpson(x => x, double.NaN, 1.0)));
+        Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.IntegrateTrapezoid(null!, [1.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.IntegrateTrapezoid([1.0, 2.0], [1.0]));
+        Assert.Equal(0.0, CommonLib.Numerics.IntegrateTrapezoid([1.0], [1.0]));
+        Assert.Empty(CommonLib.Numerics.IntegrateCumulativeTrapezoid([1.0], [1.0]));
         Assert.Equal(new[] { 5.0 }, CommonLib.Numerics.FftShift([5.0]));
     }
 

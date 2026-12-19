@@ -20,15 +20,19 @@ public static partial class Numerics
     public static double IntegrateQuad(Func<double, double> f, double a, double b, double tol = 1e-12)
     {
         if (f == null) throw new ArgumentNullException(nameof(f));
-        if (double.IsNaN(a) || double.IsNaN(b)) return double.NaN;
-        if (a == b) return 0.0;
+        switch (AnalysisNative.CheckInterval(a, b))
+        {
+            case 1: return double.NaN;
+            case 2: return 0.0;
+        }
         return IntegrateNative.Quad(f, a, b, tol);
     }
 
     /// <summary>Stima dell'errore (per diagnostica).</summary>
     public static double IntegrateQuadError(Func<double, double> f, double a, double b, double tol = 1e-12)
     {
-        if (f == null || a == b) return 0.0;
+        if (f == null) return 0.0;
+        if (AnalysisNative.CheckInterval(a, b) == 2) return 0.0;
         return IntegrateNative.QuadError(f, a, b, tol);
     }
 
@@ -39,8 +43,11 @@ public static partial class Numerics
     public static double IntegrateSimpson(Func<double, double> f, double a, double b, int n = 256)
     {
         if (f == null) throw new ArgumentNullException(nameof(f));
-        if (double.IsNaN(a) || double.IsNaN(b)) return double.NaN;
-        if (a == b) return 0.0;
+        switch (AnalysisNative.CheckInterval(a, b))
+        {
+            case 1: return double.NaN;
+            case 2: return 0.0;
+        }
         return IntegrateNative.Simpson(f, a, b, n);
     }
 
@@ -50,9 +57,12 @@ public static partial class Numerics
     /// </summary>
     public static double IntegrateTrapezoid(double[] y, double[] x)
     {
-        if (y == null || x == null) throw new ArgumentNullException();
-        if (y.Length != x.Length) throw new ArgumentException("y e x devono avere la stessa lunghezza.");
-        if (y.Length < 2) return 0.0;
+        switch (AnalysisNative.CheckPairShape(y, y?.Length ?? 0, x, x?.Length ?? 0, 2))
+        {
+            case 1: throw new ArgumentNullException();
+            case 2: throw new ArgumentException("y e x devono avere la stessa lunghezza.");
+            case 3: return 0.0;
+        }
         return IntegrateNative.Trapezoid(y, x, y.Length);
     }
 
@@ -62,9 +72,12 @@ public static partial class Numerics
     /// </summary>
     public static double[] IntegrateCumulativeTrapezoid(double[] y, double[] x)
     {
-        if (y == null || x == null) throw new ArgumentNullException();
-        if (y.Length != x.Length) throw new ArgumentException("y e x devono avere la stessa lunghezza.");
-        if (y.Length < 2) return Array.Empty<double>();
+        switch (AnalysisNative.CheckPairShape(y, y?.Length ?? 0, x, x?.Length ?? 0, 2))
+        {
+            case 1: throw new ArgumentNullException();
+            case 2: throw new ArgumentException("y e x devono avere la stessa lunghezza.");
+            case 3: return Array.Empty<double>();
+        }
         return IntegrateNative.CumulativeTrapezoid(y, x);
     }
 
