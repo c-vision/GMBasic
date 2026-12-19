@@ -35,6 +35,7 @@ int   gmb_arr_chunk(void* ctx, int n, int chunk_size, gmb_arr_chunk_fn emit);
 int   gmb_arr_flatten(void* ctx, int root, gmb_arr_isarray_fn is_array,
                       gmb_arr_childcount_fn child_count, gmb_arr_childat_fn child_at,
                       gmb_arr_leaf_fn leaf);
+int   gmb_arr_check_pad_len(int new_len);
 int   gmb_arr_pad(void* ctx, int old_len, int new_len, gmb_arr_pad_fn set);
 int   gmb_arr_zip(void* ctx, int n_arrays, gmb_arr_len_fn array_len,
                   gmb_arr_zip_beginall_fn begin_all, gmb_arr_zip_row_fn begin_row,

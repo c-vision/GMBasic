@@ -1493,6 +1493,16 @@ Originale in `deprecated/commonlib/numerics/SignalFilters.cs`. Verifica:
 `deprecated/commonlib/numerics/Advanced.cs`. Verifica: `NumericsCBackedTests` +
 `CommonLibAnovaMatchesSciPyFOneWay` 37/37; build standard verdi.
 
+## commonlib/ — validazioni ArrayUtils Pad/Zip nel runtime C
+
+`ArrayUtils.Pad` e `ArrayUtils.Zip` non eseguono più in managed le guardie su
+lunghezza negativa / array mancanti: `gmb_arr_check_pad_len`
+(`gmb_arrayutils_abi.c`) espone lo status per `Pad`, mentre `Zip` usa il codice di
+ritorno -1 di `gmb_arr_zip`; `ArrayUtilsNative.Pad/Zip` mappano i codici nelle stesse
+eccezioni (`ArgumentOutOfRangeException`/`ArgumentException`). Originali già in
+`deprecated/commonlib/ArrayUtils.cs` e `ArrayUtilsNative.cs`. Verifica:
+`ArrayUtilsCBackedTests` 2/2; build standard verdi.
+
 ## commonlib/numerics/ — validazione ChiSquareGoodnessOfFit nel runtime C
 
 `HypothesisTests.ChiSquareGoodnessOfFit` non esegue più in managed controlli su

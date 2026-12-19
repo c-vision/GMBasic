@@ -61,5 +61,6 @@ public class ArrayUtilsCBackedTests
         Assert.Equal(new object?[] { 1.0, 4.0 }, row0);
         Assert.Equal(new object?[] { 2.0, 5.0 }, row1);
         Assert.Throws<ArgumentException>(() => ArrayUtils.Zip());
+        Assert.Throws<ArgumentException>(() => ArrayUtils.Zip(null!));
     }
 }

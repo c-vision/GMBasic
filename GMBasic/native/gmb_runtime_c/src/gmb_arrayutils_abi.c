@@ -144,6 +144,8 @@ int gmb_arr_flatten(void* ctx, int root, gmb_arr_isarray_fn is_array,
     return rc < 0 ? -1 : leaves;
 }
 
+int gmb_arr_check_pad_len(int new_len) { return new_len < 0 ? 1 : 0; }
+
 int gmb_arr_pad(void* ctx, int old_len, int new_len, gmb_arr_pad_fn set)
 {
     if (new_len < 0 || !set) return -1;

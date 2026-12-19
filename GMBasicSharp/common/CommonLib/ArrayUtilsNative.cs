@@ -54,6 +54,8 @@ internal static class ArrayUtilsNative
         ChildCountCb childCount, ChildAtCb childAt, LeafCb leaf);
     [DllImport(Lib, EntryPoint = "gmb_arr_pad", CallingConvention = CallingConvention.Cdecl)]
     private static extern int PadNative(IntPtr ctx, int oldLen, int newLen, PadCb set);
+    [DllImport(Lib, EntryPoint = "gmb_arr_check_pad_len", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CheckPadLenNative(int newLen);
     [DllImport(Lib, EntryPoint = "gmb_arr_zip", CallingConvention = CallingConvention.Cdecl)]
     private static extern int ZipNative(IntPtr ctx, int nArrays, ArrLenCb arrayLen,
         ZipBeginAllCb beginAll, ZipRowCb beginRow, ZipCellCb setCell, ZipRowCb endRow);
@@ -232,6 +234,7 @@ internal static class ArrayUtilsNative
 
     internal static Array Pad(Array array, int newLength, object? padValue)
     {
+        if (CheckPadLenNative(newLength) != 0) throw new ArgumentOutOfRangeException(nameof(newLength));
         var elementType = array.GetType().GetElementType() ?? typeof(object);
         var result = Array.CreateInstance(elementType, newLength);
         var st = new PadState { Source = array, PadValue = padValue, Result = result };
@@ -239,10 +242,12 @@ internal static class ArrayUtilsNative
         return result;
     }
 
-    internal static Array Zip(Array[] arrays)
+    internal static Array Zip(Array[]? arrays)
     {
-        var st = new ZipState { Arrays = arrays };
-        WithCtx(st, ctx => ZipNative(ctx, arrays.Length, ArrLenFn, ZipBeginAllFn, ZipBeginRowFn, ZipSetCellFn, ZipEndRowFn));
+        var st = new ZipState { Arrays = arrays ?? Array.Empty<Array>() };
+        var rc = -1;
+        WithCtx(st, ctx => rc = ZipNative(ctx, arrays?.Length ?? 0, ArrLenFn, ZipBeginAllFn, ZipBeginRowFn, ZipSetCellFn, ZipEndRowFn));
+        if (rc < 0) throw new ArgumentException("Devi fornire almeno un array a Zip.");
         return st.Result ?? new object?[0];
     }
 }

@@ -28,16 +28,9 @@ public static class ArrayUtils
 
     /// <summary>Ridimensiona un array con padding fino alla lunghezza desiderata.</summary>
     public static Array Pad(Array array, int newLength, object? padValue = null)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(newLength);
-        return ArrayUtilsNative.Pad(array, newLength, padValue);
-    }
+        => ArrayUtilsNative.Pad(array, newLength, padValue);
 
     /// <summary>Combina più array elemento per elemento (zip).</summary>
     public static Array Zip(params Array[] arrays)
-    {
-        if (arrays is null || arrays.Length == 0)
-            throw new ArgumentException("Devi fornire almeno un array a Zip.");
-        return ArrayUtilsNative.Zip(arrays);
-    }
+        => ArrayUtilsNative.Zip(arrays);
 }
