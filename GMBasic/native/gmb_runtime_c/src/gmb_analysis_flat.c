@@ -296,8 +296,9 @@ int gmb_anf_anova(const double* groups, const int* sizes, int k,
 int gmb_anf_holt_winters(const double* y, int n, double alpha, double beta, double gamma, int period,
                          double* fitted_out, int fitted_n, double* mse_out,
                          double* forecast_out, int horizon) {
-    if (!y || n < 0 || !mse_out || !fitted_out || (horizon > 0 && !forecast_out)) return 0;
+    if (n < 0 || !mse_out || (horizon > 0 && !forecast_out)) return 0;
     if (n == 0) { *mse_out = 0; return 1; }
+    if (!y || !fitted_out) return 0;
     gmb_holt_winters_forecast(y, n, alpha, beta, gamma, period, fitted_out, fitted_n, mse_out,
                               forecast_out, horizon);
     return 1;

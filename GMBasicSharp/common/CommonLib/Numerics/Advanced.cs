@@ -55,7 +55,6 @@ public static partial class Numerics
         double[] series, int seasonalPeriod,
         double alpha, double beta, double gamma, int horizon = 0)
     {
-        if (series == null) series = Array.Empty<double>();
         return AnalysisNative.HoltWinters(series, seasonalPeriod, alpha, beta, gamma, horizon);
     }
 

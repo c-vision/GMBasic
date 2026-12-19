@@ -82,7 +82,8 @@ public static partial class Numerics
     /// </example>
     public static int[] Outliers(double[] data, string method = "Z", double? threshold = null)
     {
-        if (data == null) throw new ArgumentNullException(nameof(data));
+        if (TimeSeriesNative.CheckSeries(data, data?.Length ?? 0, 0) == 1)
+            throw new ArgumentNullException(nameof(data));
         method = method.ToUpperInvariant();
         if (method == "Z")
             return TimeSeriesNative.OutliersZ(data, threshold ?? 3.0);
@@ -144,7 +145,6 @@ public static partial class Numerics
     /// </example>
     public static double Volatility(double[] data, string type = "SIMPLE")
     {
-        if (data == null) return 0.0;
         var log = type.Equals("LOG", StringComparison.InvariantCultureIgnoreCase);
         return TimeSeriesNative.Volatility(data, log);
     }
@@ -677,7 +677,6 @@ public static partial class Numerics
         var K = nStates;
         if (TimeSeriesNative.CheckHmmFit(n, d, K) != 0)
             return (Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), double.NaN);
-        if (nIter < 1) nIter = 100;
         return TimeSeriesNative.HmmFit(X!, K, nIter);
     }
 

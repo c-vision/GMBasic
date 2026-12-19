@@ -142,7 +142,7 @@ internal static class AnalysisNative
         double[] vec, double[] outFlat);
 
     [DllImport(Lib, EntryPoint = "gmb_anf_holt_winters", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int NativeHoltWinters(double[] y, int n, double alpha, double beta,
+    private static extern int NativeHoltWinters(double[]? y, int n, double alpha, double beta,
         double gamma, int period, [Out] double[] fitted, int fittedN, out double mse,
         [Out] double[]? forecast, int horizon);
 
@@ -316,12 +316,13 @@ internal static class AnalysisNative
         return outFlat;
     }
 
-    internal static (double[] Fitted, double[] Forecast, double Mse) HoltWinters(double[] series,
+    internal static (double[] Fitted, double[] Forecast, double Mse) HoltWinters(double[]? series,
         int seasonalPeriod, double alpha, double beta, double gamma, int horizon)
     {
-        var fitted = new double[series.Length];
+        var n = series?.Length ?? 0;
+        var fitted = new double[n];
         var forecast = horizon > 0 ? new double[horizon] : Array.Empty<double>();
-        var r = NativeHoltWinters(series, series.Length, alpha, beta, gamma, seasonalPeriod,
+        var r = NativeHoltWinters(series, n, alpha, beta, gamma, seasonalPeriod,
             fitted, fitted.Length, out var mse, horizon > 0 ? forecast : null, horizon);
         if (r == 0)
             throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto Holt-Winters.");

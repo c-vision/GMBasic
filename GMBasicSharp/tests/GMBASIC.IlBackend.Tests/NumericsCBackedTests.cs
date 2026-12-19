@@ -786,6 +786,20 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void TimeSeries_And_HoltWinters_Null_Defaults_Are_In_C()
+    {
+        Assert.Equal(0.0, CommonLib.Numerics.Volatility(null!));
+        Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.Outliers(null!, "Z"));
+        var hw = CommonLib.Numerics.HoltWintersFit(null!, 1, 0.5, 0.1, 0.1);
+        Assert.Empty(hw.fitted);
+        Assert.Empty(hw.forecast);
+        Assert.Equal(0.0, hw.mse);
+        var fit = CommonLib.Numerics.HmmFit([[0.0], [1.0]], 1, 0);
+        Assert.Single(fit.Pi);
+        Assert.True(double.IsFinite(fit.LogLikelihood));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

@@ -1693,3 +1693,15 @@ status espliciti, esposti da `gmb_anf_check_*` (`gmb_analysis_flat.c`/`.h`) e
 (`ArgumentOutOfRangeException`/`OverflowException`/`ArgumentException`). Originale
 già in `deprecated/commonlib/numerics/Math.cs`. Verifica: `NumericsCBackedTests`
 35/35; build standard verdi.
+
+## commonlib/numerics/ — default/null residui TimeSeries e HoltWinters nel C
+
+`TimeSeries.Volatility(null)` non controlla più null in managed: `TimeSeriesNative.Volatility`
+passa il puntatore nullable al kernel `gmb_ts_volatility`, che già ritorna 0.0 tramite
+`gmb_ts_returns`; `TimeSeries.Outliers` usa `CheckSeries` per il null;
+`HmmFit` delega il default `nIter < 1 → 100` al kernel `gmb_ts_hmm_fit`; `HoltWintersFit`
+non normalizza più null in managed e `gmb_anf_holt_winters` (`gmb_analysis_flat.c`)
+gestisce `n == 0` (incluso puntatore nullo) ritornando mse 0 e successo.
+Originali in `deprecated/commonlib/numerics/{TimeSeries,TimeSeriesNative,Advanced,
+AnalysisNative}.cs`. Verifica: `NumericsCBackedTests` + `NumericsPortedKernelsTests`
+48/48; build standard verdi.

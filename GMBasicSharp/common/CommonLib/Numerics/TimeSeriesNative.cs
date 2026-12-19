@@ -68,7 +68,7 @@ internal static class TimeSeriesNative
     [DllImport(Lib, EntryPoint = "gmb_tsf_difference", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeDifference(double[] data, long n, long order, out long outLen);
     [DllImport(Lib, EntryPoint = "gmb_tsf_volatility", CallingConvention = CallingConvention.Cdecl)]
-    private static extern double NativeVolatility(double[] data, long n, int logReturns);
+    private static extern double NativeVolatility(double[]? data, long n, int logReturns);
     [DllImport(Lib, EntryPoint = "gmb_tsf_autocorrelation", CallingConvention = CallingConvention.Cdecl)]
     private static extern double NativeAutocorrelation(double[] data, long n, long lag);
 
@@ -281,10 +281,10 @@ internal static class TimeSeriesNative
         return Take(NativeDifference(data, data.Length, order, out var n), n);
     }
 
-    internal static double Volatility(double[] data, bool logReturns)
+    internal static double Volatility(double[]? data, bool logReturns)
     {
         Begin();
-        return NativeVolatility(data, data.Length, logReturns ? 1 : 0);
+        return NativeVolatility(data, data?.Length ?? 0, logReturns ? 1 : 0);
     }
 
     internal static double Autocorrelation(double[] data, int lag)
