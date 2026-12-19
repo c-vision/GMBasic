@@ -24,7 +24,7 @@ public static partial class Numerics
     /// </example>
     public static double EuclideanDistanceSquared(double[] p1, double[] p2)
     {
-        if (p1.Length != p2.Length)
+        if (AnalysisNative.CheckSameLen(p1.Length, p2.Length) != 0)
             throw new ArgumentException("I punti devono avere la stessa dimensionalità.");
         return AnalysisNative.EuclideanDistanceSquared(p1, p2);
     }
@@ -87,7 +87,7 @@ public static partial class Numerics
     /// </example>
     public static double[] YuleWalker(double[] acf, int p)
     {
-        if (acf == null || acf.Length < p + 1)
+        if (AnalysisNative.CheckArray(acf, acf?.Length ?? 0, p + 1) != 0)
             throw new ArgumentException("ACF troppo corto per l'ordine AR specificato.");
 
         return AnalysisNative.YuleWalker(acf, p);
@@ -121,7 +121,7 @@ public static partial class Numerics
     /// </example>
     public static Matrix<double> SubtractRowVector(Matrix<double> matrix, Vector<double> rowVector)
     {
-        if (matrix.ColumnCount != rowVector.Count)
+        if (AnalysisNative.CheckSameLen(matrix.ColumnCount, rowVector.Count) != 0)
         {
             throw new ArgumentException(
                 "Il numero di colonne della matrice deve corrispondere alla lunghezza del vettore da sottrarre.");
@@ -176,22 +176,21 @@ public static partial class Numerics
     public static (double fStat, double pValue, double ssBetween, double ssWithin) Anova(double[][] groups)
     {
         ArgumentNullException.ThrowIfNull(groups);
-        if (groups.Length < 2 || Array.Exists(groups, static group => group is null || group.Length == 0))
-            throw new ArgumentException("ANOVA richiede almeno due gruppi non vuoti.", nameof(groups));
-
         var groupCount = groups.Length;
-        var sampleCount = groups.Sum(static group => group.Length);
-        if (sampleCount <= groupCount)
-            throw new ArgumentException("ANOVA richiede almeno un grado di libertà interno ai gruppi.", nameof(groups));
-
-        var flat = new List<double>(sampleCount);
         var sizes = new int[groupCount];
         for (var gi = 0; gi < groupCount; gi++)
+            sizes[gi] = groups[gi]?.Length ?? 0;
+        switch (AnalysisNative.CheckAnova(groupCount, sizes))
         {
-            var group = groups[gi];
-            sizes[gi] = group.Length;
-            flat.AddRange(group);
+            case 1: throw new ArgumentException("ANOVA richiede almeno due gruppi non vuoti.", nameof(groups));
+            case 2: throw new ArgumentException("ANOVA richiede almeno un grado di libertà interno ai gruppi.", nameof(groups));
         }
+
+        var sampleCount = 0;
+        for (var gi = 0; gi < groupCount; gi++) sampleCount += sizes[gi];
+        var flat = new List<double>(sampleCount);
+        for (var gi = 0; gi < groupCount; gi++)
+            flat.AddRange(groups[gi]);
         return AnalysisNative.Anova(flat.ToArray(), sizes, groupCount);
     }
 

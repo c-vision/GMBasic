@@ -1481,6 +1481,18 @@ da `gmb_flf_ellip_phase` (`gmb_filter_flat.c`/`.h`) e chiamato da `SignalFilters
 Originale in `deprecated/commonlib/numerics/SignalFilters.cs`. Verifica:
 `SciPySignalFiltersTests` + `NumericsCBackedTests` 35/35; build standard verdi.
 
+## commonlib/numerics/ — validazioni Advanced nel runtime C
+
+`Advanced` delega al C le guardie di `EuclideanDistanceSquared` (lunghezze uguali),
+`YuleWalker` (ACF troppo corta/null), `SubtractRowVector` (colonne/vettore) e `Anova`
+(gruppi sufficienti e gradi di libertà): `gmb_stats_check_same_len` e
+`gmb_stats_check_anova` (`gmb_stats.c`) ritornano status espliciti, esposti da
+`gmb_anf_check_same_len/anova` (`gmb_analysis_flat.c`/`.h`) e
+`AnalysisNative.CheckSameLen/CheckAnova` (YuleWalker usa `CheckArray` già esistente);
+`Advanced.cs` mappa gli status nelle stesse eccezioni. Originale già in
+`deprecated/commonlib/numerics/Advanced.cs`. Verifica: `NumericsCBackedTests` +
+`CommonLibAnovaMatchesSciPyFOneWay` 37/37; build standard verdi.
+
 ## commonlib/numerics/ — validazione ChiSquareGoodnessOfFit nel runtime C
 
 `HypothesisTests.ChiSquareGoodnessOfFit` non esegue più in managed controlli su

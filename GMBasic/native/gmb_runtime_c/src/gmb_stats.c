@@ -413,6 +413,20 @@ int gmb_stats_check_fraction(double fraction) {
     return (fraction < 0.0 || fraction > 1.0) ? 1 : 0;
 }
 
+int gmb_stats_check_same_len(int a, int b) {
+    return a != b ? 1 : 0;
+}
+
+int gmb_stats_check_anova(int k, const int* sizes) {
+    if (k < 2 || !sizes) return 1;
+    long long total = 0;
+    for (int i = 0; i < k; i++) {
+        if (sizes[i] <= 0) return 1;
+        total += sizes[i];
+    }
+    return total <= k ? 2 : 0;
+}
+
 int gmb_chi2_gof_check(const double* observed, int nobs, const double* expected, int nexp) {
     if (!observed) return 1;
     if (nobs < 2) return 2;

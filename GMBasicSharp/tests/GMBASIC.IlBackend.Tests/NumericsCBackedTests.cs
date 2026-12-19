@@ -772,6 +772,20 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Advanced_Validation_Guards_Are_In_C()
+    {
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.EuclideanDistanceSquared([1.0], [1.0, 2.0]));
+        AssertClose(25.0, CommonLib.Numerics.EuclideanDistanceSquared([1.0, 2.0], [4.0, 6.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.YuleWalker(null!, 1));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.YuleWalker([1.0], 2));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Anova([[1.0, 2.0]]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Anova([[1.0], null!]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Anova([[1.0], [1.0]]));
+        var anova = CommonLib.Numerics.Anova([[2.0, 3.0, 4.0, 5.0], [4.0, 5.0, 6.0, 7.0]]);
+        AssertClose(4.8, anova.fStat, 1e-12);
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

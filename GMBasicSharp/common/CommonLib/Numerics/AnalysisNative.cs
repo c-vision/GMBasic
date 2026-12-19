@@ -110,6 +110,10 @@ internal static class AnalysisNative
     private static extern int NativeCheckCorrelation(double[]? a, int na, double[]? b, int nb);
     [DllImport(Lib, EntryPoint = "gmb_anf_check_fraction", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeCheckFraction(double fraction);
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_same_len", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckSameLen(int a, int b);
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_anova", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckAnova(int k, int[]? sizes);
     [DllImport(Lib, EntryPoint = "gmb_anf_check_svm", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeCheckSvm(int n, int d, int k, double c, int maxIter);
     [DllImport(Lib, EntryPoint = "gmb_anf_check_rmt_spectral", CallingConvention = CallingConvention.Cdecl)]
@@ -257,6 +261,8 @@ internal static class AnalysisNative
     internal static int CheckCorrelation(double[]? a, int na, double[]? b, int nb)
         => NativeCheckCorrelation(a, na, b, nb);
     internal static int CheckFraction(double fraction) => NativeCheckFraction(fraction);
+    internal static int CheckSameLen(int a, int b) => NativeCheckSameLen(a, b);
+    internal static int CheckAnova(int k, int[]? sizes) => NativeCheckAnova(k, sizes);
     internal static int CheckSvm(int n, int d, int k, double c, int maxIter)
         => NativeCheckSvm(n, d, k, c, maxIter);
     internal static int CheckRmtSpectral(int n, int len) => NativeCheckRmtSpectral(n, len);
