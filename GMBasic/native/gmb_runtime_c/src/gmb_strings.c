@@ -336,6 +336,31 @@ gmb_string_t gmb_string_padc(gmb_string_t s, gmb_int_t len, gmb_string_t fill) {
     gmb_string_t r = gmb_string_alloc(buf); free(buf); return r;
 }
 
+/* Pad/truncate a lunghezza fissa in CODEPOINT (CommonLib.ConversionUtils.PadOrTruncate):
+   tronca se più lunga, riempie di spazi a destra se più corta; status=1 se len < 0. */
+gmb_string_t gmb_str_pad_or_truncate(gmb_string_t s, gmb_int_t len, int* status) {
+    gmb_int_t cp;
+    if (status) *status = 0;
+    if (len < 0) { if (status) *status = 1; return gmb_string_alloc(""); }
+    if (!s.data) s = gmb_string_alloc("");
+    cp = gmb_chars_len(s.data);
+    if (cp > len) return gmb_str_left(s, len);
+    if (cp == len) return gmb_string_alloc(s.data);
+    {
+        size_t total = s.length + (size_t)(len - cp);
+        char* buf = (char*)malloc(total + 1);
+        if (!buf) return gmb_string_alloc("");
+        memcpy(buf, s.data, s.length);
+        memset(buf + s.length, ' ', (size_t)(len - cp));
+        buf[total] = 0;
+        {
+            gmb_string_t r = gmb_string_alloc(buf);
+            free(buf);
+            return r;
+        }
+    }
+}
+
 /* STRING * N (parità IlRuntime.AdjustFixedString / OP_ADJUST_STRING PCodeVM):
    padding a destra con spazi se più corta, troncamento se più lunga. */
 gmb_string_t gmb_string_adjust_fixed(gmb_string_t s, gmb_int_t len) {

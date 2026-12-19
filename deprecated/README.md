@@ -1781,3 +1781,14 @@ di `gmb_coll_bitree_update`/`gmb_coll_bitree_query` (fuori range = no-op/0, come
 (estrazione/peek/min/max su vuoto → errore). Originali già in
 `deprecated/commonlib/collections/{SparseSet,CircularQueue,BPlusTree,BinaryIndexedTree,BinaryHeap,Timeline}.cs`.
 Verifica: `CollectionsCBackedTests` 13/13; build standard verdi.
+
+## commonlib/text+convert/ — Duplicate e PadOrTruncate nel runtime C
+
+`StringUtils.Duplicate(count, char)` usa il kernel C già esistente `gmb_str_abi_dup_cp`
+(ripetizione del code point in UTF-8, nessun `new string` managed). `ConversionUtils.PadOrTruncate`
+delega al nuovo `gmb_str_pad_or_truncate` (`gmb_strings.c`, in code point, con status per lunghezza
+negativa) esposto da `gmb_str_abi_pad_or_truncate` (`gmb_string_abi.c`/`.h`) e
+`StringUtilsNative.PadOrTruncate`; la facciata mappa lo status in `ArgumentOutOfRangeException`.
+Originali in `deprecated/commonlib/text/StringUtils.cs`/`StringUtilsNative.cs` e
+`deprecated/commonlib/convert/ConversionUtils.cs`. Verifica: `StringUtilsCBackedTests` +
+`ConversionCBackedTests` 6/6; build standard verdi.

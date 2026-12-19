@@ -77,10 +77,9 @@ public static class ConversionUtils
     /// <summary>Adatta una stringa a una lunghezza fissa, troncandola o aggiungendo spazi.</summary>
     public static string PadOrTruncate(string value, int length)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(length);
-        if (value.Length > length) return value[..length];
-        if (value.Length < length) return value.PadRight(length);
-        return value;
+        var result = StringUtilsNative.PadOrTruncate(value, length, out var status);
+        if (status != 0) throw new ArgumentOutOfRangeException(nameof(length));
+        return result;
     }
 
     /// <summary>Formatta un valore per output BASIC appendendolo a uno StringBuilder.</summary>

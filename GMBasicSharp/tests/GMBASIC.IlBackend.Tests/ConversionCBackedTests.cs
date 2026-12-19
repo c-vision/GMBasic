@@ -38,6 +38,17 @@ public class ConversionCBackedTests
     }
 
     [Fact]
+    public void PadOrTruncate_Uses_C_Kernel()
+    {
+        Assert.Equal("ab  ", ConversionUtils.PadOrTruncate("ab", 4));
+        Assert.Equal("abc", ConversionUtils.PadOrTruncate("abcdef", 3));
+        Assert.Equal("abc", ConversionUtils.PadOrTruncate("abc", 3));
+        Assert.Equal("", ConversionUtils.PadOrTruncate("abc", 0));
+        Assert.Equal("😀", ConversionUtils.PadOrTruncate("😀b", 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ConversionUtils.PadOrTruncate("abc", -1));
+    }
+
+    [Fact]
     public void Hex_Oct_Bin()
     {
         Assert.Equal("FF", ConversionUtils.Hex(255));

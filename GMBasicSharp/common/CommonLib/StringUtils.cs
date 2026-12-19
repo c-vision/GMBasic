@@ -75,7 +75,7 @@ public static class StringUtils
 
     /// <summary>Ripete un carattere N volte.</summary>
     public static string Duplicate(int count, char character)
-        => count < 0 ? string.Empty : new string(character, count);
+        => StringUtilsNative.DupCp(count, character);
 
     /// <summary>Ripete N volte il PRIMO CARATTERE della stringa (DUP con argomento stringa).</summary>
     public static string DuplicateFirst(int count, string? value)

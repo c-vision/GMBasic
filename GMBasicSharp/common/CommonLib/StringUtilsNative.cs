@@ -76,6 +76,10 @@ internal static class StringUtilsNative
     private static extern IntPtr PadcRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string? s, long width,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? pad);
 
+    [DllImport(Lib, EntryPoint = "gmb_str_abi_pad_or_truncate", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr PadOrTruncateRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string? s, long length,
+        out int status);
+
     [DllImport(Lib, EntryPoint = "gmb_str_abi_str_basic", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr StrBasicRaw(double value, int isSingle);
 
@@ -92,6 +96,11 @@ internal static class StringUtilsNative
     internal static string Repeat(string? s, int count, string? sep) => Take(RepeatRaw(s, count, sep));
     internal static string DupFirst(int n, string? s) => Take(DupFirstRaw(n, s));
     internal static string DupCp(int n, int cp) => Take(DupCpRaw(n, cp));
+    internal static string PadOrTruncate(string? s, int length, out int status)
+    {
+        var raw = PadOrTruncateRaw(s, length, out status);
+        return Take(raw);
+    }
     internal static string Title(string? s) => Take(TitleRaw(s));
     internal static string Sentence(string? s) => Take(SentenceRaw(s));
     internal static string Pascal(string? s) => Take(PascalRaw(s));

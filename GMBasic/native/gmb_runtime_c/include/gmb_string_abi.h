@@ -28,6 +28,7 @@ char*      gmb_str_abi_camel(const char* s);
 char*      gmb_str_abi_wrap(const char* text, gmb_int_t width, gmb_int_t alignment);
 gmb_int_t  gmb_str_abi_count(const char* s, const char* value);
 char*      gmb_str_abi_padc(const char* s, gmb_int_t width, const char* pad);
+char*      gmb_str_abi_pad_or_truncate(const char* s, gmb_int_t length, int* status);
 char*      gmb_str_abi_str_basic(double value, int is_single);
 
 #ifdef __cplusplus

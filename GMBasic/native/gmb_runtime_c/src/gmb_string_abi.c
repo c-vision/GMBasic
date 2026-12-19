@@ -102,6 +102,13 @@ char* gmb_str_abi_padc(const char* s, gmb_int_t width, const char* pad) {
     return gmb_sabi_take(r);
 }
 
+char* gmb_str_abi_pad_or_truncate(const char* s, gmb_int_t length, int* status) {
+    gmb_string_t v = gmb_string_alloc(s ? s : "");
+    gmb_string_t r = gmb_str_pad_or_truncate(v, length, status);
+    gmb_string_free(&v);
+    return gmb_sabi_take(r);
+}
+
 char* gmb_str_abi_str_basic(double value, int is_single) {
     if (is_single) {
         char buf[80];

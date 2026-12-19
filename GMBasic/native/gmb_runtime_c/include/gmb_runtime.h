@@ -1119,6 +1119,8 @@ gmb_int_t gmb_str_bytes(gmb_string_t s);
 gmb_string_t gmb_str_left(gmb_string_t s, gmb_int_t n);
 gmb_string_t gmb_str_right(gmb_string_t s, gmb_int_t n);
 gmb_string_t gmb_str_mid(gmb_string_t s, gmb_int_t start, gmb_int_t len);
+/* Pad or truncate a `len` code points (pad a destra con spazi); status=1 se len < 0. */
+gmb_string_t gmb_str_pad_or_truncate(gmb_string_t s, gmb_int_t len, int* status);
 gmb_list_t gmb_str_to_chars(gmb_string_t s);
 gmb_string_t gmb_str_reverse(gmb_string_t s);
 gmb_int_t gmb_str_instr(gmb_string_t s, gmb_string_t sub, gmb_int_t start);
