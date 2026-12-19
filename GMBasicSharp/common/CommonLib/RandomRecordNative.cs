@@ -41,6 +41,12 @@ internal static class RandomRecordNative
     [DllImport(Lib, EntryPoint = "gmb_record_size_tokens", CallingConvention = CallingConvention.Cdecl)]
     internal static extern long RecordSize([MarshalAs(UnmanagedType.LPUTF8Str)] string? tokens);
 
+    [DllImport(Lib, EntryPoint = "gmb_record_mark_len", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int MarkLen(long recordLength);
+
+    [DllImport(Lib, EntryPoint = "gmb_record_check_len", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CheckLen([MarshalAs(UnmanagedType.LPUTF8Str)] string? tokens, int recLen);
+
     [DllImport(Lib, EntryPoint = "gmb_record_encode_tokens", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int Encode([MarshalAs(UnmanagedType.LPUTF8Str)] string? tokens,
         [In] RecValue[]? values, int nvals, [Out] byte[] outBuf, int outLen);

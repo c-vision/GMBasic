@@ -14,15 +14,13 @@ public static class HttpCompression
     /// <summary>Codifica scelta ("br" | "gzip") o null se il client non ne offre/utilizza nessuna.</summary>
     public static string? PickEncoding(string? acceptEncoding)
     {
-        if (string.IsNullOrWhiteSpace(acceptEncoding)) return null;
         var ptr = HttpNative.PickEncoding(acceptEncoding);
-        if (ptr == IntPtr.Zero) return null;
-        return Marshal.PtrToStringUTF8(ptr);
+        return ptr == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(ptr);
     }
 
     /// <summary>Il tipo di contenuto merita compressione? (testo/JSON/SVG/JS/XML)</summary>
     public static bool IsCompressible(string? contentType)
-        => !string.IsNullOrEmpty(contentType) && HttpNative.IsCompressible(contentType) != 0;
+        => HttpNative.IsCompressible(contentType) != 0;
 
     /// <summary>Comprime con l'algoritmo indicato ("br" o "gzip").</summary>
     public static byte[] Encode(string algo, byte[] data)

@@ -30,7 +30,6 @@ public static class HttpRange
     {
         start = 0;
         end = 0;
-        if (string.IsNullOrEmpty(header) || total <= 0) return HttpRangeKind.None;
         var rc = HttpNative.ParseRange(header, total, out start, out end);
         return rc > 0 ? HttpRangeKind.Valid
              : rc < 0 ? HttpRangeKind.Unsatisfiable

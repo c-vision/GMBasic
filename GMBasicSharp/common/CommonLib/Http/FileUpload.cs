@@ -39,10 +39,9 @@ public static class FileUpload
     }
 
     /// <summary>Sniffa il content-type dai primi byte (magic number). Ritorna null se sconosciuto.</summary>
-    public static string? DetectContentType(byte[] head)
+    public static string? DetectContentType(byte[]? head)
     {
-        if (head == null || head.Length == 0) return null;
-        var ptr = HttpNative.UploadDetectType(head, (ulong)head.Length);
+        var ptr = HttpNative.UploadDetectType(head, (ulong)(head?.Length ?? 0));
         if (ptr == IntPtr.Zero) return null;
         var s = Marshal.PtrToStringUTF8(ptr) ?? "";
         return s.Length == 0 ? null : s;

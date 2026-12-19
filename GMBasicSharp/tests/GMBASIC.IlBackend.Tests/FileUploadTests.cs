@@ -23,6 +23,8 @@ public class FileUploadTests
         Assert.Equal("application/pdf", FileUpload.DetectContentType(System.Text.Encoding.ASCII.GetBytes("%PDF-1.7")));
         Assert.Equal("application/zip", FileUpload.DetectContentType([0x50, 0x4B, 0x03, 0x04, 0, 0]));
         Assert.Null(FileUpload.DetectContentType([0x00, 0x01, 0x02]));
+        Assert.Null(FileUpload.DetectContentType([]));
+        Assert.Null(FileUpload.DetectContentType(null));
     }
 
     [Fact]

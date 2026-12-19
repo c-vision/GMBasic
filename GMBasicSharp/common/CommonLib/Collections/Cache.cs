@@ -25,7 +25,7 @@ public class Cache<TKey, TValue> : IDisposable, IEnumerable<KeyValuePair<TKey, T
 
     public Cache(int? capacity = null, TimeSpan? cleanupFrequency = null)
     {
-        _handle = CollectionsNative.CacheCreate(capacity is > 0 ? capacity.Value : 0);
+        _handle = CollectionsNative.CacheCreate(capacity ?? 0);
         if (_handle < 0)
             throw new InvalidOperationException("Cache: il runtime C non ha allocato la cache.");
         if (cleanupFrequency.HasValue)

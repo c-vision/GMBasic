@@ -33,6 +33,8 @@ public class HttpUtilsCBackedTests
         Assert.Equal(CommonLib.Http.HttpRangeKind.None,
             CommonLib.Http.HttpRange.Parse(null, 1000, out _, out _));
         Assert.Equal(CommonLib.Http.HttpRangeKind.None,
+            CommonLib.Http.HttpRange.Parse("", 1000, out _, out _));
+        Assert.Equal(CommonLib.Http.HttpRangeKind.None,
             CommonLib.Http.HttpRange.Parse("bytes=0-10", 0, out _, out _));
     }
 
@@ -45,6 +47,7 @@ public class HttpUtilsCBackedTests
         Assert.Null(CommonLib.Http.HttpCompression.PickEncoding("gzip;q=0"));
         Assert.Null(CommonLib.Http.HttpCompression.PickEncoding("deflate"));
         Assert.Null(CommonLib.Http.HttpCompression.PickEncoding(""));
+        Assert.Null(CommonLib.Http.HttpCompression.PickEncoding("   "));
 
         Assert.True(CommonLib.Http.HttpCompression.IsCompressible("text/html; charset=utf-8"));
         Assert.True(CommonLib.Http.HttpCompression.IsCompressible("Application/JSON"));
@@ -84,6 +87,7 @@ public class HttpUtilsCBackedTests
         Assert.Equal(9, firefox.Count);
         Assert.Contains(firefox, h => h.Name == "User-Agent" && h.Value.Contains("Firefox/"));
         Assert.Empty(CommonLib.Http.BrowserPresets.GetHeaders("unknown"));
+        Assert.Empty(CommonLib.Http.BrowserPresets.GetHeaders("   "));
         Assert.Empty(CommonLib.Http.BrowserPresets.GetHeaders(null));
     }
 }

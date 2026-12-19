@@ -30,6 +30,11 @@ typedef struct gmb_record_out {
 /* Larghezza in byte del layout descritto dai token. */
 gmb_int_t gmb_record_size_tokens(const char* tokens);
 
+/* Normalizza la lunghezza record: <=0 → 128, oltre int.Max → int.Max. */
+int gmb_record_mark_len(long long record_length);
+/* 0 se il layout sta in rec_len, -2 se lo supera (stessa convenzione di encode). */
+int gmb_record_check_len(const char* tokens, int rec_len);
+
 /* Codifica i valori nel buffer (out_len byte, azzerato); 0 ok, -2 layout > out_len. */
 int gmb_record_encode_tokens(const char* tokens, const gmb_record_value_t* vals,
                              int nvals, unsigned char* out, int out_len);

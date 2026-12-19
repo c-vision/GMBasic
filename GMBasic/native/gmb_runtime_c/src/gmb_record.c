@@ -41,6 +41,16 @@ gmb_int_t gmb_record_size_tokens(const char* tokens) {
     return total;
 }
 
+int gmb_record_mark_len(long long record_length) {
+    if (record_length <= 0) return 128;
+    if (record_length > 2147483647LL) return 2147483647;
+    return (int)record_length;
+}
+
+int gmb_record_check_len(const char* tokens, int rec_len) {
+    return gmb_record_size_tokens(tokens) > rec_len ? -2 : 0;
+}
+
 static void gmb_rec_put_le(unsigned char* b, unsigned long long v, int bytes) {
     for (int i = 0; i < bytes; i++) b[i] = (unsigned char)((v >> (8 * i)) & 0xFF);
 }

@@ -24,7 +24,7 @@ public static class RandomRecordCodec
     /// (&lt;= 0 → default 128). Chiamato da OPEN … FOR RANDOM.</summary>
     public static void MarkRandom(Stream stream, long recordLength)
     {
-        var len = recordLength > 0 ? (int)Math.Min(recordLength, int.MaxValue) : DefaultRecordLength;
+        var len = RandomRecordNative.MarkLen(recordLength);
         RecordLengths.AddOrUpdate(stream, new StrongBox<int>(len));
     }
 
@@ -129,7 +129,7 @@ public static class RandomRecordCodec
     {
         if (!RecordLengths.TryGetValue(stream, out var box)) return -1;
         var recLen = box.Value;
-        if (RecordSize(tokens) > recLen) return -2;
+        if (RandomRecordNative.CheckLen(tokens, recLen) != 0) return -2;
         var buf = Encode(tokens, values, recLen);
         if (record > 0) stream.Seek((record - 1) * recLen, SeekOrigin.Begin);
         stream.Write(buf, 0, buf.Length);
@@ -143,7 +143,7 @@ public static class RandomRecordCodec
         values = Array.Empty<object?>();
         if (!RecordLengths.TryGetValue(stream, out var box)) return -1;
         var recLen = box.Value;
-        if (RecordSize(tokens) > recLen) return -2;
+        if (RandomRecordNative.CheckLen(tokens, recLen) != 0) return -2;
         if (record > 0) stream.Seek((record - 1) * recLen, SeekOrigin.Begin);
         var buf = new byte[recLen];
         var got = 0;

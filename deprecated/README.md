@@ -1831,3 +1831,18 @@ costruttore da flat, operatori `+`/`-`/`*`, `Multiply`, `MultiplyFromLeft`, `Det
 e nuovi archivi `SimdMatrix.{Broadcasting,Decomposition,Properties,SliceConcat}.cs` +
 `MatrixNativeKernels.cs`. Verifica: `NumericsCBackedTests` + `NumericsPortedKernelsTests` +
 test SimdMatrix 55/55; build standard verdi.
+
+## commonlib/http+io/ — guardie residue Http, RandomRecord e Cache nel runtime C
+
+`HttpRange.Parse`, `HttpCompression.PickEncoding/IsCompressible`, `FileUpload.DetectContentType`
+e `BrowserPresets.GetHeaders` non applicano più guardie/trim in managed: il C già gestisce
+null/empty/whitespace (`gmb_http_parse_range`, `gmb_http_pick_encoding`,
+`gmb_http_ctype_is_compressible`, `gmb_upload_detect_type`) e `gmb_net_preset_table`
+(`gmb_network.c`) ora fa trimming del preset; `HttpNative.UploadDetectType` accetta `byte[]?`.
+`RandomRecordCodec` delega a `gmb_record_mark_len` (default 128 / clamp int.Max) e
+`gmb_record_check_len` (layout > recLen → -2) in `gmb_record.c`/`.h`, esposte da
+`RandomRecordNative.MarkLen/CheckLen`. `Cache` passa la capacity direttamente al C (già
+normalizzata in `gmb_coll_cache_set_capacity`). Originali in `deprecated/commonlib/http/`,
+`io/RandomRecordCodec.cs`, `collections/Cache.cs` e nuovi archivi `http/HttpNative.cs` e
+`io/RandomRecordNative.cs`. Verifica: `HttpUtilsCBackedTests` + `FileUploadTests` +
+`RandomRecordCodecCBackedTests` 9/9, `CollectionsCBackedTests` 13/13; build standard verdi.

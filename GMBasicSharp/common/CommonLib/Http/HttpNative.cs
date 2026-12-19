@@ -87,7 +87,7 @@ internal static class HttpNative
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? fileName, IntPtr allowed, int count);
 
     [DllImport(Lib, EntryPoint = "gmb_ntf_upload_detect_type", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern IntPtr UploadDetectType(byte[] data, ulong len);
+    internal static extern IntPtr UploadDetectType([In] byte[]? data, ulong len);
 
     [DllImport(Lib, EntryPoint = "gmb_ntf_upload_safe_name", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr UploadSafeName([MarshalAs(UnmanagedType.LPUTF8Str)] string? input);

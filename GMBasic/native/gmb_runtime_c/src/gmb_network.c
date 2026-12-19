@@ -1955,11 +1955,21 @@ static const gmb_net_hdr_pair GMB_NET_PRESET_SAFARI[] = {
 
 static const gmb_net_hdr_pair* gmb_net_preset_table(const char* preset, int* count)
 {
+    char trimmed[64];
     *count = 0;
-    if (!preset || !*preset) return NULL;
-    if (gmb_net_ieq(preset, "chrome")) { *count = (int)(sizeof(GMB_NET_PRESET_CHROME)/sizeof(GMB_NET_PRESET_CHROME[0])); return GMB_NET_PRESET_CHROME; }
-    if (gmb_net_ieq(preset, "firefox")) { *count = (int)(sizeof(GMB_NET_PRESET_FIREFOX)/sizeof(GMB_NET_PRESET_FIREFOX[0])); return GMB_NET_PRESET_FIREFOX; }
-    if (gmb_net_ieq(preset, "safari")) { *count = (int)(sizeof(GMB_NET_PRESET_SAFARI)/sizeof(GMB_NET_PRESET_SAFARI[0])); return GMB_NET_PRESET_SAFARI; }
+    if (!preset) return NULL;
+    while (*preset == ' ' || *preset == '\t' || *preset == '\r' || *preset == '\n') preset++;
+    {
+        const char* end = preset + strlen(preset);
+        while (end > preset && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r' || end[-1] == '\n')) end--;
+        size_t len = (size_t)(end - preset);
+        if (len == 0 || len >= sizeof(trimmed)) return NULL;
+        memcpy(trimmed, preset, len);
+        trimmed[len] = '\0';
+    }
+    if (gmb_net_ieq(trimmed, "chrome")) { *count = (int)(sizeof(GMB_NET_PRESET_CHROME)/sizeof(GMB_NET_PRESET_CHROME[0])); return GMB_NET_PRESET_CHROME; }
+    if (gmb_net_ieq(trimmed, "firefox")) { *count = (int)(sizeof(GMB_NET_PRESET_FIREFOX)/sizeof(GMB_NET_PRESET_FIREFOX[0])); return GMB_NET_PRESET_FIREFOX; }
+    if (gmb_net_ieq(trimmed, "safari")) { *count = (int)(sizeof(GMB_NET_PRESET_SAFARI)/sizeof(GMB_NET_PRESET_SAFARI[0])); return GMB_NET_PRESET_SAFARI; }
     return NULL;
 }
 

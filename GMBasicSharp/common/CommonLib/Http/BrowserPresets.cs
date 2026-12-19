@@ -17,11 +17,10 @@ public static class BrowserPresets
     /// </summary>
     public static IReadOnlyList<(string Name, string Value)> GetHeaders(string? preset)
     {
-        if (string.IsNullOrWhiteSpace(preset)) return [];
         const int cap = 16;
         var names = new IntPtr[cap];
         var values = new IntPtr[cap];
-        var n = HttpNative.PresetHeaders(preset.Trim(), names, values, cap);
+        var n = HttpNative.PresetHeaders(preset, names, values, cap);
         if (n <= 0) return [];
         var result = new List<(string Name, string Value)>(n);
         for (var i = 0; i < n; i++)
