@@ -7,6 +7,13 @@
  * Ownership: i buffer tornano dal runtime (calloc) → il chiamante copia e libera con free(). */
 #include "gmb_ts_flat.h"
 
+int gmb_tsf_returns_is_log(const char* type) { return gmb_ts_returns_is_log(type); }
+int gmb_tsf_check_covariance_obs(int n_obs, int n_vars) { return gmb_ts_check_covariance_obs(n_obs, n_vars); }
+gmb_double_t* gmb_tsf_outliers_method(const double* data, gmb_int_t n, const char* method,
+                                      double threshold, int has_threshold,
+                                      int* status, gmb_int_t* out_len) {
+    return gmb_ts_outliers_method(data, n, method, threshold, has_threshold, status, out_len);
+}
 int gmb_tsf_check_series(const double* data, int n, int min_len) { return gmb_stats_check_array(data, n, min_len); }
 int gmb_tsf_check_window(const double* data, int n, int window, int min_window) { return gmb_ts_check_window(data, n, window, min_window); }
 int gmb_tsf_check_ema(const double* data, int n, double alpha) { return gmb_ts_check_ema(data, n, alpha); }

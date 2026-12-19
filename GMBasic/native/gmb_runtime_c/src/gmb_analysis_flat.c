@@ -201,6 +201,7 @@ double* gmb_anf_boost_fit(const double* X, int n, int p, const double* y,
     return r;
 }
 double gmb_anf_boost_predict(const double* model, int mlen, const double* x) { return gmb_mv_boost_predict(model, mlen, x); }
+double gmb_anf_boost_predict_n(const double* model, int mlen, const double* x, int xlen) { return gmb_mv_boost_predict_n(model, mlen, x, xlen); }
 double gmb_anf_boost_score(const double* model, int mlen, const double* X, int n, int p, const double* y) {
     return gmb_mv_boost_score(model, mlen, X, n, p, y);
 }

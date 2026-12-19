@@ -99,6 +99,11 @@ int gmb_tsf_johansen(const double* y_flat, int n_obs, int k, int lags,
 int gmb_tsf_hmm_fit(const double* x_flat, int n, int d, int k, int n_iter,
                     double* pi, double* a, double* means, double* covs, double* log_likelihood);
 
+int gmb_tsf_returns_is_log(const char* type);
+int gmb_tsf_check_covariance_obs(int n_obs, int n_vars);
+gmb_double_t* gmb_tsf_outliers_method(const double* data, gmb_int_t n, const char* method,
+                                      double threshold, int has_threshold,
+                                      int* status, gmb_int_t* out_len);
 int gmb_tsf_check_series(const double* data, int n, int min_len);
 int gmb_tsf_check_window(const double* data, int n, int window, int min_window);
 int gmb_tsf_check_ema(const double* data, int n, double alpha);

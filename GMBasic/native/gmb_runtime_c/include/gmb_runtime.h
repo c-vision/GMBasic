@@ -1529,6 +1529,7 @@ typedef double (*gmb_tpe_fn_t)(const double* x, void* ctx);
 double* gmb_sim_tpe_ctx(gmb_tpe_fn_t f, void* ctx, const double* lo, const double* hi, int d, int n_iter, int n_init, double seed, gmb_int_t* outn);
 double* gmb_sim_tpe_c99(gmb_fn_t fn, const double* lo, const double* hi, int d, int n_iter, int n_init, double seed, gmb_int_t* outn);
 double gmb_mv_boost_predict(const double* model, int mlen, const double* x);
+double gmb_mv_boost_predict_n(const double* model, int mlen, const double* x, int xlen);
 double gmb_mv_boost_score(const double* model, int mlen, const double* X, int n, int p, const double* y);
 double gmb_mv_bo_ei(double mu, double sd, double best, double xi);
 double gmb_mv_bo_pi(double mu, double sd, double best, double xi);
@@ -1659,6 +1660,8 @@ gmb_double_t* gmb_ts_rolldelta_order(gmb_double_t* series, gmb_int_t n, gmb_int_
 gmb_double_t* gmb_ts_moving_average(gmb_double_t* data, gmb_int_t n, gmb_int_t window, gmb_int_t* out_len);
 gmb_double_t* gmb_ts_ema(gmb_double_t* data, gmb_int_t n, double alpha, gmb_int_t* out_len);
 gmb_double_t* gmb_ts_returns(gmb_double_t* data, gmb_int_t n, int log_returns, gmb_int_t* out_len);
+int gmb_ts_returns_is_log(const char* type);
+int gmb_ts_check_covariance_obs(int n_obs, int n_vars);
 int gmb_ts_check_window(const double* data, int n, int window, int min_window);
 int gmb_ts_check_ema(const double* data, int n, double alpha);
 int gmb_ts_check_difference(const double* data, int order);
@@ -1685,6 +1688,9 @@ gmb_double_t* gmb_ts_rolling_cov(gmb_double_t* x, gmb_double_t* y, gmb_int_t n, 
 gmb_double_t* gmb_ts_rolling_corr(gmb_double_t* x, gmb_double_t* y, gmb_int_t n, gmb_int_t window, gmb_int_t* out_len);
 gmb_double_t* gmb_ts_outliers(gmb_double_t* data, gmb_int_t n, double threshold, gmb_int_t* out_len);
 gmb_double_t* gmb_ts_outliers_iqr(gmb_double_t* data, gmb_int_t n, double threshold, gmb_int_t* out_len);
+gmb_double_t* gmb_ts_outliers_method(const double* data, gmb_int_t n, const char* method,
+                                     double threshold, int has_threshold,
+                                     int* status, gmb_int_t* out_len);
 
 /* ----------------------------------------------------------------------------
  * Array dinamici (REDIM / JOIN)

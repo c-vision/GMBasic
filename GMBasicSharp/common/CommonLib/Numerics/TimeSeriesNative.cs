@@ -28,6 +28,14 @@ internal static class TimeSeriesNative
     private static extern IntPtr NativeMovingAverage(double[] data, long n, long window, out long outLen);
     [DllImport(Lib, EntryPoint = "gmb_tsf_check_series", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeCheckSeries(double[]? data, int n, int minLen);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_returns_is_log", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeReturnsIsLog([MarshalAs(UnmanagedType.LPUTF8Str)] string? type);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_covariance_obs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckCovarianceObs(int nObs, int nVars);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_outliers_method", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeOutliersMethod(double[] data, long n,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? method, double threshold, int hasThreshold,
+        out int status, out long outLen);
     [DllImport(Lib, EntryPoint = "gmb_tsf_check_window", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeCheckWindow(double[]? data, int n, int window, int minWindow);
     [DllImport(Lib, EntryPoint = "gmb_tsf_check_ema", CallingConvention = CallingConvention.Cdecl)]
@@ -234,6 +242,8 @@ internal static class TimeSeriesNative
     private static void Begin() { try { NativeClearError(); } catch { /* non fatale */ } }
 
     internal static int CheckSeries(double[]? data, int n, int minLen) => NativeCheckSeries(data, n, minLen);
+    internal static bool ReturnsIsLog(string? type) => NativeReturnsIsLog(type) != 0;
+    internal static int CheckCovarianceObs(int nObs, int nVars) => NativeCheckCovarianceObs(nObs, nVars);
     internal static int CheckWindow(double[]? data, int n, int window, int minWindow)
         => NativeCheckWindow(data, n, window, minWindow);
     internal static int CheckEma(double[]? data, int n, double alpha) => NativeCheckEma(data, n, alpha);
@@ -416,17 +426,33 @@ internal static class TimeSeriesNative
         return Take(NativeDeseasonalize(data, data.Length, season, out var n), n);
     }
 
+    private static int[] TakeIndices(IntPtr p, long len)
+    {
+        if (p == IntPtr.Zero) return [];
+        var buf = Take(p, len);
+        var res = new int[buf.Length];
+        for (var i = 0; i < buf.Length; i++) res[i] = (int)buf[i];
+        return res;
+    }
+
     /// <summary>Indici (metodo Z) come interi. Il kernel ritorna NULL quando non ci sono
     /// outlier o la serie è troppo corta: qui significa lista vuota, non errore.</summary>
     internal static int[] OutliersZ(double[] data, double threshold)
     {
         Begin();
         var p = NativeOutliers(data, data.Length, threshold, out var len);
-        if (p == IntPtr.Zero) return [];
-        var buf = Take(p, len);
-        var res = new int[buf.Length];
-        for (var i = 0; i < buf.Length; i++) res[i] = (int)buf[i];
-        return res;
+        return TakeIndices(p, len);
+    }
+
+    /// <summary>Indici con metodo C ("Z"/"IQR", case-insensitive) e soglia opzionale
+    /// (default nel runtime C: 3.0 / 1.5). status=1 se il metodo non è supportato.</summary>
+    internal static int[] OutliersMethod(double[] data, string? method, double? threshold, out int status)
+    {
+        Begin();
+        var p = NativeOutliersMethod(data, data.Length, method, threshold ?? 0.0,
+            threshold.HasValue ? 1 : 0, out status, out var len);
+        if (status != 0) return [];
+        return TakeIndices(p, len);
     }
 
     internal static double HurstDfa(double[] x, int minBox) => NativeHurstDfa(x, x.Length, minBox);
@@ -550,11 +576,7 @@ internal static class TimeSeriesNative
     {
         Begin();
         var p = NativeOutliersIqr(data, data.Length, threshold, out var len);
-        if (p == IntPtr.Zero) return [];
-        var buf = Take(p, len);
-        var res = new int[buf.Length];
-        for (var i = 0; i < buf.Length; i++) res[i] = (int)buf[i];
-        return res;
+        return TakeIndices(p, len);
     }
 
     /// <summary>Decomposizione additiva: matrice 3×n appiattita in [trend, seasonal, residual].</summary>

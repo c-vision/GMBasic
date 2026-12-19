@@ -800,6 +800,25 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void TimeSeries_String_Dispatch_And_Covariance_Are_In_C()
+    {
+        Assert.Equal([4], CommonLib.Numerics.Outliers([1.0, 2.0, 3.0, 4.0, 100.0], "iqr"));
+        Assert.Equal([4], CommonLib.Numerics.Outliers([1.0, 2.0, 3.0, 4.0, 100.0], "IQR"));
+        Assert.Throws<ArgumentException>(() =>
+            CommonLib.Numerics.Outliers([1.0, 2.0, 3.0, 4.0, 100.0], "nope"));
+        Assert.Equal(CommonLib.Numerics.Returns([100.0, 110.0], "LOG"),
+            CommonLib.Numerics.Returns([100.0, 110.0], "log"));
+        Assert.Equal(CommonLib.Numerics.Volatility([100.0, 110.0], "LOG"),
+            CommonLib.Numerics.Volatility([100.0, 110.0], "log"));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.CovarianceMatrix(null!));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.CovarianceMatrix([[1.0, 2.0]]));
+        var cov = CommonLib.Numerics.CovarianceMatrix([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]);
+        AssertClose(4.0, cov[0, 0]);
+        AssertClose(4.0, cov[0, 1]);
+        AssertClose(4.0, cov[1, 1]);
+    }
+
+    [Fact]
     public void Analysis_Adf_KMeans_Validation_Is_In_C()
     {
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.AdfTest([1.0, 2.0, 3.0, 4.0]));

@@ -20,10 +20,7 @@ public static partial class Numerics
     }
 
     public static double BoostPredict(double[] model, double[] x)
-    {
-        if (x.Length < 1) return double.NaN;
-        return BoBoostNative.BoostPredict(model, model.Length, x);
-    }
+        => BoBoostNative.BoostPredictN(model, model.Length, x, x.Length);
 
     public static double BoostScore(double[] model, double[][] X, double[] y)
     {

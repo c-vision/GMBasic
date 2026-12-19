@@ -84,12 +84,10 @@ public static partial class Numerics
     {
         if (TimeSeriesNative.CheckSeries(data, data?.Length ?? 0, 0) == 1)
             throw new ArgumentNullException(nameof(data));
-        method = method.ToUpperInvariant();
-        if (method == "Z")
-            return TimeSeriesNative.OutliersZ(data, threshold ?? 3.0);
-        if (method != "IQR")
-            throw new ArgumentException("Metodo non supportato: " + method);
-        return TimeSeriesNative.OutliersIqr(data, threshold ?? 1.5);
+        var result = TimeSeriesNative.OutliersMethod(data, method, threshold, out var status);
+        if (status != 0)
+            throw new ArgumentException("Metodo non supportato: " + (method ?? "").ToUpperInvariant());
+        return result;
     }
 
     /// <summary>
@@ -130,8 +128,7 @@ public static partial class Numerics
     {
         if (TimeSeriesNative.CheckSeries(data, data?.Length ?? 0, 0) != 0)
             throw new ArgumentNullException(nameof(data));
-        var log = type.Equals("LOG", StringComparison.InvariantCultureIgnoreCase);
-        return TimeSeriesNative.Returns(data, log);
+        return TimeSeriesNative.Returns(data, TimeSeriesNative.ReturnsIsLog(type));
     }
 
     /// <summary>
@@ -144,10 +141,7 @@ public static partial class Numerics
     /// double vol = Numerics.Volatility(new[] { 100.0, 102.0, 98.0, 103.0 });
     /// </example>
     public static double Volatility(double[] data, string type = "SIMPLE")
-    {
-        var log = type.Equals("LOG", StringComparison.InvariantCultureIgnoreCase);
-        return TimeSeriesNative.Volatility(data, log);
-    }
+        => TimeSeriesNative.Volatility(data, TimeSeriesNative.ReturnsIsLog(type));
 
     /// <summary>
     /// Calcola l'autocorrelazione di una serie a un dato lag.
@@ -235,9 +229,11 @@ public static partial class Numerics
     /// </example>
     public static double[,] CovarianceMatrix(double[][] data)
     {
-        if (data == null || data.Length < 2)
+        var nObs = data?.Length ?? 0;
+        var nVars = nObs > 0 ? data![0]?.Length ?? 0 : 0;
+        if (TimeSeriesNative.CheckCovarianceObs(nObs, nVars) != 0)
             throw new ArgumentException("Dati insufficienti");
-        return TimeSeriesNative.CovarianceMatrix(data);
+        return TimeSeriesNative.CovarianceMatrix(data!);
     }
 
     /// <summary>

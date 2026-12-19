@@ -8,6 +8,7 @@
 #include <string.h>
 #include <math.h>
 #include <stdio.h>
+#include <ctype.h>
 
 /* Errore dell'ultima funzione TIMESERIES (parità dei throw ArgumentException C#). "" = ok.
  * Il chiamante azzera prima (gmb_ts_clear_error) e controlla dopo (gmb_ts_last_error). */
@@ -15,6 +16,27 @@ static char g_ts_err[160];
 const char* gmb_ts_last_error(void) { return g_ts_err; }
 void gmb_ts_clear_error(void) { g_ts_err[0] = '\0'; }
 static void ts_err(const char* m) { snprintf(g_ts_err, sizeof(g_ts_err), "%s", m ? m : ""); }
+
+static int ts_streq_ci(const char* a, const char* b)
+{
+    if (!a || !b) return 0;
+    while (*a && *b) {
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) return 0;
+        a++;
+        b++;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
+int gmb_ts_returns_is_log(const char* type)
+{
+    return ts_streq_ci(type, "LOG") ? 1 : 0;
+}
+
+int gmb_ts_check_covariance_obs(int n_obs, int n_vars)
+{
+    return (n_obs < 2 || n_vars <= 0) ? 1 : 0;
+}
 
 int gmb_ts_check_window(const double* data, int n, int window, int min_window)
 {
@@ -1883,6 +1905,23 @@ gmb_double_t* gmb_ts_outliers_iqr(gmb_double_t* data, gmb_int_t n, double thresh
         if (data[i] < low || data[i] > high) out[cnt++] = (double)i;
     *out_len = cnt;
     return out;
+}
+
+/* OUTLIERS con metodo e soglia opzionale (CommonLib.Numerics.Outliers):
+ * "Z" → Z-score (soglia default 3.0), "IQR" (soglia default 1.5), case-insensitive.
+ * status=1 se il metodo non è supportato. */
+gmb_double_t* gmb_ts_outliers_method(const double* data, gmb_int_t n, const char* method,
+                                     double threshold, int has_threshold,
+                                     int* status, gmb_int_t* out_len)
+{
+    if (status) *status = 0;
+    if (out_len) *out_len = 0;
+    if (ts_streq_ci(method, "Z"))
+        return gmb_ts_outliers((gmb_double_t*)data, n, has_threshold ? threshold : 3.0, out_len);
+    if (ts_streq_ci(method, "IQR"))
+        return gmb_ts_outliers_iqr((gmb_double_t*)data, n, has_threshold ? threshold : 1.5, out_len);
+    if (status) *status = 1;
+    return NULL;
 }
 
 /* ROLLINGDELTA con ORDINE (CommonLib.Numerics.RollingDelta): differenza ultima-prima della

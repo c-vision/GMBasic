@@ -86,6 +86,7 @@ double gmb_anf_ate_matching(const double* t, const double* y, const double* ps, 
 double* gmb_anf_boost_fit(const double* X, int n, int p, const double* y,
                           int engine, int n_est, double lr, int max_depth, gmb_int_t* outn);
 double gmb_anf_boost_predict(const double* model, int mlen, const double* x);
+double gmb_anf_boost_predict_n(const double* model, int mlen, const double* x, int xlen);
 double gmb_anf_boost_score(const double* model, int mlen, const double* X, int n, int p, const double* y);
 
 /* ── RNG deterministico (CommonLib.Numerics.Simulation) ─────────────────────────────────── */

@@ -51,6 +51,9 @@ internal static class BoBoostNative
     [DllImport(Lib, EntryPoint = "gmb_anf_boost_predict", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double BoostPredict(double[] model, int mlen, double[] x);
 
+    [DllImport(Lib, EntryPoint = "gmb_anf_boost_predict_n", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double BoostPredictN(double[] model, int mlen, double[] x, int xlen);
+
     [DllImport(Lib, EntryPoint = "gmb_anf_boost_score", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double BoostScore(double[] model, int mlen, double[] xFlat, int n, int p, double[] y);
 

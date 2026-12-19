@@ -1792,3 +1792,17 @@ negativa) esposto da `gmb_str_abi_pad_or_truncate` (`gmb_string_abi.c`/`.h`) e
 Originali in `deprecated/commonlib/text/StringUtils.cs`/`StringUtilsNative.cs` e
 `deprecated/commonlib/convert/ConversionUtils.cs`. Verifica: `StringUtilsCBackedTests` +
 `ConversionCBackedTests` 6/6; build standard verdi.
+
+## commonlib/numerics/ — dispatch residui TimeSeries e Boost nel runtime C
+
+`TimeSeries.Outliers` delega al C metodo e soglia di default (`gmb_ts_outliers_method` in
+`gmb_timeseries.c`: "Z"→3.0, "IQR"→1.5, case-insensitive, status per metodo non supportato);
+`Returns`/`Volatility` usano `gmb_ts_returns_is_log`; `CovarianceMatrix` usa
+`gmb_ts_check_covariance_obs` (n_obs>=2, n_vars>0). Wrapper in `gmb_ts_flat.c`/`.h`
+(`gmb_tsf_outliers_method`, `gmb_tsf_returns_is_log`, `gmb_tsf_check_covariance_obs`) e
+`TimeSeriesNative` (con `TakeIndices` condiviso); `TimeSeries` mappa solo status/eccezioni.
+`Boost.BoostPredict` non controlla più `x.Length` in managed: nuovo
+`gmb_mv_boost_predict_n` (`gmb_math.c`) esposto da `gmb_anf_boost_predict_n` e usato da
+`BoBoostNative.BoostPredictN`. Originali in `deprecated/commonlib/numerics/TimeSeries.cs`,
+`TimeSeriesNative.cs`, `Boost.cs` e nuovo archivio `BoBoostNative.cs`. Verifica:
+`NumericsCBackedTests` + `NumericsPortedKernelsTests` 51/51; build standard verdi.

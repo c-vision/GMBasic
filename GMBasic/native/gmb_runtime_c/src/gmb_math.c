@@ -3889,6 +3889,11 @@ double gmb_mv_boost_predict(const double* model, int mlen, const double* x)
     }
     return v;
 }
+double gmb_mv_boost_predict_n(const double* model, int mlen, const double* x, int xlen)
+{
+    if (!x || xlen < 1) return NAN;
+    return gmb_mv_boost_predict(model, mlen, x);
+}
 double gmb_mv_boost_score(const double* model, int mlen, const double* X, int n, int p, const double* y)
 {
     double ym = 0, sst = 0, sse = 0;
