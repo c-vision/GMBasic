@@ -755,6 +755,23 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Math_Scalar_Validation_Is_In_C()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.Sqr(-1.0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.Asin(2.0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.Acos(-2.0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.Factorial(-1));
+        Assert.Throws<OverflowException>(() => CommonLib.Numerics.Factorial(21));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Perm(-1, 0));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Perm(2, 3));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Comb(2, -1));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Comb(2, 3));
+        Assert.Equal(1UL, CommonLib.Numerics.Factorial(0));
+        Assert.Equal(20.0, CommonLib.Numerics.Perm(5, 2));
+        Assert.Equal(10.0, CommonLib.Numerics.Comb(5, 2));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

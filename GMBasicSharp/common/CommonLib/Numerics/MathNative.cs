@@ -26,6 +26,14 @@ internal static class MathNative
 
     [DllImport(Lib, EntryPoint = "gmb_anf_sqr", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double Sqr(double v);
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_nonneg", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CheckNonNeg(double v);
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_unit_range", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CheckUnitRange(double v);
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_factorial", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CheckFactorial(int n);
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_perm_comb", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CheckPermComb(int n, int k);
 
     [DllImport(Lib, EntryPoint = "gmb_anf_fix", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double Fix(double v);

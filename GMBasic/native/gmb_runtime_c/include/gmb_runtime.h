@@ -1368,6 +1368,10 @@ gmb_double_t gmb_yearfrac(gmb_double_t d1, gmb_double_t d2);
 gmb_double_t gmb_fact(gmb_double_t n);
 gmb_double_t gmb_perm(gmb_double_t n, gmb_double_t k);
 gmb_double_t gmb_comb(gmb_double_t n, gmb_double_t k);
+int gmb_math_check_nonneg(double v);
+int gmb_math_check_unit_range(double v);
+int gmb_math_check_factorial(int n);
+int gmb_math_check_perm_comb(int n, int k);
 /* Nucleo scipy.special (SPECIAL namespace) — condiviso VM/C e C99 */
 gmb_double_t gmb_gamma(gmb_double_t x);
 gmb_double_t gmb_lgamma(gmb_double_t x);

@@ -162,6 +162,10 @@ double gmb_anf_vector_minkowski(const double* a, const double* b, int n, double 
 /* ── Math scalare ─────────────────────────────────────────────────────────────────────────── */
 
 double gmb_anf_sqr(double v) { return gmb_sqr(v); }
+int gmb_anf_check_nonneg(double v) { return gmb_math_check_nonneg(v); }
+int gmb_anf_check_unit_range(double v) { return gmb_math_check_unit_range(v); }
+int gmb_anf_check_factorial(int n) { return gmb_math_check_factorial(n); }
+int gmb_anf_check_perm_comb(int n, int k) { return gmb_math_check_perm_comb(n, k); }
 double gmb_anf_fix(double v) { return gmb_fix(v); }
 double gmb_anf_fact(double v) { return gmb_fact(v); }
 double gmb_anf_perm(double n, double k) { return gmb_perm(n, k); }

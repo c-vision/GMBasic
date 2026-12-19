@@ -48,7 +48,7 @@ public static partial class Numerics
     /// <example>double result = Numerics.Sqr(9); // restituisce 3.0</example>
     public static double Sqr(double value)
     {
-        if (value < 0)
+        if (MathNative.CheckNonNeg(value) != 0)
             throw new ArgumentOutOfRangeException(nameof(value), "L'argomento di SQR non può essere negativo.");
         return MathNative.Sqr(value);
     }
@@ -63,7 +63,7 @@ public static partial class Numerics
     /// <example>double result = Numerics.Asin(0.5); // restituisce circa 0.5236</example>
     public static double Asin(double value)
     {
-        if (value is < -1 or > 1)
+        if (MathNative.CheckUnitRange(value) != 0)
             throw new ArgumentOutOfRangeException(nameof(value), "L'argomento di ASIN deve essere tra -1 e 1.");
         return MathNative.Asin(value);
     }
@@ -78,7 +78,7 @@ public static partial class Numerics
     /// <example>double result = Numerics.Acos(0.5); // restituisce circa 1.0472</example>
     public static double Acos(double value)
     {
-        if (value is < -1 or > 1)
+        if (MathNative.CheckUnitRange(value) != 0)
             throw new ArgumentOutOfRangeException(nameof(value), "L'argomento di ACOS deve essere tra -1 e 1.");
         return MathNative.Acos(value);
     }
@@ -248,8 +248,11 @@ public static partial class Numerics
     /// <example>ulong result = Numerics.Factorial(5); // restituisce 120</example>
     public static ulong Factorial(int n)
     {
-        if (n < 0) throw new ArgumentOutOfRangeException(nameof(n), "L'argomento non può essere negativo.");
-        if (n > 20) throw new OverflowException("Overflow: l'argomento massimo è 20.");
+        switch (MathNative.CheckFactorial(n))
+        {
+            case 1: throw new ArgumentOutOfRangeException(nameof(n), "L'argomento non può essere negativo.");
+            case 2: throw new OverflowException("Overflow: l'argomento massimo è 20.");
+        }
         if (n == 0) return 1UL;
         return (ulong)MathNative.Fact(n);
     }
@@ -264,7 +267,7 @@ public static partial class Numerics
     /// <example>double result = Numerics.Perm(5, 2); // restituisce 20.0</example>
     public static double Perm(int n, int k)
     {
-        if (n < 0 || k < 0 || k > n)
+        if (MathNative.CheckPermComb(n, k) != 0)
             throw new ArgumentException("Argomenti non validi: n, k devono essere non negativi e k <= n.");
         if (n > 170) return double.PositiveInfinity;
         if (k == 0) return 1.0;
@@ -282,7 +285,7 @@ public static partial class Numerics
     /// <example>double result = Numerics.Comb(5, 2); // restituisce 10.0</example>
     public static double Comb(int n, int k)
     {
-        if (n < 0 || k < 0 || k > n)
+        if (MathNative.CheckPermComb(n, k) != 0)
             throw new ArgumentException("Argomenti non validi: n, k devono essere non negativi e k <= n.");
         if (k == 0 || k == n) return 1.0;
         return MathNative.Comb(n, k);

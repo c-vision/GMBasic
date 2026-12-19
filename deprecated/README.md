@@ -1660,3 +1660,14 @@ la facciata mappa gli status nelle stesse eccezioni. Originali già in
 valori neutrali (`NaN`/array vuoti) sui casi invalidi. Originali già in
 `deprecated/commonlib/numerics/TimeSeries.cs` e `TimeSeriesNative.cs`. Verifica:
 `NumericsCBackedTests` + `NumericsPortedKernelsTests` 45/45; build standard verdi.
+
+## commonlib/numerics/ — validazioni scalari Math nel runtime C
+
+`Math` delega al C le guardie di `Sqr`, `Asin`, `Acos`, `Factorial`, `Perm` e
+`Comb`: `gmb_math_check_nonneg`, `gmb_math_check_unit_range`,
+`gmb_math_check_factorial`, `gmb_math_check_perm_comb` (`gmb_math.c`) ritornano
+status espliciti, esposti da `gmb_anf_check_*` (`gmb_analysis_flat.c`/`.h`) e
+`MathNative.Check*`; `Math.cs` mappa gli status nelle stesse eccezioni
+(`ArgumentOutOfRangeException`/`OverflowException`/`ArgumentException`). Originale
+già in `deprecated/commonlib/numerics/Math.cs`. Verifica: `NumericsCBackedTests`
+35/35; build standard verdi.

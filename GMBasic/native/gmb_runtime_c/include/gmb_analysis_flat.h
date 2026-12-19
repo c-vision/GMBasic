@@ -54,6 +54,10 @@ double gmb_anf_vector_minkowski(const double* a, const double* b, int n, double 
 
 /* ── Math scalare (CommonLib.Numerics.Math) ──────────────────────────────────────────────── */
 double gmb_anf_sqr(double v);
+int    gmb_anf_check_nonneg(double v);
+int    gmb_anf_check_unit_range(double v);
+int    gmb_anf_check_factorial(int n);
+int    gmb_anf_check_perm_comb(int n, int k);
 double gmb_anf_fix(double v);
 double gmb_anf_fact(double v);
 double gmb_anf_perm(double n, double k);
