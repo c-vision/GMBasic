@@ -809,6 +809,16 @@ public class NumericsCBackedTests
         var series = Enumerable.Range(0, 50).Select(i => (double)i).ToArray();
         var adf = CommonLib.Numerics.AdfTest(series);
         Assert.True(double.IsFinite(adf.statistic));
+
+        var empty = CommonLib.Numerics.ArimaFit([], 1, 1, 1);
+        Assert.Empty(empty.fitted);
+        Assert.Single(empty.arCoeffs);
+        Assert.Single(empty.maCoeffs);
+        Assert.Equal(0.0, empty.aic);
+        var nullSeries = CommonLib.Numerics.ArimaFit(null!, 1, 0, 0);
+        Assert.Empty(nullSeries.fitted);
+        Assert.Single(nullSeries.arCoeffs);
+        Assert.Empty(nullSeries.maCoeffs);
     }
 
     [Fact]

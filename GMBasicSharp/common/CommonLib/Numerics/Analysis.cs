@@ -63,14 +63,6 @@ public static partial class Numerics
     public static (double[] arCoeffs, double[] maCoeffs, double aic, double[] fitted) ArimaFit(
         double[] series, int p, int d, int q)
     {
-        if (series == null) series = Array.Empty<double>();
-        var nd = series.Length;
-        for (var k = 0; k < d; k++)
-        {
-            if (nd < 2)
-                return (new double[p], new double[q], 0.0, new double[0]);
-            nd--;
-        }
-        return AnalysisNative.ArimaFit(series, p, d, q, nd);
+        return AnalysisNative.ArimaFit(series, p, d, q);
     }
 }

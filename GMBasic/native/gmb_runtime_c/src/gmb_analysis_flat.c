@@ -271,6 +271,8 @@ int gmb_anf_adf_test(const double* y, int n, double* statistic, double* pvalue) 
     return 1;
 }
 
+int gmb_anf_arima_nd(int n, int d) { return gmb_math_arima_nd(n, d); }
+
 int gmb_anf_arima_fit(const double* y, int n, int p, int d, int q,
                       double* ar_c, double* ma_c, double* aic, double* fitted, int fitted_cap) {
     if (!y || n <= 0 || p < 0 || d < 0 || q < 0 || !ar_c || !ma_c || !aic) return -1;

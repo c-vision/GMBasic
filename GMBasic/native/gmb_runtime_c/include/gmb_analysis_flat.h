@@ -103,6 +103,7 @@ int gmb_anf_bo_next(const double* x, const double* y, int n, const double* cand,
 
 /* ── AdfTest / ArimaFit / Anova (CommonLib.Numerics.Analysis/Advanced) ───────────────────── */
 int gmb_anf_adf_test(const double* y, int n, double* statistic, double* pvalue);
+int gmb_anf_arima_nd(int n, int d);
 int gmb_anf_arima_fit(const double* y, int n, int p, int d, int q,
                       double* ar_c, double* ma_c, double* aic, double* fitted, int fitted_cap);
 int gmb_anf_anova(const double* groups, const int* sizes, int k,

@@ -1786,6 +1786,7 @@ double gmb_conditional_var(const double* r, int n, double confidence);
  * *aic, fitted[0..n-d) (serie differenziata). Ritorna 0 ok, -1 serie troppo corta. */
 int gmb_arima_fit(const double* y, int n, int p, int d, int q,
                   double* ar_c, double* ma_c, double* aic, double* fitted);
+int gmb_math_arima_nd(int n, int d);
 double gmb_fin_current_yield(double coupons, double price);
 double gmb_fin_ytm(double coupon, double fv, double price, double years);
 double gmb_fin_zcb_value(double fv, double rate, double time);

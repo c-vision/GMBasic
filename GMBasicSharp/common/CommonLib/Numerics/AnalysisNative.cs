@@ -126,8 +126,10 @@ internal static class AnalysisNative
     [DllImport(Lib, EntryPoint = "gmb_anf_adf_test", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeAdfTest(double[] y, int n, out double statistic, out double pvalue);
 
+    [DllImport(Lib, EntryPoint = "gmb_anf_arima_nd", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeArimaNd(int n, int d);
     [DllImport(Lib, EntryPoint = "gmb_anf_arima_fit", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int NativeArimaFit(double[] y, int n, int p, int d, int q,
+    private static extern int NativeArimaFit(double[]? y, int n, int p, int d, int q,
         double[] ar, double[] ma, out double aic, [Out] double[] fitted, int fittedCap);
 
     [DllImport(Lib, EntryPoint = "gmb_anf_anova", CallingConvention = CallingConvention.Cdecl)]
@@ -285,12 +287,15 @@ internal static class AnalysisNative
     }
 
     internal static (double[] ArCoeffs, double[] MaCoeffs, double Aic, double[] Fitted) ArimaFit(
-        double[] y, int p, int d, int q, int nd)
+        double[]? y, int p, int d, int q)
     {
         var ar = new double[p];
         var ma = new double[q];
+        var n = y?.Length ?? 0;
+        var nd = NativeArimaNd(n, d);
+        if (nd < 0) return (ar, ma, 0.0, Array.Empty<double>());
         var fitted = new double[nd];
-        var rc = NativeArimaFit(y, y.Length, p, d, q, ar, ma, out var aic, fitted, fitted.Length);
+        var rc = NativeArimaFit(y, n, p, d, q, ar, ma, out var aic, fitted, fitted.Length);
         if (rc != 0)
         {
             aic = 0.0;

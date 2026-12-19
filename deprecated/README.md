@@ -1712,6 +1712,16 @@ AnalysisNative}.cs`. Verifica: `NumericsCBackedTests` + `NumericsPortedKernelsTe
 `Analysis.KMeansCluster` usa il nuovo `gmb_math_check_kmeans` (`gmb_math.c`, status
 `k<=0` / `n<k`), esposto da `gmb_anf_check_kmeans` (`gmb_analysis_flat.c`/`.h`) e
 `AnalysisNative.CheckKmeans`; la facciata mappa gli status nelle stesse
-`ArgumentException`. Resta in managed il calcolo `nd` di `ArimaFit`. Originale
-archiviato in `deprecated/commonlib/numerics/Analysis.cs`. Verifica:
-`NumericsCBackedTests` 38/38; build standard verdi.
+`ArgumentException`. Originale archiviato in `deprecated/commonlib/numerics/Analysis.cs`.
+Verifica: `NumericsCBackedTests` 38/38; build standard verdi.
+
+## commonlib/numerics/ — ARIMA nd effettivo nel runtime C
+
+`Analysis.ArimaFit` non calcola più in managed `nd` né normalizza null: il nuovo
+`gmb_math_arima_nd` (`gmb_math.c`), esposto da `gmb_anf_arima_nd`
+(`gmb_analysis_flat.c`/`.h`) e chiamato da `AnalysisNative.ArimaFit`, valida
+`n`/`d` e ritorna la lunghezza effettiva della serie differenziata (o `-1`);
+`AnalysisNative` alloca `fitted` solo se valido e passa il puntatore nullable al
+kernel `gmb_anf_arima_fit`. La facciata inoltra direttamente. Originali già in
+`deprecated/commonlib/numerics/Analysis.cs` e `AnalysisNative.cs`. Verifica:
+`NumericsCBackedTests` 38/38 (inclusi ARIMA vuoto/null); build standard verdi.

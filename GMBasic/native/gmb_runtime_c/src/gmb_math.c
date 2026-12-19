@@ -1868,6 +1868,18 @@ void gmb_kmeans_max(const double* data, int n, int k, int max_iter, double* cent
  * innovazioni MA); (3) regressione OLS finale su p lag AR + q lag residui, con regolarizzazione
  * ridge λ = 1e-8·trace(AtA)/cols (stabilizza AtA quasi singolare). ar_c[0..p), ma_c[0..q),
  * fitted[0..nd) (solo [start, nd) valorizzati, resto 0). */
+int gmb_math_arima_nd(int n, int d)
+{
+    if (n < 0 || d < 0) return -1;
+    int nd = n;
+    for (int k = 0; k < d; k++)
+    {
+        if (nd < 2) return -1;
+        nd--;
+    }
+    return nd;
+}
+
 int gmb_arima_fit(const double* y, int n, int p, int d, int q,
                   double* ar_c, double* ma_c, double* aic, double* fitted)
 {
