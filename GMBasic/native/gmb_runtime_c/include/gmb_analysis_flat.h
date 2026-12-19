@@ -121,6 +121,7 @@ int gmb_anf_rolling_regression(const double* x, const double* y, int n, int wind
 int gmb_anf_outliers(const double* data, int n, double threshold, double* out_idx, int out_cap);
 double gmb_anf_max_drawdown(const double* r, int n);
 double gmb_anf_conditional_var(const double* r, int n, double confidence);
+int gmb_anf_check_kmeans(int n, int k);
 int gmb_anf_kmeans(const double* data, int n, int k, int max_iter, double* centroids, int cap);
 
 /* ── Integrazione / ODE (CommonLib.Numerics.Integrate) ───────────────────────────────────── */

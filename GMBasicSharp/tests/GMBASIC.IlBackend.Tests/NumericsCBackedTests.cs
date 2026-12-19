@@ -800,6 +800,18 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Analysis_Adf_KMeans_Validation_Is_In_C()
+    {
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.AdfTest([1.0, 2.0, 3.0, 4.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.AdfTest([1.0, 2.0, 3.0, 4.0, 5.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.KMeansCluster([1.0], 0));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.KMeansCluster([1.0], 2));
+        var series = Enumerable.Range(0, 50).Select(i => (double)i).ToArray();
+        var adf = CommonLib.Numerics.AdfTest(series);
+        Assert.True(double.IsFinite(adf.statistic));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

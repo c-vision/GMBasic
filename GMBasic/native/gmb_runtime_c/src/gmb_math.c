@@ -1851,6 +1851,13 @@ void gmb_kmeans(const double* data, int n, int k, double* centroids_out)
     gmb_kmeans_impl(data, n, k, 100, centroids_out);
 }
 
+int gmb_math_check_kmeans(int n, int k)
+{
+    if (k <= 0) return 1;
+    if (n < k) return 2;
+    return 0;
+}
+
 void gmb_kmeans_max(const double* data, int n, int k, int max_iter, double* centroids_out)
 {
     gmb_kmeans_impl(data, n, k, max_iter, centroids_out);

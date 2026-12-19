@@ -167,6 +167,8 @@ internal static class AnalysisNative
     [DllImport(Lib, EntryPoint = "gmb_anf_conditional_var", CallingConvention = CallingConvention.Cdecl)]
     private static extern double NativeConditionalVaR(double[] r, int n, double confidence);
 
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_kmeans", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckKmeans(int n, int k);
     [DllImport(Lib, EntryPoint = "gmb_anf_kmeans", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeKMeans(double[] data, int n, int k, int maxIter,
         [Out] double[] centroids, int cap);
@@ -385,6 +387,8 @@ internal static class AnalysisNative
 
     internal static double ConditionalVaR(double[] r, double confidence)
         => NativeConditionalVaR(r, r.Length, confidence);
+
+    internal static int CheckKmeans(int n, int k) => NativeCheckKmeans(n, k);
 
     internal static double[] KMeans(double[] data, int k, int maxIterations)
     {

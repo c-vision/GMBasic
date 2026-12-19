@@ -17,11 +17,12 @@ public static partial class Numerics
     /// <example>var (stat, p) = Numerics.AdfTest(series);</example>
     public static (double statistic, double pValue) AdfTest(double[] series)
     {
-        var n = series.Length;
-        if (n < 5) throw new ArgumentException("Serie troppo corta per il test ADF (minimo 5 punti).");
-        var rows = n - 2;
-        if (rows < 4) throw new ArgumentException("Serie troppo corta per il test ADF aumentato.");
-        return AnalysisNative.AdfTest(series);
+        var n = series?.Length ?? 0;
+        if (AnalysisNative.CheckArray(series, n, 5) != 0)
+            throw new ArgumentException("Serie troppo corta per il test ADF (minimo 5 punti).");
+        if (AnalysisNative.CheckArray(series, n, 6) != 0)
+            throw new ArgumentException("Serie troppo corta per il test ADF aumentato.");
+        return AnalysisNative.AdfTest(series!);
     }
 
     /// <summary>
@@ -37,12 +38,15 @@ public static partial class Numerics
     /// <example>var centroids = Numerics.KMeansCluster(data, 2);</example>
     public static double[] KMeansCluster(double[] data, int k, int maxIterations = 100, int? seed = null)
     {
-        if (k <= 0) throw new ArgumentException("k deve essere positivo.");
-        if (data.Length < k) throw new ArgumentException("Numero di punti insufficiente per k cluster.");
+        switch (AnalysisNative.CheckKmeans(data?.Length ?? 0, k))
+        {
+            case 1: throw new ArgumentException("k deve essere positivo.");
+            case 2: throw new ArgumentException("Numero di punti insufficiente per k cluster.");
+        }
         // Il kernel C usa l'inizializzazione deterministica canonica (gmb_kmeans), la stessa
         // delle gambe C; `seed` resta nella firma storica ma non serve più (nessun RNG managed).
         _ = seed;
-        return AnalysisNative.KMeans(data, k, maxIterations);
+        return AnalysisNative.KMeans(data!, k, maxIterations);
     }
 
     /// <summary>

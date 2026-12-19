@@ -1705,3 +1705,13 @@ gestisce `n == 0` (incluso puntatore nullo) ritornando mse 0 e successo.
 Originali in `deprecated/commonlib/numerics/{TimeSeries,TimeSeriesNative,Advanced,
 AnalysisNative}.cs`. Verifica: `NumericsCBackedTests` + `NumericsPortedKernelsTests`
 48/48; build standard verdi.
+
+## commonlib/numerics/ — validazioni Analysis (ADF/KMeans) nel runtime C
+
+`Analysis.AdfTest` usa `AnalysisNative.CheckArray` (minimo 5 poi 6 punti) e
+`Analysis.KMeansCluster` usa il nuovo `gmb_math_check_kmeans` (`gmb_math.c`, status
+`k<=0` / `n<k`), esposto da `gmb_anf_check_kmeans` (`gmb_analysis_flat.c`/`.h`) e
+`AnalysisNative.CheckKmeans`; la facciata mappa gli status nelle stesse
+`ArgumentException`. Resta in managed il calcolo `nd` di `ArimaFit`. Originale
+archiviato in `deprecated/commonlib/numerics/Analysis.cs`. Verifica:
+`NumericsCBackedTests` 38/38; build standard verdi.

@@ -349,6 +349,7 @@ static int gmb_anf_cmp_double(const void* a, const void* b) {
     double x = *(const double*)a, y = *(const double*)b;
     return x < y ? -1 : x > y ? 1 : 0;
 }
+int gmb_anf_check_kmeans(int n, int k) { return gmb_math_check_kmeans(n, k); }
 int gmb_anf_kmeans(const double* data, int n, int k, int max_iter, double* centroids, int cap) {
     if (!data || !centroids || n <= 0 || k <= 0 || k > n || cap < k) return 0;
     gmb_kmeans_max(data, n, k, max_iter, centroids);
