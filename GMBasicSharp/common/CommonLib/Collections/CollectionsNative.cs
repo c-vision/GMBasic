@@ -107,6 +107,12 @@ internal static class CollectionsNative
     [DllImport(Lib, EntryPoint = "gmb_colf_sparseset_to_array", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int SparseToArray(long h, [Out] int[] outBuf, int cap);
 
+    [DllImport(Lib, EntryPoint = "gmb_colf_sparseset_check_init", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int SparseCheckInit(int maxValue, int capacity);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_sparseset_check_value", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int SparseCheckValue(long h, int value);
+
     // ── Trie ───────────────────────────────────────────────────────────────
     [DllImport(Lib, EntryPoint = "gmb_colf_trie_create", CallingConvention = CallingConvention.Cdecl)]
     internal static extern long TrieCreate();
@@ -202,6 +208,9 @@ internal static class CollectionsNative
     [DllImport(Lib, EntryPoint = "gmb_colf_ring_capacity", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int RingCapacity(long h);
 
+    [DllImport(Lib, EntryPoint = "gmb_colf_ring_check_capacity", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int RingCheckCapacity(int capacity);
+
     // ── BinaryHeap ─────────────────────────────────────────────────────────
     [DllImport(Lib, EntryPoint = "gmb_colf_heap_new", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr HeapNew(IntPtr cmp, IntPtr ctx);
@@ -260,6 +269,9 @@ internal static class CollectionsNative
 
     [DllImport(Lib, EntryPoint = "gmb_colf_map_pairs", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int MapPairs(long h, [Out] double[] keys, [Out] double[] vals, int cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_map_check_bptree_order", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int MapCheckBptreeOrder(int order);
 
     // ── Cache ──────────────────────────────────────────────────────────────
     [DllImport(Lib, EntryPoint = "gmb_colf_cache_create", CallingConvention = CallingConvention.Cdecl)]

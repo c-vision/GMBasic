@@ -31,22 +31,13 @@ public class BinaryIndexedTree<T> where T : notnull
     }
 
     public void Update(int index, T delta)
-    {
-        if (index < 0 || index >= _size) return;
-        CollectionsNative.BitreeUpdate(_handle, index, ToDouble(delta));
-    }
+        => CollectionsNative.BitreeUpdate(_handle, index, ToDouble(delta));
 
     public T Query(int index)
-    {
-        if (index < 0 || index >= _size) return default!;
-        return FromDouble(CollectionsNative.BitreeQuery(_handle, index));
-    }
+        => FromDouble(CollectionsNative.BitreeQuery(_handle, index));
 
     public T QueryRange(int start, int end)
-    {
-        if (start > end) return default!;
-        return FromDouble(CollectionsNative.BitreeQueryRange(_handle, start, end));
-    }
+        => FromDouble(CollectionsNative.BitreeQueryRange(_handle, start, end));
 
     private static double ToDouble(T value)
         => Convert.ToDouble(value, CultureInfo.InvariantCulture);

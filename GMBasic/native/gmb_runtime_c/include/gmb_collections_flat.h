@@ -49,6 +49,8 @@ void    gmb_colf_sparseset_clear(int64_t h);
 int     gmb_colf_sparseset_count(int64_t h);
 int     gmb_colf_sparseset_capacity(int64_t h);
 int     gmb_colf_sparseset_to_array(int64_t h, int* out, int cap);
+int     gmb_colf_sparseset_check_init(int max_value, int capacity);
+int     gmb_colf_sparseset_check_value(int64_t h, int value);
 
 /* ── Trie ────────────────────────────────────────────────────────────────── */
 int64_t gmb_colf_trie_create(void);
@@ -87,6 +89,7 @@ int     gmb_colf_ring_peek(int64_t h, double* out_token);
 int     gmb_colf_ring_get(int64_t h, int idx, double* out_token);
 int     gmb_colf_ring_count(int64_t h);
 int     gmb_colf_ring_capacity(int64_t h);
+int     gmb_colf_ring_check_capacity(int capacity);
 
 /* ── BinaryHeap (gmb_heap_*) ─────────────────────────────────────────────── */
 void* gmb_colf_heap_new(gmb_heap_cmp_fn cmp, void* ctx);
@@ -110,6 +113,7 @@ int     gmb_colf_map_remove(int64_t h, double key_token);
 int     gmb_colf_map_min(int64_t h, double* out_key, double* out_val);
 int     gmb_colf_map_max(int64_t h, double* out_key, double* out_val);
 int     gmb_colf_map_pairs(int64_t h, double* out_keys, double* out_vals, int cap);
+int     gmb_colf_map_check_bptree_order(int order);
 
 /* ── Cache (typeCode 16, chiavi string token, valori double token) ──────── */
 int64_t gmb_colf_cache_create(int capacity);

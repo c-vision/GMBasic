@@ -43,6 +43,9 @@ int64_t gmb_coll_capacity(int64_t h);              /* RingBuffer/SparseSet */
    26 BPlusTree: args[0]=order (ignorato, lista semplice). */
 void gmb_coll_apply_ctor(int64_t h, gmb_val_t* args, int n_args);
 
+/* Validazione condivisa capacità RingBuffer/CircularQueue: 1 se <= 0, 0 se valida. */
+int gmb_coll_check_ring_capacity(int capacity);
+
 /* Queue/Stack/RingBuffer/Heap: enqueue/dequeue/push/pop/peek */
 int gmb_coll_enqueue(int64_t h, gmb_val_t v);
 gmb_val_t gmb_coll_dequeue(int64_t h);

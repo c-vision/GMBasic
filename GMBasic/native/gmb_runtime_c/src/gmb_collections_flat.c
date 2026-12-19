@@ -113,6 +113,14 @@ int gmb_colf_sparseset_to_array(int64_t h, int* out, int cap)
 {
     return gmb_sparseset_to_array(h, out, cap);
 }
+int gmb_colf_sparseset_check_init(int max_value, int capacity)
+{
+    return gmb_sparseset_check_init(max_value, capacity);
+}
+int gmb_colf_sparseset_check_value(int64_t h, int value)
+{
+    return gmb_sparseset_check_value(h, value);
+}
 
 /* ── Trie ────────────────────────────────────────────────────────────────── */
 
@@ -259,6 +267,7 @@ int gmb_colf_ring_get(int64_t h, int idx, double* out_token)
 
 int gmb_colf_ring_count(int64_t h) { return (int)gmb_coll_count(h); }
 int gmb_colf_ring_capacity(int64_t h) { return (int)gmb_coll_capacity(h); }
+int gmb_colf_ring_check_capacity(int capacity) { return gmb_coll_check_ring_capacity(capacity); }
 
 /* ── helper token ────────────────────────────────────────────────────────── */
 
@@ -331,6 +340,8 @@ int gmb_colf_map_max(int64_t h, double* out_key, double* out_val)
     return colf_to_double(gmb_coll_kv_max_key(h), out_key)
         && colf_to_double(gmb_coll_kv_max_value(h), out_val);
 }
+
+int gmb_colf_map_check_bptree_order(int order) { return gmb_bptree_check_order(order); }
 
 int gmb_colf_map_pairs(int64_t h, double* out_keys, double* out_vals, int cap)
 {

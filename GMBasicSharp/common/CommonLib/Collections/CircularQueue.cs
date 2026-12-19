@@ -22,7 +22,7 @@ public class CircularQueue<T> : IEnumerable<T>
 
     public CircularQueue(int capacity)
     {
-        if (capacity <= 0)
+        if (CollectionsNative.RingCheckCapacity(capacity) != 0)
             throw new ArgumentException("La capacità deve essere maggiore di 0.", nameof(capacity));
         _handle = CollectionsNative.RingCreate(capacity);
         if (_handle < 0)
@@ -46,8 +46,6 @@ public class CircularQueue<T> : IEnumerable<T>
 
     public T Dequeue()
     {
-        if (Count == 0)
-            throw new InvalidOperationException("La coda è vuota.");
         if (CollectionsNative.RingDequeue(_handle, out var token) == 0)
             throw new InvalidOperationException("La coda è vuota.");
         var item = _values.TryGetValue(token, out var v) ? v : default!;
@@ -57,8 +55,6 @@ public class CircularQueue<T> : IEnumerable<T>
 
     public T Peek()
     {
-        if (Count == 0)
-            throw new InvalidOperationException("La coda è vuota.");
         if (CollectionsNative.RingPeek(_handle, out var token) == 0)
             throw new InvalidOperationException("La coda è vuota.");
         return _values.TryGetValue(token, out var v) ? v : default!;

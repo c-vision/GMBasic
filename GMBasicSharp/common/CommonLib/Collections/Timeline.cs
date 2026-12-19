@@ -81,7 +81,6 @@ public class Timeline<T> : IEnumerable<KeyValuePair<DateTimeOffset, T>>
 
     public KeyValuePair<DateTimeOffset, T> First()
     {
-        if (Count == 0) throw new InvalidOperationException("La timeline è vuota.");
         if (CollectionsNative.TimelineMin(_handle, out var ticks, out var token) == 0)
             throw new InvalidOperationException("La timeline è vuota.");
         return MakePair(ticks, token);
@@ -89,7 +88,6 @@ public class Timeline<T> : IEnumerable<KeyValuePair<DateTimeOffset, T>>
 
     public KeyValuePair<DateTimeOffset, T> Last()
     {
-        if (Count == 0) throw new InvalidOperationException("La timeline è vuota.");
         if (CollectionsNative.TimelineMax(_handle, out var ticks, out var token) == 0)
             throw new InvalidOperationException("La timeline è vuota.");
         return MakePair(ticks, token);

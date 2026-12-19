@@ -74,7 +74,6 @@ public class BinaryHeap<T> : IEnumerable<T> where T : notnull
 
     public T Extract()
     {
-        if (Count == 0) throw new InvalidOperationException("L'heap è vuoto.");
         if (CollectionsNative.HeapExtract(_handle, out var token) == 0)
             throw new InvalidOperationException("L'heap è vuoto.");
         ThrowIfError();
@@ -85,7 +84,6 @@ public class BinaryHeap<T> : IEnumerable<T> where T : notnull
 
     public T Peek()
     {
-        if (Count == 0) throw new InvalidOperationException("L'heap è vuoto.");
         if (CollectionsNative.HeapPeek(_handle, out var token) == 0)
             throw new InvalidOperationException("L'heap è vuoto.");
         ThrowIfError();

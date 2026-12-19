@@ -17,7 +17,8 @@ public class BPlusTree<TKey, TValue> : IEnumerable<KeyValuePair<TKey, TValue>>, 
 
     public BPlusTree(int order, IComparer<TKey>? comparer = null)
     {
-        if (order < 3) throw new ArgumentException("L'ordine di un B+ Tree deve essere almeno 3.", nameof(order));
+        if (CollectionsNative.MapCheckBptreeOrder(order) != 0)
+            throw new ArgumentException("L'ordine di un B+ Tree deve essere almeno 3.", nameof(order));
         _map = new NativeMap<TKey, TValue>(26, comparer ?? Comparer<TKey>.Default);
     }
 

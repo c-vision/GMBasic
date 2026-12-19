@@ -494,6 +494,11 @@ int64_t gmb_coll_capacity(int64_t h)
 /* ---- RingBuffer (20): Enqueue/Dequeue/Peek ciclico ----
  * Semantica CommonLib CircularQueue: buffer a dimensione FISSA; quando pieno,
  * Enqueue SOVRASCRIVE l'elemento più vecchio (avanzando la testa) — NON espande. */
+int gmb_coll_check_ring_capacity(int capacity)
+{
+    return capacity <= 0 ? 1 : 0;
+}
+
 int gmb_coll_enqueue(int64_t h, gmb_val_t v)
 {
     gmb_collection_t* c = coll_get(h);
@@ -985,16 +990,16 @@ void gmb_coll_bitree_init(int64_t h, const double* vals, int n)
 void gmb_coll_bitree_update(int64_t h, int idx, double delta)
 {
     gmb_collection_t* c = coll_get(h);
-    if (!c || c->type_code != 10 || !c->bit) return;
+    if (!c || c->type_code != 10 || !c->bit || idx < 0 || idx >= (int)c->count) return;
     int i = idx + 1;
-    for (; i <= (int)c->bit_n; i += i & (-i))
+    for (; i <= (int)c->count; i += i & (-i))
         c->bit[i] += delta;
 }
 
 double gmb_coll_bitree_query(int64_t h, int idx)
 {
     gmb_collection_t* c = coll_get(h);
-    if (!c || c->type_code != 10 || !c->bit) return 0;
+    if (!c || c->type_code != 10 || !c->bit || idx < 0 || idx >= (int)c->count) return 0;
     double s = 0;
     int i = idx + 1;
     for (; i > 0; i -= i & (-i))

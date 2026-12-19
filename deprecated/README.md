@@ -1767,3 +1767,17 @@ quadratezza/compatibilità di `SolveTriangular`, `GeneralEigen` e `RealSchur`,
 mantenendo solo il mapping status → `ArgumentException`/`NotSupportedException`.
 Originale archiviato in `deprecated/commonlib/numerics/MatrixScipyLinalg.cs`.
 Verifica: `NumericsCBackedTests` 39/39; build standard verdi.
+
+## commonlib/collections/ — validazioni collezioni CommonLib nel runtime C
+
+Le collezioni CommonLib delegano al C anche le guardie di dominio, non più duplicate in managed:
+`gmb_sparseset_check_init`/`gmb_sparseset_check_value` (`gmb_collections_extra.c`),
+`gmb_bptree_check_order`, `gmb_coll_check_ring_capacity` (`gmb_collections.c`) e i limiti
+di `gmb_coll_bitree_update`/`gmb_coll_bitree_query` (fuori range = no-op/0, come
+`QueryRange`), esposti da `gmb_collections_flat.c` a `CollectionsNative`
+(`SparseCheckInit/Value`, `MapCheckBptreeOrder`, `RingCheckCapacity`). `SparseSet`,
+`CircularQueue`, `BPlusTree` e `BinaryIndexedTree` rimuovono i controlli managed;
+`BinaryHeap` e `Timeline` fanno affidamento solo sul codice di ritorno dei kernel C
+(estrazione/peek/min/max su vuoto → errore). Originali già in
+`deprecated/commonlib/collections/{SparseSet,CircularQueue,BPlusTree,BinaryIndexedTree,BinaryHeap,Timeline}.cs`.
+Verifica: `CollectionsCBackedTests` 13/13; build standard verdi.

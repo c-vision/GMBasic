@@ -303,9 +303,26 @@ typedef struct {
     int count;
 } sparseset_t;
 
+int gmb_sparseset_check_init(int maxValue, int capacity)
+{
+    if (maxValue < 0) return 1;
+    if (capacity < 0) return 2;
+    return 0;
+}
+
+int gmb_sparseset_check_value(int64_t h, int value)
+{
+    gmb_cx_entry_t* e = cx_get(h);
+    if (!e || e->kind != 2) return 2;
+    sparseset_t* s = (sparseset_t*)e->data;
+    return (value < 0 || value > s->max_value) ? 1 : 0;
+}
+
+int gmb_bptree_check_order(int order) { return order < 3 ? 1 : 0; }
+
 int64_t gmb_sparseset_create(int maxValue, int capacity)
 {
-    if (maxValue < 0 || capacity < 0) return -1;
+    if (gmb_sparseset_check_init(maxValue, capacity) != 0) return -1;
     sparseset_t* s = (sparseset_t*)calloc(1, sizeof(sparseset_t));
     if (!s) return -1;
     s->max_value = maxValue;
@@ -321,7 +338,7 @@ int gmb_sparseset_add(int64_t h, int value)
     gmb_cx_entry_t* e = cx_get(h);
     if (!e || e->kind != 2) return -1;
     sparseset_t* s = (sparseset_t*)e->data;
-    if (value < 0 || value > s->max_value) return -1;
+    if (gmb_sparseset_check_value(h, value) != 0) return -1;
     if (s->sparse[value] >= 0 && s->sparse[value] < s->count && s->dense[s->sparse[value]] == value) return 0;
     if (s->count >= s->capacity) return -1;
     s->dense[s->count] = value;
@@ -335,7 +352,7 @@ int gmb_sparseset_contains(int64_t h, int value)
     gmb_cx_entry_t* e = cx_get(h);
     if (!e || e->kind != 2) return 0;
     sparseset_t* s = (sparseset_t*)e->data;
-    if (value < 0 || value > s->max_value) return 0;
+    if (gmb_sparseset_check_value(h, value) != 0) return 0;
     int idx = s->sparse[value];
     return (idx >= 0 && idx < s->count && s->dense[idx] == value) ? 1 : 0;
 }
@@ -345,7 +362,7 @@ int gmb_sparseset_remove(int64_t h, int value)
     gmb_cx_entry_t* e = cx_get(h);
     if (!e || e->kind != 2) return 0;
     sparseset_t* s = (sparseset_t*)e->data;
-    if (value < 0 || value > s->max_value) return 0;
+    if (gmb_sparseset_check_value(h, value) != 0) return 0;
     if (!gmb_sparseset_contains(h, value)) return 0;
     int idx = s->sparse[value];
     int last = s->dense[s->count - 1];

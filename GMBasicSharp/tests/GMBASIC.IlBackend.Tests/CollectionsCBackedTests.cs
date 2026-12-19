@@ -108,6 +108,9 @@ public class CollectionsCBackedTests
         Assert.Equal(3, s.Count);
         Assert.True(s.HasItem(500));
         Assert.False(s.HasItem(501));
+        Assert.False(s.HasItem(-1));
+        Assert.False(s.HasItem(1001));
+        Assert.Throws<InvalidOperationException>(() => s.Add(-1));
         Assert.Throws<InvalidOperationException>(() => s.Add(1001));
         Assert.Throws<InvalidOperationException>(() => s.Add(1));
         Assert.True(s.Remove(100));
@@ -129,6 +132,8 @@ public class CollectionsCBackedTests
         Assert.Equal(6.0, bit.QueryRange(0, 2));
         Assert.Equal(0.0, bit.QueryRange(0, 10));
         bit.Update(1, 10.0);
+        bit.Update(-1, 999.0);
+        bit.Update(5, 999.0);
         Assert.Equal(19.0, bit.QueryRange(1, 3));
         Assert.Equal(0.0, bit.Query(-1));
         Assert.Equal(0.0, bit.Query(5));
@@ -158,6 +163,7 @@ public class CollectionsCBackedTests
     public void CircularQueue_Uses_C_Kernel()
     {
         Assert.Throws<ArgumentException>(() => new CommonLib.Collections.CircularQueue<int>(0));
+        Assert.Throws<ArgumentException>(() => new CommonLib.Collections.CircularQueue<int>(-1));
         var q = new CommonLib.Collections.CircularQueue<string>(3);
         Assert.Equal(3, q.Capacity);
         Assert.Equal(0, q.Count);
