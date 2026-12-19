@@ -45,11 +45,11 @@ public static partial class Numerics
     /// <example>var result = Numerics.Fft(new double[] {1.0, 0.0, -1.0, 0.0}, null);</example>
     public static object[,] Fft(double[] real, double[]? imag)
     {
-        if (real == null)
+        if (AnalysisNative.CheckArray(real, real?.Length ?? 0, 0) != 0)
             throw new ArgumentNullException(nameof(real));
-        if (real.Length == 0)
+        if (real!.Length == 0)
             return new object[0, 2];
-        if (imag != null && imag.Length != real.Length)
+        if (imag != null && AnalysisNative.CheckSameLen(real.Length, imag.Length) != 0)
             throw new ArgumentException("Gli array real e imag devono avere la stessa lunghezza.");
         ValidateFinite(real, imag);
         return FlatToObjectMatrix(FftNative.Fft(real, imag, false), real.Length);
@@ -65,9 +65,9 @@ public static partial class Numerics
     /// <example>var result = Numerics.Ifft(new double[] {4.0, 0.0, 0.0, 0.0});</example>
     public static object[,] Ifft(double[] data)
     {
-        if (data == null)
+        if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 0) != 0)
             throw new ArgumentNullException(nameof(data));
-        if (data.Length == 0)
+        if (data!.Length == 0)
             return new object[0, 2];
         ValidateFinite(data, null);
         return FlatToObjectMatrix(FftNative.Fft(data, true), data.Length);
@@ -84,11 +84,11 @@ public static partial class Numerics
     /// <example>var result = Numerics.Ifft(new double[] {4.0, 0.0, 0.0, 0.0}, null);</example>
     public static object[,] Ifft(double[] real, double[]? imag)
     {
-        if (real == null)
+        if (AnalysisNative.CheckArray(real, real?.Length ?? 0, 0) != 0)
             throw new ArgumentNullException(nameof(real));
-        if (real.Length == 0)
+        if (real!.Length == 0)
             return new object[0, 2];
-        if (imag != null && imag.Length != real.Length)
+        if (imag != null && AnalysisNative.CheckSameLen(real.Length, imag.Length) != 0)
             throw new ArgumentException("Gli array real e imag devono avere la stessa lunghezza.");
         ValidateFinite(real, imag);
         return FlatToObjectMatrix(FftNative.Fft(real, imag, true), real.Length);
@@ -101,7 +101,7 @@ public static partial class Numerics
     public static double[] FftFreq(int n, double d = 1.0)
     {
         if (n <= 0) return Array.Empty<double>();
-        if (d == 0) throw new ArgumentException("d non può essere 0.");
+        if (AnalysisNative.CheckZero(d) != 0) throw new ArgumentException("d non può essere 0.");
         return FftNative.FftFreq(n, d);
     }
 
@@ -109,16 +109,22 @@ public static partial class Numerics
     /// np.roll(x, n//2)).</summary>
     public static double[] FftShift(double[] arr)
     {
-        if (arr == null) throw new ArgumentNullException(nameof(arr));
-        if (arr.Length < 2) return (double[])arr.Clone();
+        switch (AnalysisNative.CheckArray(arr, arr?.Length ?? 0, 2))
+        {
+            case 1: throw new ArgumentNullException(nameof(arr));
+            case 2: return (double[])arr!.Clone();
+        }
         return FftNative.Shift(arr, false);
     }
 
     /// <summary>Inverso di FftShift (scipy.fft.ifftshift = np.roll(x, -(n//2))).</summary>
     public static double[] IfftShift(double[] arr)
     {
-        if (arr == null) throw new ArgumentNullException(nameof(arr));
-        if (arr.Length < 2) return (double[])arr.Clone();
+        switch (AnalysisNative.CheckArray(arr, arr?.Length ?? 0, 2))
+        {
+            case 1: throw new ArgumentNullException(nameof(arr));
+            case 2: return (double[])arr!.Clone();
+        }
         return FftNative.Shift(arr, true);
     }
 

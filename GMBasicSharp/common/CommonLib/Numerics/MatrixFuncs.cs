@@ -15,7 +15,7 @@ public static partial class Numerics
     /// <summary>Esponenziale di matrice (scipy.linalg.expm).</summary>
     public static Matrix<double> MatrixExp(Matrix<double> a)
     {
-        if (a.RowCount != a.ColumnCount)
+        if (AnalysisNative.CheckSameLen(a.RowCount, a.ColumnCount) != 0)
             throw new ArgumentException("expm richiede una matrice quadrata.", nameof(a));
         if (a.RowCount == 0) return new DenseMatrix(0, 0);
         return MatrixNativeKernels.TryExpm(a, out var r) ? r
@@ -31,7 +31,7 @@ public static partial class Numerics
     /// degli autovalori (reali), sqrtm = V·√D·V⁻¹. Valida per autovalori reali ≥ 0.</summary>
     public static Matrix<double> MatrixSqrt(Matrix<double> a)
     {
-        if (a.RowCount != a.ColumnCount)
+        if (AnalysisNative.CheckSameLen(a.RowCount, a.ColumnCount) != 0)
             throw new ArgumentException("sqrtm richiede una matrice quadrata.", nameof(a));
         return MatrixNativeKernels.TrySqrtm(a, out var r) ? r
             : throw new NotSupportedException("LINALG.SQRTM: kernel C `gmb_matrix_sqrtm` non disponibile (libgmb_matrix_flat).");
@@ -41,7 +41,7 @@ public static partial class Numerics
     /// degli autovalori (reali > 0).</summary>
     public static Matrix<double> MatrixLogm(Matrix<double> a)
     {
-        if (a.RowCount != a.ColumnCount)
+        if (AnalysisNative.CheckSameLen(a.RowCount, a.ColumnCount) != 0)
             throw new ArgumentException("logm richiede una matrice quadrata.", nameof(a));
         return MatrixNativeKernels.TryLogm(a, out var r) ? r
             : throw new NotSupportedException("LINALG.LOGM: kernel C `gmb_matrix_logm` non disponibile (libgmb_matrix_flat).");
@@ -51,7 +51,7 @@ public static partial class Numerics
     /// Householder. Zeri sotto la sottodiagonale.</summary>
     public static Matrix<double> MatrixHessenberg(Matrix<double> a)
     {
-        if (a.RowCount != a.ColumnCount)
+        if (AnalysisNative.CheckSameLen(a.RowCount, a.ColumnCount) != 0)
             throw new ArgumentException("hessenberg richiede una matrice quadrata.", nameof(a));
         return MatrixNativeKernels.TryHessenberg(a, out var r) ? r
             : throw new NotSupportedException("LINALG.HESSENBERG: kernel C `gmb_matrix_hessenberg` non disponibile (libgmb_matrix_flat).");

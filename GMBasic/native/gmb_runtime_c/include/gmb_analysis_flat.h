@@ -59,6 +59,7 @@ int    gmb_anf_check_unit_range(double v);
 int    gmb_anf_check_factorial(int n);
 int    gmb_anf_check_perm_comb(int n, int k);
 int    gmb_anf_check_finite_index(const double* a, const double* b, int n);
+int    gmb_anf_check_zero(double v);
 double gmb_anf_fix(double v);
 double gmb_anf_fact(double v);
 double gmb_anf_perm(double n, double k);

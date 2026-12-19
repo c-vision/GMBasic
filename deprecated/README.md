@@ -1735,3 +1735,15 @@ valido, esposto da `gmb_anf_check_finite_index` (`gmb_analysis_flat.c`/`.h`) e
 `ArgumentException` (incluso il ramo `Complex[]`). Originali già in
 `deprecated/commonlib/numerics/FFT.cs` e `FftNative.cs`. Verifica:
 `SciPyIntegrateInterpFftTests` + `NumericsCBackedTests` 47/47; build standard verdi.
+
+## commonlib/numerics/ — validazioni residue FFT e matrici nel runtime C
+
+`FFT` (`Fft`/`Ifft`/`FftFreq`/`FftShift`/`IfftShift`) usa `AnalysisNative.CheckArray`,
+`CheckSameLen` e il nuovo `gmb_math_check_zero` (`gmb_math.c`, esposto da
+`gmb_anf_check_zero` e `AnalysisNative.CheckZero`) per nullità, lunghezze e `d == 0`.
+`LinAlg` e `MatrixFuncs` usano `AnalysisNative.CheckSameLen` per le verifiche di
+matrice quadrata/uguali dimensioni (`MatrixDeterminant`, `VectorDotProduct`,
+`MatrixTrace`, `MatrixExp`, `MatrixSqrt`, `MatrixLogm`, `MatrixHessenberg`).
+Originali già in `deprecated/commonlib/numerics/{FFT,LinAlg,MatrixFuncs}.cs`.
+Verifica: `SciPyIntegrateInterpFftTests` + `NumericsCBackedTests` 47/47; build
+standard verdi.

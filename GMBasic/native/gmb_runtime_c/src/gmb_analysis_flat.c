@@ -167,6 +167,7 @@ int gmb_anf_check_unit_range(double v) { return gmb_math_check_unit_range(v); }
 int gmb_anf_check_factorial(int n) { return gmb_math_check_factorial(n); }
 int gmb_anf_check_perm_comb(int n, int k) { return gmb_math_check_perm_comb(n, k); }
 int gmb_anf_check_finite_index(const double* a, const double* b, int n) { return gmb_math_check_finite_index(a, b, n); }
+int gmb_anf_check_zero(double v) { return gmb_math_check_zero(v); }
 double gmb_anf_fix(double v) { return gmb_fix(v); }
 double gmb_anf_fact(double v) { return gmb_fact(v); }
 double gmb_anf_perm(double n, double k) { return gmb_perm(n, k); }

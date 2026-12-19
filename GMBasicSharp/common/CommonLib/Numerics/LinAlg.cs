@@ -17,7 +17,7 @@ public static partial class Numerics
     /// </summary>
     public static double MatrixDeterminant(Matrix<double> m)
     {
-        if (m.RowCount != m.ColumnCount)
+        if (AnalysisNative.CheckSameLen(m.RowCount, m.ColumnCount) != 0)
             throw new ArgumentException("Il determinante richiede una matrice quadrata.");
         return MatrixNativeKernels.TryDeterminant(m, out var r) ? r
             : throw new NotSupportedException("LINALG.DETERMINANT: kernel C `gmb_matrix_determinant` non disponibile (libgmb_matrix_flat).");
@@ -28,7 +28,7 @@ public static partial class Numerics
     /// </summary>
     public static double VectorDotProduct(Vector<double> v1, Vector<double> v2)
     {
-        if (v1.Count != v2.Count)
+        if (AnalysisNative.CheckSameLen(v1.Count, v2.Count) != 0)
             throw new ArgumentException("Dimensioni vettore incompatibili.");
         return VectorMetricsNative.Dot(v1.ToArray(), v1.Count, v2.ToArray(), v2.Count);
     }
@@ -64,7 +64,7 @@ public static partial class Numerics
     /// </summary>
     public static double MatrixTrace(Matrix<double> m)
     {
-        if (m.RowCount != m.ColumnCount)
+        if (AnalysisNative.CheckSameLen(m.RowCount, m.ColumnCount) != 0)
             throw new ArgumentException("Matrix must be square");
         return MatrixNativeKernels.TryTrace(m, out var r) ? r
             : throw new NotSupportedException("LINALG.TRACE: kernel C `gmb_matrix_trace` non disponibile (libgmb_matrix_flat).");
