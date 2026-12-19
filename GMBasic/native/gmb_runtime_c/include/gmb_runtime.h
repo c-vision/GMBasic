@@ -1372,6 +1372,7 @@ int gmb_math_check_nonneg(double v);
 int gmb_math_check_unit_range(double v);
 int gmb_math_check_factorial(int n);
 int gmb_math_check_perm_comb(int n, int k);
+int gmb_math_check_finite_index(const double* a, const double* b, int n);
 /* Nucleo scipy.special (SPECIAL namespace) — condiviso VM/C e C99 */
 gmb_double_t gmb_gamma(gmb_double_t x);
 gmb_double_t gmb_lgamma(gmb_double_t x);

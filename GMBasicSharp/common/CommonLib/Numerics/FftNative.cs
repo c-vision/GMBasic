@@ -40,6 +40,11 @@ internal static class FftNative
     [DllImport(Lib, EntryPoint = "gmb_anf_ifftshift", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeIfftShift(double[] arr, int n, [Out] double[] outBuf, int outCap);
 
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_finite_index", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckFiniteIndex(double[] a, double[]? b, int n);
+
+    internal static int CheckFiniteIndex(double[] a, double[]? b) => NativeCheckFiniteIndex(a, b, a.Length);
+
     /// <summary>FFT su segnale reale: buffer piatto n×2 (re, im).</summary>
     internal static double[] Fft(double[] data, bool inverse)
     {

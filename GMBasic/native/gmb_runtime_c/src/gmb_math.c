@@ -332,6 +332,15 @@ int gmb_math_check_nonneg(double v) { return v < 0.0 ? 1 : 0; }
 int gmb_math_check_unit_range(double v) { return (v < -1.0 || v > 1.0) ? 1 : 0; }
 int gmb_math_check_factorial(int n) { return n < 0 ? 1 : (n > 20 ? 2 : 0); }
 int gmb_math_check_perm_comb(int n, int k) { return (n < 0 || k < 0 || k > n) ? 1 : 0; }
+int gmb_math_check_finite_index(const double* a, const double* b, int n)
+{
+    if (!a) return -1;
+    for (int i = 0; i < n; i++)
+    {
+        if (!isfinite(a[i]) || (b && !isfinite(b[i]))) return i;
+    }
+    return -1;
+}
 
 gmb_double_t gmb_polarx(gmb_double_t r, gmb_double_t angle_deg) {
     return r * cos(angle_deg * 3.141592653589793 / 180.0);

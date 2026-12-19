@@ -102,6 +102,8 @@ public class SciPyIntegrateInterpFftTests
         Assert.Empty(CommonLib.Numerics.Fft(Array.Empty<double>()));
         Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.Fft((double[])null!, null));
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Fft([1.0, double.NaN], null));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Fft([new System.Numerics.Complex(1.0, 0.0), new System.Numerics.Complex(0.0, double.NaN)]));
+        Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.Ifft((double[])null!));
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.FftFreq(4, 0));
         Assert.Equal(new[] { 5.0 }, CommonLib.Numerics.FftShift([5.0]));
     }

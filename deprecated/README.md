@@ -1725,3 +1725,13 @@ Verifica: `NumericsCBackedTests` 38/38; build standard verdi.
 kernel `gmb_anf_arima_fit`. La facciata inoltra direttamente. Originali già in
 `deprecated/commonlib/numerics/Analysis.cs` e `AnalysisNative.cs`. Verifica:
 `NumericsCBackedTests` 38/38 (inclusi ARIMA vuoto/null); build standard verdi.
+
+## commonlib/numerics/ — validazione valori finiti FFT nel runtime C
+
+`FFT.ValidateFinite` non scorre più gli array in managed: `gmb_math_check_finite_index`
+(`gmb_math.c`) trova il primo indice non finito in re/im e ritorna -1 se tutto è
+valido, esposto da `gmb_anf_check_finite_index` (`gmb_analysis_flat.c`/`.h`) e
+`FftNative.CheckFiniteIndex`; `FFT.cs` usa l'indice per costruire la stessa
+`ArgumentException` (incluso il ramo `Complex[]`). Originali già in
+`deprecated/commonlib/numerics/FFT.cs` e `FftNative.cs`. Verifica:
+`SciPyIntegrateInterpFftTests` + `NumericsCBackedTests` 47/47; build standard verdi.

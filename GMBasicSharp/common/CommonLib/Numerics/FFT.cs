@@ -124,12 +124,12 @@ public static partial class Numerics
 
     private static void ValidateFinite(double[] real, double[]? imag)
     {
-        for (var i = 0; i < real.Length; i++)
+        var i = FftNative.CheckFiniteIndex(real, imag);
+        if (i >= 0)
         {
             var r = real[i];
             var im = imag != null ? imag[i] : 0.0;
-            if (double.IsNaN(r) || double.IsInfinity(r) || double.IsNaN(im) || double.IsInfinity(im))
-                throw new ArgumentException($"Valore non valido in posizione {i}: ({r}, {im})");
+            throw new ArgumentException($"Valore non valido in posizione {i}: ({r}, {im})");
         }
     }
 
@@ -166,12 +166,10 @@ public static partial class Numerics
         for (var i = 0; i < complexData.Length; i++)
         {
             var z = complexData[i];
-            if (double.IsNaN(z.Real) || double.IsInfinity(z.Real) || double.IsNaN(z.Imaginary) ||
-                double.IsInfinity(z.Imaginary))
-                throw new ArgumentException($"Valore non valido in posizione {i}: ({z.Real}, {z.Imaginary})");
             re[i] = z.Real;
             im[i] = z.Imaginary;
         }
+        ValidateFinite(re, im);
         return FlatToObjectMatrix(FftNative.Fft(re, im, inverse), complexData.Length);
     }
 }
