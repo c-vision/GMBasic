@@ -27,6 +27,12 @@ gmb_double_t* gmb_ipf_splev(const gmb_double_t* spline, int slen, const gmb_doub
 int gmb_ipf_validate(const double* x, const double* y, int nx, int ny, int min_count, int check_order);
 /* Clamp ai bordi: ritorna 1 e scrive out_val se tx < x[0] o > x[n-1], altrimenti 0. */
 int gmb_ipf_clamp_bounds(const double* x, const double* y, int n, double tx, double* out_val);
+/* Interpolazione generica: seleziona il metodo in C (LINEAR/SPLINE/POLY|POLYNOMIAL/PCHIP/STEP,
+ * case-insensitive), applica validazione e clamp. status = 0 ok; 1..6 come gmb_ipf_validate;
+ * 7 tipo non supportato. min_count = punti minimi richiesti per il messaggio del chiamante. */
+double gmb_ipf_generic(const double* x, const double* y, int nx, int ny,
+                       double tx, const char* type, int clamp,
+                       int* status, int* min_count);
 
 #ifdef __cplusplus
 }

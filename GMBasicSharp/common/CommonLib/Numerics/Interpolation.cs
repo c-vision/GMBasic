@@ -152,18 +152,19 @@ public static partial class Numerics
     public static double InterpolateGeneric(string type, double[] xPoints, double[] yPoints, double targetX,
         bool clamp = false)
     {
-        Func<double[], double[], double, double> interpFunc = type.ToUpperInvariant() switch
+        var value = InterpolationNative.Generic(xPoints, yPoints, xPoints?.Length ?? 0,
+            yPoints?.Length ?? 0, targetX, type, clamp ? 1 : 0, out var status, out var minCount);
+        switch (status)
         {
-            "LINEAR" => InterpolateLinear,
-            "SPLINE" => InterpolateSpline,
-            "POLY" or "POLYNOMIAL" => InterpolatePolynomial,
-            "PCHIP" => InterpolatePchip,
-            "STEP" => InterpolateStep,
-            _ => throw new ArgumentException($"Tipo di interpolazione non supportato: {type}")
-        };
-        if (clamp)
-            return InterpolateClamp(xPoints, yPoints, targetX, interpFunc);
-        return interpFunc(xPoints, yPoints, targetX);
+            case 1: throw new ArgumentNullException(nameof(xPoints), "L'array dei punti X non può essere null.");
+            case 2: throw new ArgumentNullException(nameof(yPoints), "L'array dei punti Y non può essere null.");
+            case 3: throw new ArgumentException("Gli array di punti X e Y devono avere la stessa lunghezza.");
+            case 4: throw new ArgumentException($"Servono almeno {minCount} punti per questo tipo di interpolazione.");
+            case 5: throw new ArgumentException("L'array xPoints deve essere ordinato in modo crescente.");
+            case 6: throw new ArgumentException("L'array xPoints non deve contenere duplicati.");
+            case 7: throw new ArgumentException($"Tipo di interpolazione non supportato: {type}");
+        }
+        return value;
     }
 
     /// <summary>

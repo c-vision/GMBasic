@@ -944,6 +944,14 @@ public class NumericsCBackedTests
         AssertClose(20.0, CommonLib.Numerics.InterpolateClamp([0.0, 1.0], [10.0, 20.0], 2.0,
             CommonLib.Numerics.InterpolateLinear));
         AssertClose(15.0, CommonLib.Numerics.InterpolateGeneric("linear", [0.0, 1.0], [10.0, 20.0], 0.5));
+        AssertClose(15.0, CommonLib.Numerics.InterpolateGeneric("LINEAR", [0.0, 1.0], [10.0, 20.0], 0.5, clamp: true));
+        AssertClose(10.0, CommonLib.Numerics.InterpolateGeneric("linear", [0.0, 1.0], [10.0, 20.0], -1.0, clamp: true));
+        AssertClose(20.0, CommonLib.Numerics.InterpolateGeneric("lineAR", [0.0, 1.0], [10.0, 20.0], 2.0, clamp: true));
+        AssertClose(15.0, CommonLib.Numerics.InterpolateGeneric("POLY", [0.0, 1.0], [10.0, 20.0], 0.5));
+        Assert.Throws<ArgumentException>(() =>
+            CommonLib.Numerics.InterpolateGeneric("nope", [0.0, 1.0], [10.0, 20.0], 0.5));
+        Assert.Throws<ArgumentException>(() =>
+            CommonLib.Numerics.InterpolateGeneric("spline", [0.0, 1.0], [10.0, 20.0], 0.5));
         Assert.True(double.IsNaN(CommonLib.Numerics.InterpolatePolynomial([], [], 0.5)));
     }
 

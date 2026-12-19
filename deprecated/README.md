@@ -1806,3 +1806,14 @@ Originali in `deprecated/commonlib/text/StringUtils.cs`/`StringUtilsNative.cs` e
 `BoBoostNative.BoostPredictN`. Originali in `deprecated/commonlib/numerics/TimeSeries.cs`,
 `TimeSeriesNative.cs`, `Boost.cs` e nuovo archivio `BoBoostNative.cs`. Verifica:
 `NumericsCBackedTests` + `NumericsPortedKernelsTests` 51/51; build standard verdi.
+
+## commonlib/numerics/ — dispatch di InterpolateGeneric nel runtime C
+
+`Interpolation.InterpolateGeneric` non seleziona più in managed il metodo né applica il clamp:
+delega a `gmb_ipf_generic` (`gmb_interp_flat.c`), che riconosce il tipo case-insensitive
+(`LINEAR`, `SPLINE`, `POLY`/`POLYNOMIAL`, `PCHIP`, `STEP`), applica la validazione condivisa
+(`gmb_ipf_validate`, punti minimi per metodo) e il clamping ai bordi, ritornando l'eventuale
+status (stessi codici 1..6 + 7 tipo non supportato) e `min_count` per il messaggio; la facciata
+mappa solo status → eccezione. Originale `Interpolation.cs` già archiviato, nuovo archivio
+`InterpolationNative.cs` in `deprecated/commonlib/numerics/`. Verifica: `NumericsCBackedTests` +
+`NumericsPortedKernelsTests` + `SciPyIntegrateInterpFftTests` 60/60; build standard verdi.

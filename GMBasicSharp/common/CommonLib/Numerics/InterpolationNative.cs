@@ -33,6 +33,9 @@ internal static class InterpolationNative
     internal static extern int Validate(double[]? x, double[]? y, int nx, int ny, int minCount, int checkOrder);
     [DllImport(Lib, EntryPoint = "gmb_ipf_clamp_bounds", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int ClampBounds(double[] x, double[] y, int n, double targetX, out double value);
+    [DllImport(Lib, EntryPoint = "gmb_ipf_generic", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double Generic(double[]? x, double[]? y, int nx, int ny, double targetX,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? type, int clamp, out int status, out int minCount);
     [DllImport(Lib, EntryPoint = "gmb_ipf_splev", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeSplev(double[] spline, int slen, double[] xq, int nq, out long outn);
     [DllImport("libc", EntryPoint = "free", CallingConvention = CallingConvention.Cdecl)]
