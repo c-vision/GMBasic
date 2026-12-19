@@ -47,6 +47,20 @@ internal static class TimeSeriesNative
     private static extern int NativeCheckRollingLag(double[]? data, int n, int window, int lag);
     [DllImport(Lib, EntryPoint = "gmb_tsf_check_fraction", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeCheckFraction(double q);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_johansen", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckJohansen(int nObs, int k, int lags);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_dfgls", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckDfgls(int n, int lags, int deterministic);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_engle_granger", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckEngleGranger(int n, int k, int dependent, int lags, int withConstant);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_kpss", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckKpss(int n);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_qlr", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckQlr(double[]? lBeta, int n);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_hmm", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckHmm(double[]? lpi, int k, double[]? lA, int na, double[]? lE, int ne);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_check_hmm_fit", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckHmmFit(int n, int d, int k);
     [DllImport(Lib, EntryPoint = "gmb_tsf_ema", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeEma(double[] data, long n, double alpha, out long outLen);
     [DllImport(Lib, EntryPoint = "gmb_tsf_returns", CallingConvention = CallingConvention.Cdecl)]
@@ -233,6 +247,15 @@ internal static class TimeSeriesNative
     internal static int CheckRollingLag(double[]? data, int n, int window, int lag)
         => NativeCheckRollingLag(data, n, window, lag);
     internal static int CheckFraction(double q) => NativeCheckFraction(q);
+    internal static int CheckJohansen(int nObs, int k, int lags) => NativeCheckJohansen(nObs, k, lags);
+    internal static int CheckDfgls(int n, int lags, int deterministic) => NativeCheckDfgls(n, lags, deterministic);
+    internal static int CheckEngleGranger(int n, int k, int dependent, int lags, int withConstant)
+        => NativeCheckEngleGranger(n, k, dependent, lags, withConstant);
+    internal static int CheckKpss(int n) => NativeCheckKpss(n);
+    internal static int CheckQlr(double[]? lBeta, int n) => NativeCheckQlr(lBeta, n);
+    internal static int CheckHmm(double[]? lpi, int k, double[]? lA, int na, double[]? lE, int ne)
+        => NativeCheckHmm(lpi, k, lA, na, lE, ne);
+    internal static int CheckHmmFit(int n, int d, int k) => NativeCheckHmmFit(n, d, k);
 
     internal static double[] MovingAverage(double[] data, int window)
     {

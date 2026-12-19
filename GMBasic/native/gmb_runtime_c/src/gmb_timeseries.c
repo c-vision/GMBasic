@@ -69,6 +69,33 @@ int gmb_ts_check_rolling_lag(const double* data, int n, int window, int lag)
     if (window < lag + 1 || n < window || lag < 1) return 2;
     return 0;
 }
+int gmb_ts_check_johansen(int n_obs, int k, int lags)
+{
+    int rows = n_obs - lags - 1;
+    int cc = k * lags + 1;
+    return (k < 1 || k > 32 || lags < 0 || rows <= k + cc) ? 1 : 0;
+}
+int gmb_ts_check_dfgls(int n, int lags, int deterministic)
+{
+    int nd = deterministic == 1 ? 2 : 1;
+    return n <= nd + lags + 4 ? 1 : 0;
+}
+int gmb_ts_check_engle_granger(int n, int k, int dependent, int lags, int with_constant)
+{
+    int cols = (k - 1) + (with_constant != 0 ? 1 : 0);
+    return (n <= cols + lags + 2 || k < 2 || dependent < 0 || dependent >= k) ? 1 : 0;
+}
+int gmb_ts_check_kpss(int n) { return n <= 1 ? 1 : 0; }
+int gmb_ts_check_qlr(const double* l_beta, int n) { return (!l_beta || n == 0) ? 1 : 0; }
+int gmb_ts_check_hmm(const double* lpi, int k, const double* lA, int na, const double* lE, int ne)
+{
+    if (!lpi || !lA || !lE || k < 1 || ne % k != 0 || na < k * k) return 1;
+    return (ne / k) < 1 ? 1 : 0;
+}
+int gmb_ts_check_hmm_fit(int n, int d, int k)
+{
+    return (n < k || d < 1 || k < 1 || k > 32 || d > 32) ? 1 : 0;
+}
 
 gmb_double_t* gmb_ts_rollautocorr(gmb_double_t* series, gmb_int_t n, gmb_int_t period, gmb_int_t lag, gmb_int_t* out_len) {
     if (!series || n < period || period < lag + 1 || lag < 1) { ts_err("Dati, finestra o lag non validi."); *out_len = 0; return NULL; }

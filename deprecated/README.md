@@ -1649,3 +1649,14 @@ espliciti, esposti da `gmb_tsf_check_*` (`gmb_ts_flat.c`/`.h`) e
 la facciata mappa gli status nelle stesse eccezioni. Originali già in
 `deprecated/commonlib/numerics/TimeSeries.cs` e `TimeSeriesNative.cs`. Verifica:
 `NumericsCBackedTests` + `NumericsPortedKernelsTests` 44/44; build standard verdi.
+
+## commonlib/numerics/ — validazioni modelli TimeSeries nel C
+
+`TimeSeries` delega al C le guardie di `Johansen`, `Dfgls`, `EngleGranger`, `Kpss`,
+`Qlr`, `HmmForward`, `HmmViterbi` e `HmmFit`: `gmb_ts_check_johansen`, `check_dfgls`,
+`check_engle_granger`, `check_kpss`, `check_qlr`, `check_hmm`, `check_hmm_fit`
+(`gmb_timeseries.c`) ritornano status espliciti, esposti da `gmb_tsf_check_*`
+(`gmb_ts_flat.c`/`.h`) e `TimeSeriesNative.Check*`; la facciata ritorna gli stessi
+valori neutrali (`NaN`/array vuoti) sui casi invalidi. Originali già in
+`deprecated/commonlib/numerics/TimeSeries.cs` e `TimeSeriesNative.cs`. Verifica:
+`NumericsCBackedTests` + `NumericsPortedKernelsTests` 45/45; build standard verdi.

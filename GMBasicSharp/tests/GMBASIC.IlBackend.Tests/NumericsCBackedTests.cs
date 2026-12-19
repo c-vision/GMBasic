@@ -733,6 +733,28 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void TimeSeries_Model_Validation_Guards_Are_In_C()
+    {
+        var joh = CommonLib.Numerics.Johansen([], 0);
+        Assert.Empty(joh.EigenValues);
+        Assert.Equal(0, joh.Observations);
+        Assert.True(double.IsNaN(CommonLib.Numerics.Dfgls([1.0, 2.0, 3.0], 1, 0).Statistic));
+        var eg = CommonLib.Numerics.EngleGranger([[1.0]], 0, 0, 0);
+        Assert.True(double.IsNaN(eg.Statistic));
+        var kpss = CommonLib.Numerics.Kpss([1.0], 1, 0);
+        Assert.True(double.IsNaN(kpss.Statistic));
+        Assert.Equal(1, kpss.Observations);
+        var qlr = CommonLib.Numerics.Qlr(0.0, [], 0.0);
+        Assert.True(double.IsNaN(qlr.QlrT));
+        Assert.Equal(-1, qlr.BestIndex);
+        Assert.True(double.IsNaN(CommonLib.Numerics.HmmForward([], [], [])));
+        Assert.Empty(CommonLib.Numerics.HmmViterbi([], [], []));
+        var fit = CommonLib.Numerics.HmmFit([], 1, 10);
+        Assert.Empty(fit.Pi);
+        Assert.True(double.IsNaN(fit.LogLikelihood));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

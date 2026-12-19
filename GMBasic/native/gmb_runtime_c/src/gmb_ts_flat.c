@@ -17,6 +17,13 @@ int gmb_tsf_check_rolling(const double* data, int n, int window, int min_window,
 int gmb_tsf_check_rolling2(const double* x, int nx, const double* y, int ny, int window, int min_window, int check_equal) { return gmb_ts_check_rolling2(x, nx, y, ny, window, min_window, check_equal); }
 int gmb_tsf_check_rolling_lag(const double* data, int n, int window, int lag) { return gmb_ts_check_rolling_lag(data, n, window, lag); }
 int gmb_tsf_check_fraction(double q) { return gmb_stats_check_fraction(q); }
+int gmb_tsf_check_johansen(int n_obs, int k, int lags) { return gmb_ts_check_johansen(n_obs, k, lags); }
+int gmb_tsf_check_dfgls(int n, int lags, int deterministic) { return gmb_ts_check_dfgls(n, lags, deterministic); }
+int gmb_tsf_check_engle_granger(int n, int k, int dependent, int lags, int with_constant) { return gmb_ts_check_engle_granger(n, k, dependent, lags, with_constant); }
+int gmb_tsf_check_kpss(int n) { return gmb_ts_check_kpss(n); }
+int gmb_tsf_check_qlr(const double* l_beta, int n) { return gmb_ts_check_qlr(l_beta, n); }
+int gmb_tsf_check_hmm(const double* lpi, int k, const double* lA, int na, const double* lE, int ne) { return gmb_ts_check_hmm(lpi, k, lA, na, lE, ne); }
+int gmb_tsf_check_hmm_fit(int n, int d, int k) { return gmb_ts_check_hmm_fit(n, d, k); }
 
 gmb_double_t* gmb_tsf_moving_average(gmb_double_t* data, gmb_int_t n, gmb_int_t window, gmb_int_t* out_len) {
     return gmb_ts_moving_average(data, n, window, out_len);

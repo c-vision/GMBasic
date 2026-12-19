@@ -109,6 +109,13 @@ int gmb_tsf_check_rolling(const double* data, int n, int window, int min_window,
 int gmb_tsf_check_rolling2(const double* x, int nx, const double* y, int ny, int window, int min_window, int check_equal);
 int gmb_tsf_check_rolling_lag(const double* data, int n, int window, int lag);
 int gmb_tsf_check_fraction(double q);
+int gmb_tsf_check_johansen(int n_obs, int k, int lags);
+int gmb_tsf_check_dfgls(int n, int lags, int deterministic);
+int gmb_tsf_check_engle_granger(int n, int k, int dependent, int lags, int with_constant);
+int gmb_tsf_check_kpss(int n);
+int gmb_tsf_check_qlr(const double* l_beta, int n);
+int gmb_tsf_check_hmm(const double* lpi, int k, const double* lA, int na, const double* lE, int ne);
+int gmb_tsf_check_hmm_fit(int n, int d, int k);
 
 /* Errore dell'ultima chiamata (stringa nel runtime; valida finché non viene sovrascritta). */
 const char*   gmb_tsf_last_error(void);

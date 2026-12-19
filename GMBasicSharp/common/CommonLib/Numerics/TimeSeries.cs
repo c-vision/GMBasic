@@ -601,9 +601,7 @@ public static partial class Numerics
     {
         var nObs = Y.Length;
         var k = nObs > 0 ? Y[0].Length : 0;
-        var rows = nObs - lags - 1;
-        var cc = k * lags + 1;
-        if (k < 1 || k > 32 || lags < 0 || rows <= k + cc)
+        if (TimeSeriesNative.CheckJohansen(nObs, k, lags) != 0)
             return (Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), 0, lags);
         return TimeSeriesNative.Johansen(Y, lags);
     }
@@ -617,8 +615,7 @@ public static partial class Numerics
         Dfgls(double[] series, int lags, int deterministic)
     {
         var n = series.Length;
-        var nd = deterministic == 1 ? 2 : 1;
-        if (n <= nd + lags + 4)
+        if (TimeSeriesNative.CheckDfgls(n, lags, deterministic) != 0)
             return (double.NaN, lags, 0, deterministic, double.NaN);
         return TimeSeriesNative.Dfgls(series, lags, deterministic);
     }
@@ -629,7 +626,7 @@ public static partial class Numerics
         var n = Y.Length;
         var k = n > 0 ? Y[0].Length : 0;
         var cols = (k - 1) + (withConstant != 0 ? 1 : 0);
-        if (n <= cols + lags + 2 || k < 2 || dependent < 0 || dependent >= k)
+        if (TimeSeriesNative.CheckEngleGranger(n, k, dependent, lags, withConstant) != 0)
             return (double.NaN, lags, 0, cols, withConstant);
         return TimeSeriesNative.EngleGranger(Y, dependent, lags, withConstant);
     }
@@ -641,14 +638,14 @@ public static partial class Numerics
         Kpss(double[] series, int bandwidth, int deterministic)
     {
         var n = series.Length;
-        if (n <= 1)
+        if (TimeSeriesNative.CheckKpss(n) != 0)
             return (double.NaN, 0, n, deterministic, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN);
         return TimeSeriesNative.Kpss(series, bandwidth, deterministic);
     }
 
     public static (double QlrT, double QlrTilde, int BestIndex) Qlr(double l0, double[] lBeta, double kappaHat)
     {
-        if (lBeta == null || lBeta.Length == 0) return (double.NaN, double.NaN, -1);
+        if (TimeSeriesNative.CheckQlr(lBeta, lBeta?.Length ?? 0) != 0) return (double.NaN, double.NaN, -1);
         return TimeSeriesNative.Qlr(l0, lBeta, kappaHat);
     }
 
@@ -656,32 +653,32 @@ public static partial class Numerics
 
     public static double HmmForward(double[] lpi, double[] lA, double[] lE)
     {
+        if (TimeSeriesNative.CheckHmm(lpi, lpi?.Length ?? 0, lA, lA?.Length ?? 0, lE, lE?.Length ?? 0) != 0)
+            return double.NaN;
         var K = lpi.Length;
-        if (K < 1 || lE.Length % K != 0 || lA.Length < K * K) return double.NaN;
         var n = lE.Length / K;
-        if (n < 1) return double.NaN;
         return TimeSeriesNative.HmmForward(lpi, lA, lE, K, n);
     }
 
     public static double[] HmmViterbi(double[] lpi, double[] lA, double[] lE)
     {
+        if (TimeSeriesNative.CheckHmm(lpi, lpi?.Length ?? 0, lA, lA?.Length ?? 0, lE, lE?.Length ?? 0) != 0)
+            return Array.Empty<double>();
         var K = lpi.Length;
-        if (K < 1 || lE.Length % K != 0 || lA.Length < K * K) return Array.Empty<double>();
         var n = lE.Length / K;
-        if (n < 1) return Array.Empty<double>();
         return TimeSeriesNative.HmmViterbi(lpi, lA, lE, K, n);
     }
 
     public static (double[] Pi, double[] A, double[] Means, double[] Covs, double LogLikelihood)
         HmmFit(double[][] X, int nStates, int nIter)
     {
-        var n = X.Length;
-        var d = n > 0 ? X[0].Length : 0;
+        var n = X?.Length ?? 0;
+        var d = n > 0 ? X![0].Length : 0;
         var K = nStates;
-        if (X == null || n < K || d < 1 || K < 1 || K > 32 || d > 32)
+        if (TimeSeriesNative.CheckHmmFit(n, d, K) != 0)
             return (Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), double.NaN);
         if (nIter < 1) nIter = 100;
-        return TimeSeriesNative.HmmFit(X, K, nIter);
+        return TimeSeriesNative.HmmFit(X!, K, nIter);
     }
 
 
