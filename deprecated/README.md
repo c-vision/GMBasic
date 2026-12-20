@@ -1868,3 +1868,12 @@ archiviato, nuovo archivio `deprecated/commonlib/crypto/CryptoNative.cs`. Verifi
 `deprecated/commonlib/screens/PaletteManager.cs` e `deprecated/commonlib/env/EnvFile.cs`,
 nuovi archivi `PaletteNative.cs` e `EnvFileNative.cs`. Verifica:
 `PaletteManagerCBackedTests` + `EnvFileCBackedTests` 2/2; build standard verdi.
+
+## commonlib/compression/ — validazione percorsi ZIP e filtro sorgenti nel runtime C
+
+`CompressionUtils.CreateZip/ExtractZip` non usano più `string.IsNullOrWhiteSpace` in managed:
+nuovo `gmb_compress_path_blank` (`gmb_compress.c`/`.h`, usato anche da `gmb_zip_create` come
+unica fonte) esposto da `NativeCompress.PathBlank`; il filtro delle sorgenti vuote/whitespace
+è rimosso da `CreateZip` perché `gmb_zip_create` già salta le sorgenti vuote. Originale
+`CompressionUtils.cs` già archiviato, nuovo `deprecated/commonlib/compression/NativeCompress.cs`.
+Verifica: `CompressionCBackedTests` 2/2; build standard verdi.

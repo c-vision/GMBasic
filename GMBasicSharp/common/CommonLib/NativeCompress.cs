@@ -53,6 +53,11 @@ public static class NativeCompress
     [DllImport(Lib, EntryPoint = "gmb_compress_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void CompressFree(IntPtr p);
 
+    [DllImport(Lib, EntryPoint = "gmb_compress_path_blank", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int PathBlankNative([MarshalAs(UnmanagedType.LPUTF8Str)] string? path);
+
+    internal static bool PathBlank(string? path) => PathBlankNative(path) != 0;
+
     [DllImport(Lib, EntryPoint = "gmb_zip_create", CallingConvention = CallingConvention.Cdecl)]
     private static extern int ZipCreateNative([MarshalAs(UnmanagedType.LPUTF8Str)] string dest,
         IntPtr[] sources, int count);

@@ -338,6 +338,13 @@ static int gmb_zip_walk(const char* path, char*** arr, int* count, int* cap, int
     return -1;
 }
 
+int gmb_compress_path_blank(const char* path)
+{
+    if (!path) return 1;
+    while (*path == ' ' || *path == '\t' || *path == '\r' || *path == '\n') path++;
+    return *path == '\0' ? 1 : 0;
+}
+
 int gmb_zip_create(const char* dest, char* const* sources, int nsources) {
     char** files = NULL;
     int count = 0, cap = 0;
@@ -351,7 +358,7 @@ int gmb_zip_create(const char* dest, char* const* sources, int nsources) {
     int i;
     int rc = -1;
 
-    if (!dest || !*dest || !sources || nsources <= 0) return -1;
+    if (gmb_compress_path_blank(dest) != 0 || !sources || nsources <= 0) return -1;
 
     /* 1) raccolta: file e cartelle ricorsivamente; sorgente assente = ERRORE */
     for (i = 0; i < nsources; i++) {

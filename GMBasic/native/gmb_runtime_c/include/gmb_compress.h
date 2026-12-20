@@ -62,6 +62,8 @@ int gmb_zip_foreach_mem(const unsigned char* data, size_t len,
  * `canonical`, oppure -1 se sconosciuto. */
 int gmb_compress_algo_code(const char* algo, char* canonical, size_t cap);
 unsigned char* gmb_compress_named(const char* algo, const unsigned char* data, size_t len, size_t* out_len);
+/* 1 se path è null o solo whitespace (validazione destinazioni ZIP lato C). */
+int gmb_compress_path_blank(const char* path);
 
 #ifdef __cplusplus
 }

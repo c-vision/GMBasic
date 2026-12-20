@@ -47,7 +47,8 @@ public class CompressionCBackedTests
             File.WriteAllText(Path.Combine(src, "a.txt"), "contenuto-a");
             File.WriteAllText(Path.Combine(src, "sub", "b.txt"), "contenuto-b");
             var zip = Path.Combine(dir, "out", "arc.zip");
-            Assert.True(CommonLib.CompressionUtils.CreateZip(zip, [src]));
+            Assert.Throws<ArgumentException>(() => CommonLib.CompressionUtils.CreateZip("   ", [src]));
+            Assert.True(CommonLib.CompressionUtils.CreateZip(zip, ["  ", "", src]));
             Assert.True(File.Exists(zip));
 
             var listing = CommonLib.CompressionUtils.ListZip(zip);
@@ -55,6 +56,7 @@ public class CompressionCBackedTests
             Assert.Contains("sub/b.txt", listing);
 
             var outDir = Path.Combine(dir, "extract");
+            Assert.Throws<ArgumentException>(() => CommonLib.CompressionUtils.ExtractZip(zip, "   "));
             Assert.True(CommonLib.CompressionUtils.ExtractZip(zip, outDir));
             Assert.Equal("contenuto-a", File.ReadAllText(Path.Combine(outDir, "a.txt")));
             Assert.Equal("contenuto-b", File.ReadAllText(Path.Combine(outDir, "sub", "b.txt")));
