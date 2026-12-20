@@ -126,6 +126,8 @@ public class CryptoCBackedTests
         Assert.True(both[0].IsPrivate);
         Assert.False(both[1].IsPrivate);
         Assert.Throws<ArgumentException>(() => CryptoUtils.ImportKeyFromPem("non-pem"));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.ImportKeyFromPem(""));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.ImportKeyFromPem("   "));
         Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("DSA"));
         Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("RSA", 1024));
         Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("ECDSA", null, "curva-non-esiste"));

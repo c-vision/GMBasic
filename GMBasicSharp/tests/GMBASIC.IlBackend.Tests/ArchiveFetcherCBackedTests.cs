@@ -21,6 +21,7 @@ public class ArchiveFetcherCBackedTests
             var sha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
             Assert.True(CommonLib.ArchiveFetcher.VerifySha256(path, sha));
             Assert.True(CommonLib.ArchiveFetcher.VerifySha256(path, sha.ToUpperInvariant()));
+            Assert.True(CommonLib.ArchiveFetcher.VerifySha256(path, "  " + sha.ToUpperInvariant() + "  "));
             Assert.True(CommonLib.ArchiveFetcher.VerifySha256(path, ""));
             Assert.False(CommonLib.ArchiveFetcher.VerifySha256(path, new string('0', 64)));
             Assert.False(CommonLib.ArchiveFetcher.VerifySha256(path + ".missing", sha));

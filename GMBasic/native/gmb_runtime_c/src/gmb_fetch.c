@@ -251,10 +251,19 @@ int gmb_fetch_verify_file(const char* path, const char* sha256, long long size)
     long long got = fetch_file_size(path);
     if (got < 0) return 0;
     if (size > 0 && got != size) return 0;
-    if (sha256 && sha256[0]) {
-        char hex[65];
-        if (!gmb_sha256_file_hex(path, hex, sizeof hex)) return 0;
-        if (!fetch_hex_eq(hex, sha256)) return 0;
+    if (sha256) {
+        while (*sha256 == ' ' || *sha256 == '\t' || *sha256 == '\r' || *sha256 == '\n') sha256++;
+        const char* end = sha256 + strlen(sha256);
+        while (end > sha256 && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r' || end[-1] == '\n')) end--;
+        if (end > sha256) {
+            if (end - sha256 != 64) return 0;
+            char want[65];
+            memcpy(want, sha256, 64);
+            want[64] = '\0';
+            char hex[65];
+            if (!gmb_sha256_file_hex(path, hex, sizeof hex)) return 0;
+            if (!fetch_hex_eq(hex, want)) return 0;
+        }
     }
     return 1;
 }

@@ -34,5 +34,8 @@ public class PaletteManagerCBackedTests
         Assert.Throws<ArgumentNullException>(() => PaletteManager.RegisterPalette(null!, custom));
         Assert.Throws<ArgumentException>(() => PaletteManager.RegisterPalette("   ", custom));
         Assert.Throws<ArgumentNullException>(() => PaletteManager.RegisterPalette("X", null!));
+        Assert.Throws<ArgumentNullException>(() => PaletteManager.GetPalette(null!));
+        Assert.Throws<KeyNotFoundException>(() => PaletteManager.GetPalette("   "));
+        Assert.False(PaletteManager.TryGetPalette("   ", out _));
     }
 }

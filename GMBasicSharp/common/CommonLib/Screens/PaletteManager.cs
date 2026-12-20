@@ -35,7 +35,7 @@ public static class PaletteManager
     /// <summary>Recupera una palette dal registro per nome (case-insensitive).</summary>
     public static byte[][] GetPalette(string name)
     {
-        ArgumentNullException.ThrowIfNull(name);
+        if (PaletteNative.NameStatus(name) == 1) throw new ArgumentNullException(nameof(name));
         if (TryRead(name, out var palette)) return palette!;
         throw new KeyNotFoundException($"Nessuna palette con nome '{name}' è stata trovata nel registro.");
     }
@@ -43,7 +43,7 @@ public static class PaletteManager
     /// <summary>Tentativo di recupero palette senza eccezioni.</summary>
     public static bool TryGetPalette(string name, out byte[][]? palette)
     {
-        if (name is null) { palette = null; return false; }
+        if (PaletteNative.NameStatus(name) != 0) { palette = null; return false; }
         return TryRead(name, out palette);
     }
 

@@ -13,6 +13,7 @@ public class FileUploadTests
         Assert.True(FileUpload.HasAllowedExtension("photo.PNG", new[] { "png", "jpg" }));
         Assert.False(FileUpload.HasAllowedExtension("evil.exe", new[] { "png", "jpg" }));
         Assert.False(FileUpload.HasAllowedExtension("noext", new[] { "txt" }));
+        Assert.False(FileUpload.HasAllowedExtension("x.png", []));
     }
 
     [Fact]

@@ -144,13 +144,13 @@ public sealed class HttpClientHelper
             var cookieHeader = cookieJar?.GetCookieHeader();
             var native = new HttpNative.Options
             {
-                Method = AllocUtf8(string.IsNullOrEmpty(options.Method) ? "GET" : options.Method),
+                Method = AllocUtf8(options.Method),
                 Body = bodyPtr,
                 BodyLen = payload is null ? 0UL : (ulong)payload.Length,
                 HeaderNames = headerNamesPtr,
                 HeaderValues = headerValuesPtr,
                 HeaderCount = count,
-                TimeoutMs = options.Timeout > 0 ? options.Timeout : 30000,
+                TimeoutMs = options.Timeout,
                 UseCookies = 0,
                 Username = AllocUtf8(options.Username),
                 Password = AllocUtf8(options.Password),

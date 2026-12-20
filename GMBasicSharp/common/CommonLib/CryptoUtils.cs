@@ -159,9 +159,7 @@ public static class CryptoUtils
 
     public static CryptoKey[] ImportKeyFromPem(string pemData)
     {
-        if (string.IsNullOrWhiteSpace(pemData))
-            throw new ArgumentException("No valid key found in PEM data.");
-        var rc = CryptoNative.ImportPemList(pemData, out var list);
+        var rc = CryptoNative.ImportPemList(pemData ?? "", out var list);
         if (rc < 0) throw new ArgumentException("Invalid or unsupported PEM format.");
         if (list.Pems.Length == 0) throw new ArgumentException("No valid key found in PEM data.");
         var result = new CryptoKey[list.Pems.Length];

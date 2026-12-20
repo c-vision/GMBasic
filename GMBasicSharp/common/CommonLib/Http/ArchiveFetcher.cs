@@ -42,7 +42,7 @@ public static class ArchiveFetcher
     public static bool VerifySha256(string path, string? expectedSha)
     {
         if (string.IsNullOrEmpty(expectedSha)) return true;
-        return ArchiveNative.FetchVerifyFile(path, expectedSha.Trim(), 0) != 0;
+        return ArchiveNative.FetchVerifyFile(path, expectedSha, 0) != 0;
     }
 
     /// <summary>Estrae un archivio in destDir. Formati: .zip, .tar.gz/.tgz, .tar, .gz (singolo file).

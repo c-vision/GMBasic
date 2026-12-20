@@ -1918,3 +1918,17 @@ suffisso `.tar.gz` in `ArchiveFetcher` non usano più `string.EndsWith` managed.
 in `deprecated/commonlib/media/`, `http/` e `text/StringUtilsNative.cs`. Verifica:
 `MediaCBackedTests` + `ArchiveFetcherCBackedTests` + `StringUtilsCBackedTests` 7/7; build
 standard verdi.
+
+## commonlib/http+crypto+screens/ — guardie residue HttpClient/FileUpload/Archive/Palette/Crypto nel C
+
+`HttpClientHelper` non normalizza più `Method`/`Timeout` in managed: il runtime C
+(`gmb_net_http_request_impl`) già applica i default `GET`/`30000`. `FileUpload.HasAllowedExtension`
+lascia a `gmb_upload_allowed_extension` il caso lista vuota (nessun ritorno anticipato managed).
+`gmb_fetch_verify_file` (`gmb_fetch.c`) fa trim dello sha256 atteso (64 hex dopo trim, vuoto →
+skip hash), quindi `ArchiveFetcher.VerifySha256` non chiama più `.Trim()` in managed (resta solo
+il fast-path `IsNullOrEmpty`). `PaletteManager.GetPalette/TryGetPalette` usano
+`PaletteNative.NameStatus` invece di `ThrowIfNull`/`is null` managed. `CryptoUtils.ImportKeyFromPem`
+non pre-controlla più `IsNullOrWhiteSpace`: `gmb_crypto_import_pem_list` ritorna lista vuota per
+input vuoto/whitespace. Originali già in `deprecated/commonlib/http/`, `screens/`, `crypto/`.
+Verifica: `PaletteManagerCBackedTests` + `FileUploadTests` + `ArchiveFetcherCBackedTests` +
+`CryptoCBackedTests` + `HttpClientCBackedTests` 16/16; build standard verdi.

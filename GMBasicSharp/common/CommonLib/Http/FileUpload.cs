@@ -19,16 +19,18 @@ public static class FileUpload
     public static bool HasAllowedExtension(string fileName, IEnumerable<string> allowedExtensions)
     {
         var list = allowedExtensions.ToList();
-        if (list.Count == 0) return false;
         var ptrs = new List<IntPtr>(list.Count);
         var arrayPtr = IntPtr.Zero;
         try
         {
             foreach (var ext in list)
                 ptrs.Add(Marshal.StringToCoTaskMemUTF8(ext ?? ""));
-            arrayPtr = Marshal.AllocHGlobal(IntPtr.Size * ptrs.Count);
-            for (var i = 0; i < ptrs.Count; i++)
-                Marshal.WriteIntPtr(arrayPtr, i * IntPtr.Size, ptrs[i]);
+            if (ptrs.Count > 0)
+            {
+                arrayPtr = Marshal.AllocHGlobal(IntPtr.Size * ptrs.Count);
+                for (var i = 0; i < ptrs.Count; i++)
+                    Marshal.WriteIntPtr(arrayPtr, i * IntPtr.Size, ptrs[i]);
+            }
             return HttpNative.UploadAllowedExtension(fileName ?? "", arrayPtr, ptrs.Count) != 0;
         }
         finally
