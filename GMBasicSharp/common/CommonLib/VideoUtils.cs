@@ -8,8 +8,8 @@ namespace CommonLib;
 
 public static class VideoUtils
 {
-    public static bool HasY4mExt(string? path) =>
-        !string.IsNullOrEmpty(path) && path.EndsWith(".y4m", StringComparison.OrdinalIgnoreCase);
+    public static bool HasY4mExt(string? path)
+        => StringUtilsNative.EndsWith(path, ".y4m") != 0;
 
     public static bool TryReadY4mInfo(string path, out int w, out int h, out int fps, out int frames, out string error)
     {

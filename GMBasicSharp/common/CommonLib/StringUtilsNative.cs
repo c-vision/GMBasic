@@ -76,6 +76,10 @@ internal static class StringUtilsNative
     private static extern IntPtr PadcRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string? s, long width,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? pad);
 
+    [DllImport(Lib, EntryPoint = "gmb_str_abi_endswith", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int EndsWith([MarshalAs(UnmanagedType.LPUTF8Str)] string? s,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? suffix);
+
     [DllImport(Lib, EntryPoint = "gmb_str_abi_pad_or_truncate", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr PadOrTruncateRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string? s, long length,
         out int status);

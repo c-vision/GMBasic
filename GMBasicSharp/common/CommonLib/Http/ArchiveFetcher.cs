@@ -65,7 +65,7 @@ public static class ArchiveFetcher
         Directory.CreateDirectory(tmp);
         try
         {
-            var suffix = url.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase)
+            var suffix = StringUtilsNative.EndsWith(url, ".tar.gz") != 0
                 ? ".tar.gz" : Path.GetExtension(new Uri(url).AbsolutePath);
             var archivePath = Path.Combine(tmp, "archive" + suffix);
             await DownloadAsync(http, url, archivePath, progress, ct).ConfigureAwait(false);

@@ -93,6 +93,15 @@ gmb_int_t gmb_str_abi_count(const char* s, const char* value) {
     return r;
 }
 
+int gmb_str_abi_endswith(const char* s, const char* suffix) {
+    gmb_string_t a = gmb_string_alloc(s ? s : "");
+    gmb_string_t b = gmb_string_alloc(suffix ? suffix : "");
+    int r = gmb_str_endswith(a, b) ? 1 : 0;
+    gmb_string_free(&a);
+    gmb_string_free(&b);
+    return r;
+}
+
 char* gmb_str_abi_padc(const char* s, gmb_int_t width, const char* pad) {
     gmb_string_t a = gmb_string_alloc(s ? s : "");
     gmb_string_t b = gmb_string_alloc(pad ? pad : "");

@@ -48,6 +48,8 @@ public class MediaCBackedTests
             Assert.False(ImageUtils.TryReadPng(Path.Combine(dir, "missing.png"), out _, out _, out _, out var eMissing));
             Assert.Equal("[AI Image: file not found]", eMissing);
             Assert.False(ImageUtils.HasPngExt("x.jpg"));
+            Assert.False(ImageUtils.HasPngExt(null));
+            Assert.True(ImageUtils.HasPngExt("x.PNG"));
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
@@ -93,6 +95,8 @@ public class MediaCBackedTests
             Assert.False(VideoUtils.TryReadY4mInfo(Path.Combine(dir, "missing.y4m"), out _, out _, out _, out _, out var eMiss));
             Assert.Equal("[AI Video: file not found]", eMiss);
             Assert.False(VideoUtils.HasY4mExt("clip.mp4"));
+            Assert.False(VideoUtils.HasY4mExt(null));
+            Assert.True(VideoUtils.HasY4mExt("clip.Y4M"));
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }

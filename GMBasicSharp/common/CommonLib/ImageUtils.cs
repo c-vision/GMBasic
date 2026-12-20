@@ -12,10 +12,7 @@ public static class ImageUtils
     public const int EmbedGrid = 8;
 
     public static bool HasPngExt(string? path)
-    {
-        if (string.IsNullOrEmpty(path) || path.Length < 4) return false;
-        return path.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
-    }
+        => StringUtilsNative.EndsWith(path, ".png") != 0;
 
     /// <summary>Encode RGBA → byte PNG (8-bit RGBA, filtro 0). Usato anche per scrivere file.</summary>
     public static byte[] EncodePng(byte[] rgba, int w, int h)

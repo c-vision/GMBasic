@@ -1908,3 +1908,13 @@ candidati e alias) e di `FileSystemUtils` (metadati, enumerazioni, user data pat
 restano host solo le API .NET di lettura/metadati (`File.ReadAllText`, `File.GetLastWriteTime`,
 `Directory.GetFiles`, `File.Delete` best-effort). Originali già in `deprecated/commonlib/`.
 Verifica: `FileSystemUtilsCBackedTests` + `LibsResolverCBackedTests` 5/5; build standard verdi.
+
+## commonlib/text/ — suffix case-insensitive (`gmb_str_endswith`) nel runtime C
+
+Nuovo wrapper `gmb_str_abi_endswith` (`gmb_string_abi.c`/`.h`) sul kernel esistente
+`gmb_str_endswith` (`gmb_strings.c`, case-insensitive) esposto da
+`StringUtilsNative.EndsWith`. `ImageUtils.HasPngExt`, `VideoUtils.HasY4mExt` e la scelta del
+suffisso `.tar.gz` in `ArchiveFetcher` non usano più `string.EndsWith` managed. Originali già
+in `deprecated/commonlib/media/`, `http/` e `text/StringUtilsNative.cs`. Verifica:
+`MediaCBackedTests` + `ArchiveFetcherCBackedTests` + `StringUtilsCBackedTests` 7/7; build
+standard verdi.
