@@ -867,7 +867,7 @@ static void trie_mirror_word(gmb_collection_t* c, const char* s)
 int gmb_coll_trie_add(int64_t h, const char* s)
 {
     gmb_collection_t* c = coll_get(h);
-    if (!c || !s || c->type_code != 11) return 0;
+    if (!c || !s || !*s || c->type_code != 11) return 0;
     int is_new = trie_insert(c, s);
     if (is_new)
     {
@@ -882,20 +882,22 @@ int gmb_coll_trie_add(int64_t h, const char* s)
 int gmb_coll_trie_contains(int64_t h, const char* s)
 {
     gmb_collection_t* c = coll_get(h);
-    if (!c || !s || c->type_code != 11 || !c->trie) return 0;
+    if (!c || !s || !*s || c->type_code != 11 || !c->trie) return 0;
     gmb_trie_node_t* n = trie_seek(c->trie, s);
     return (n && n->is_word) ? -1 : 0;
 }
 int gmb_coll_trie_startswith(int64_t h, const char* prefix)
 {
     gmb_collection_t* c = coll_get(h);
-    if (!c || !prefix || c->type_code != 11 || !c->trie) return 0;
+    if (!c || c->type_code != 11) return 0;
+    if (!prefix || !*prefix) return -1;
+    if (!c->trie) return 0;
     return trie_seek(c->trie, prefix) ? -1 : 0;
 }
 int gmb_coll_trie_remove(int64_t h, const char* s)
 {
     gmb_collection_t* c = coll_get(h);
-    if (!c || !s || c->type_code != 11 || !c->trie) return 0;
+    if (!c || !s || !*s || c->type_code != 11 || !c->trie) return 0;
     gmb_trie_node_t* n = trie_seek(c->trie, s);
     if (n && n->is_word) {
         n->is_word = 0;

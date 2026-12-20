@@ -31,28 +31,16 @@ public class Trie
     public IReadOnlyList<string> Words => CollectionsNative.TrieWords(_handle);
 
     public bool Add(string word)
-    {
-        if (string.IsNullOrEmpty(word)) return false;
-        return CollectionsNative.TrieAdd(_handle, word) != 0;
-    }
+        => CollectionsNative.TrieAdd(_handle, word) != 0;
 
     public bool Contains(string word)
-    {
-        if (string.IsNullOrEmpty(word)) return false;
-        return CollectionsNative.TrieContains(_handle, word) != 0;
-    }
+        => CollectionsNative.TrieContains(_handle, word) != 0;
 
     public bool Remove(string word)
-    {
-        if (string.IsNullOrEmpty(word)) return false;
-        return CollectionsNative.TrieRemove(_handle, word) != 0;
-    }
+        => CollectionsNative.TrieRemove(_handle, word) != 0;
 
     public bool StartsWith(string prefix)
-    {
-        if (string.IsNullOrEmpty(prefix)) return true;
-        return CollectionsNative.TrieStartsWith(_handle, prefix) != 0;
-    }
+        => CollectionsNative.TrieStartsWith(_handle, prefix) != 0;
 
     /// <summary>Tutte le stringhe contenute nel Trie (ordine DFS alfabetico).</summary>
     public IEnumerable<string> GetAllWords() => CollectionsNative.TrieFindAll(_handle, "");

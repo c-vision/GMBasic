@@ -62,6 +62,9 @@ public class CollectionsCBackedTests
         Assert.True(t.Add("car"));
         Assert.False(t.Add("car"));
         Assert.False(t.Add(""));
+        Assert.False(t.Contains(""));
+        Assert.False(t.Remove(""));
+        Assert.True(t.StartsWith(""));
         t.Add("cat");
         t.Add("dog");
         Assert.Equal(3, t.Count);
@@ -90,6 +93,7 @@ public class CollectionsCBackedTests
 
         t.Clear();
         Assert.Equal(0, t.Count);
+        Assert.True(t.StartsWith(""));
         Assert.False(t.StartsWith("ca"));
         Assert.Empty(t.Words);
     }

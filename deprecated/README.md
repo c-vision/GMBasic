@@ -1970,3 +1970,11 @@ find_pixel_by_title`, `gmb_winstmt_id`) ritorna `-1` per titolo/nome assente o v
 `Find` mappa in `null`. Originali già in `deprecated/commonlib/tui/TuiWindowManager.cs` e
 `graphics/GfxWindowManager.cs`. Verifica: `TuiWindowManagerCBackedTests` +
 `PixelWindowCBackedTests` 5/5; build standard verdi.
+
+## commonlib/collections/ — validazione stringhe vuote di Trie nel runtime C
+
+`gmb_coll_trie_add/contains/remove` (`gmb_collections.c`) rifiutano `s` null o vuoto;
+`gmb_coll_trie_startswith` ritorna vero (semanticamente valido) per prefisso null/vuoto
+anche su Trie vuoto. `Collections.Trie` rimuove i pre-check `string.IsNullOrEmpty` managed
+in `Add/Contains/Remove/StartsWith`. Originale già in `deprecated/commonlib/collections/Trie.cs`.
+Verifica: `CollectionsCBackedTests` 13/13 (inclusi vuoto/null e clear); build standard verdi.
