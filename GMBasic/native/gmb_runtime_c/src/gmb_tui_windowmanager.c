@@ -332,6 +332,8 @@ bool gmb_window_manager_has_status(const gmb_window_manager_t* m)
 void gmb_window_manager_sync_workarea(gmb_window_manager_t* m, int width, int height)
 {
     if (!m) return;
+    if (width < 1) width = 1;
+    if (height < 1) height = 1;
     m->work_area.w = width;
     m->work_area.h = height;
 }

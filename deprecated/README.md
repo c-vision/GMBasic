@@ -1932,3 +1932,13 @@ non pre-controlla più `IsNullOrWhiteSpace`: `gmb_crypto_import_pem_list` ritorn
 input vuoto/whitespace. Originali già in `deprecated/commonlib/http/`, `screens/`, `crypto/`.
 Verifica: `PaletteManagerCBackedTests` + `FileUploadTests` + `ArchiveFetcherCBackedTests` +
 `CryptoCBackedTests` + `HttpClientCBackedTests` 16/16; build standard verdi.
+
+## commonlib/tui+graphics/ — clamp area di lavoro e finestre pixel nel runtime C
+
+`gmb_window_manager_sync_workarea` (`gmb_tui_windowmanager.c`) clampa `width`/`height` a minimo 1
+(fonte unica): `TuiWindowManager.WorkArea/SyncWorkArea`, `GfxWindowManager.ScreenW/ScreenH` non
+applicano più `Math.Max(1, …)` in managed. `GfxWindowManager.AddWindow` non clampa più
+`w`/`h` a 16/24: `gmb_winstmt_define` (`gmb_tui_windowstmt.c`) già impone i minimi pixel.
+Originali già in `deprecated/commonlib/tui/TuiWindowManager.cs` e
+`graphics/GfxWindowManager.cs`. Verifica: `PixelWindowCBackedTests` +
+`TuiWindowManagerCBackedTests` 5/5 (incluso test finestra/clamp); build standard verdi.

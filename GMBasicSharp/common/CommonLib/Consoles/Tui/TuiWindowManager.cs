@@ -329,17 +329,15 @@ public class WindowManager
     public ScreenRect WorkArea
     {
         get { var r = new int[4]; CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_work_area4(_c, r); return new(r[0], r[1], r[2], r[3]); }
-        set => CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_sync_workarea(_c, Math.Max(1, value.W), Math.Max(1, value.H));
+        set => CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_sync_workarea(_c, value.W, value.H);
     }
 
     /// <summary>Sincronizza l'area di lavoro con le dimensioni REALI del buffer di render.</summary>
     public void SyncWorkArea(int width, int height)
     {
         var r = new int[4]; CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_work_area4(_c, r);
-        var w = Math.Max(1, width);
-        var h = Math.Max(1, height);
-        if (r[2] != w || r[3] != h)
-            CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_sync_workarea(_c, w, h);
+        if (r[2] != width || r[3] != height)
+            CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_sync_workarea(_c, width, height);
     }
 
     public void SetStatusBar(string text)

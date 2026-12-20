@@ -71,6 +71,21 @@ public class PixelWindowCBackedTests
                 var resized = wm.Get(id2)!;
                 Assert.Equal(16, resized.W);
                 Assert.Equal(24, resized.H);
+                var tinyId = wm.AddWindow("tiny", "Tiny", 0, 0, 5, 5);
+                var tiny = wm.Get(tinyId)!;
+                Assert.Equal(16, tiny.W);
+                Assert.Equal(24, tiny.H);
+                wm.Close(tinyId);
+                var origW = wm.ScreenW;
+                var origH = wm.ScreenH;
+                try
+                {
+                    wm.ScreenW = 0;
+                    wm.ScreenH = -3;
+                    Assert.Equal(1, wm.ScreenW);
+                    Assert.Equal(1, wm.ScreenH);
+                }
+                finally { wm.ScreenW = origW; wm.ScreenH = origH; }
             }
             finally { wm.Close(id2); }
         }

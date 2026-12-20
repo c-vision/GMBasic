@@ -207,13 +207,13 @@ public sealed class GfxWindowManager
     public int ScreenW
     {
         get { var r = new int[4]; GfxWmNative.gmb_window_manager_work_area4(M, r); return r[2]; }
-        set => GfxWmNative.SyncWorkArea(Math.Max(1, value), ScreenH);
+        set => GfxWmNative.SyncWorkArea(value, ScreenH);
     }
 
     public int ScreenH
     {
         get { var r = new int[4]; GfxWmNative.gmb_window_manager_work_area4(M, r); return r[3]; }
-        set => GfxWmNative.SyncWorkArea(ScreenW, Math.Max(1, value));
+        set => GfxWmNative.SyncWorkArea(ScreenW, value);
     }
 
     public int CurrentDesktop => GfxWmNative.gmb_window_manager_current_desktop(M);
@@ -248,7 +248,7 @@ public sealed class GfxWindowManager
 
     public int AddWindow(string name, string title, int x, int y, int w, int h, bool shadow = true)
     {
-        var id = GfxWmNative.Define(name, title, x, y, Math.Max(16, w), Math.Max(24, h), shadow);
+        var id = GfxWmNative.Define(name, title, x, y, w, h, shadow);
         if (id < 0) return -1;
         GfxWmNative.gmb_window_manager_init_pixel(M, id);
         GfxWmNative.gmb_window_manager_raise(M, id);
