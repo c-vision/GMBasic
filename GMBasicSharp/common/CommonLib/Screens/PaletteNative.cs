@@ -21,6 +21,9 @@ internal static class PaletteNative
         catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
     }
 
+    [DllImport(Lib, EntryPoint = "gmb_color_palette_name_status", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int NameStatus([MarshalAs(UnmanagedType.LPUTF8Str)] string? name);
+
     [DllImport(Lib, EntryPoint = "gmb_color_palette_register", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int Register([MarshalAs(UnmanagedType.LPUTF8Str)] string name,
         byte[] rgb, int count);

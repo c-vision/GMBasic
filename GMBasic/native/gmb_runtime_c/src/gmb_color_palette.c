@@ -20,9 +20,16 @@ static int g_pal_inited = 0;
 static pal_entry_t* g_pals = NULL;
 static int g_pal_n = 0, g_pal_cap = 0;
 
+int gmb_color_palette_name_status(const char* name)
+{
+    if (!name) return 1;
+    while (*name == ' ' || *name == '\t' || *name == '\r' || *name == '\n' || *name == '\v' || *name == '\f') name++;
+    return *name == '\0' ? 2 : 0;
+}
+
 static int pal_set_unlocked(const char* name, const unsigned char* rgb, int count)
 {
-    if (!name || !*name || count < 0) return 0;
+    if (gmb_color_palette_name_status(name) != 0 || count < 0) return 0;
     if (count > 0 && !rgb) return 0;
     int idx = -1;
     for (int i = 0; i < g_pal_n; i++)

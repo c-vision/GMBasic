@@ -36,6 +36,8 @@ public class EnvFileCBackedTests
             EnvFile.Set(key4, "aggiunto", path);
             Assert.Equal("aggiunto", Environment.GetEnvironmentVariable(key4));
             Assert.Contains($"{key4}=aggiunto\n", File.ReadAllText(path));
+            Assert.Throws<ArgumentNullException>(() => EnvFile.Set(null!, "x", path));
+            Assert.Throws<ArgumentException>(() => EnvFile.Set("   ", "x", path));
             Environment.SetEnvironmentVariable(key4, null);
         }
         finally

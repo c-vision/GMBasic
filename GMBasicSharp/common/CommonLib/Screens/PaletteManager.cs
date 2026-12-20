@@ -13,7 +13,11 @@ public static class PaletteManager
     /// <summary>Registra una nuova palette (o aggiorna una esistente) nel registro globale.</summary>
     public static void RegisterPalette(string name, byte[][] data)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name, nameof(name));
+        switch (PaletteNative.NameStatus(name))
+        {
+            case 1: throw new ArgumentNullException(nameof(name));
+            case 2: throw new ArgumentException("Il nome della palette non può essere vuoto.", nameof(name));
+        }
         ArgumentNullException.ThrowIfNull(data, nameof(data));
         var flat = new byte[data.Length * 3];
         for (var i = 0; i < data.Length; i++)

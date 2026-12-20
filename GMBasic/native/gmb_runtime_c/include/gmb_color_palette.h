@@ -8,6 +8,8 @@
 extern "C" {
 #endif
 
+/* Validazione nome palette: 0 ok, 1 null, 2 vuoto/solo whitespace. */
+int gmb_color_palette_name_status(const char* name);
 /* Registra/sostituisce una palette (nome case-insensitive). rgb = count*3 byte.
  * Ritorna 1 ok, 0 errore. */
 int gmb_color_palette_register(const char* name, const unsigned char* rgb, int count);

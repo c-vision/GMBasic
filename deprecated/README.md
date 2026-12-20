@@ -1855,3 +1855,16 @@ costante); `CoreGetRandomBytes` usa `gmb_crypto_abi_random_status` per la guardi
 esposti da `CryptoNative.ConstantTimeEqualLen/RandomStatus`. Originale `CryptoUtils.cs` già
 archiviato, nuovo archivio `deprecated/commonlib/crypto/CryptoNative.cs`. Verifica:
 `CryptoCBackedTests` 5/5; build standard verdi.
+
+## commonlib/screens+env/ — validazione nome palette e chiave .env nel runtime C
+
+`PaletteManager.RegisterPalette` e `EnvFile.Set` non usano più
+`ArgumentException.ThrowIfNullOrWhiteSpace` in managed: `gmb_color_palette_name_status`
+(`gmb_color_palette.c`/`.h`) e `gmb_envfile_key_status` (`gmb_envfile_abi.c`/`.h`) ritornano
+`1` (null) / `2` (vuoto o soli whitespace) e le facciate mappano nelle stesse
+`ArgumentNullException`/`ArgumentException`; anche `pal_set_unlocked` e
+`gmb_envfile_set_value` usano gli stessi helper come unica fonte. Esposti da
+`PaletteNative.NameStatus` e `EnvFileNative.KeyStatus`. Originali già in
+`deprecated/commonlib/screens/PaletteManager.cs` e `deprecated/commonlib/env/EnvFile.cs`,
+nuovi archivi `PaletteNative.cs` e `EnvFileNative.cs`. Verifica:
+`PaletteManagerCBackedTests` + `EnvFileCBackedTests` 2/2; build standard verdi.

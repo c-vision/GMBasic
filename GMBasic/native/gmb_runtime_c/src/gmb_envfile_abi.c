@@ -135,8 +135,14 @@ void gmb_envfile_free_pairs(gmb_envfile_pair_t* pairs, int count) {
     free(pairs);
 }
 
+int gmb_envfile_key_status(const char* key) {
+    if (!key) return 1;
+    while (*key && env_is_space((unsigned char)*key)) key++;
+    return *key == '\0' ? 2 : 0;
+}
+
 int gmb_envfile_set_value(const char* path, const char* key, const char* value) {
-    if (!path || !key || !value || !*key) return -1;
+    if (!path || !value || gmb_envfile_key_status(key) != 0) return -1;
     char* buf = NULL;
     size_t len = 0, pos = 0;
     int existed = 1;

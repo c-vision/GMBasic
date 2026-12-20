@@ -21,6 +21,9 @@ typedef struct gmb_envfile_pair {
 int  gmb_envfile_parse_file(const char* path, gmb_envfile_pair_t** out_pairs, int* out_count);
 void gmb_envfile_free_pairs(gmb_envfile_pair_t* pairs, int count);
 
+/* Validazione chiave env: 0 ok, 1 null, 2 vuota/solo whitespace. */
+int  gmb_envfile_key_status(const char* key);
+
 /* Aggiorna/inserisce `key=value` in `path` (UTF-8, fine riga \n). Ritorna 0 su successo, -1 su errore. */
 int  gmb_envfile_set_value(const char* path, const char* key, const char* value);
 

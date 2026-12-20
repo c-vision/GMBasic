@@ -31,5 +31,8 @@ public class PaletteManagerCBackedTests
         var overwritten = PaletteManager.GetPalette("MyPal");
         Assert.Single(overwritten);
         Assert.Equal(new byte[] { 9, 8, 7 }, overwritten[0]);
+        Assert.Throws<ArgumentNullException>(() => PaletteManager.RegisterPalette(null!, custom));
+        Assert.Throws<ArgumentException>(() => PaletteManager.RegisterPalette("   ", custom));
+        Assert.Throws<ArgumentNullException>(() => PaletteManager.RegisterPalette("X", null!));
     }
 }

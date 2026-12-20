@@ -90,7 +90,11 @@ public static class EnvFile
     /// già, altrimenti la aggiunge in coda.</summary>
     public static void Set(string key, string value, string? path = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        switch (EnvFileNative.KeyStatus(key))
+        {
+            case 1: throw new ArgumentNullException(nameof(key));
+            case 2: throw new ArgumentException("La chiave non può essere vuota.", nameof(key));
+        }
         var file = path ?? DefaultPath;
         lock (Lock)
         {

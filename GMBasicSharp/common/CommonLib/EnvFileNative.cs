@@ -36,6 +36,9 @@ internal static class EnvFileNative
     [DllImport(Lib, EntryPoint = "gmb_envfile_free_pairs", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void FreePairs(IntPtr pairs, int count);
 
+    [DllImport(Lib, EntryPoint = "gmb_envfile_key_status", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int KeyStatus([MarshalAs(UnmanagedType.LPUTF8Str)] string? key);
+
     [DllImport(Lib, EntryPoint = "gmb_envfile_set_value", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int SetValue([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string key, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
