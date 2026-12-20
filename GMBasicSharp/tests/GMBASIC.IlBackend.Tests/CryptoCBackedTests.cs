@@ -76,8 +76,11 @@ public class CryptoCBackedTests
 
         Assert.True(CryptoUtils.CoreConstantTimeEquals(b, (byte[])b.Clone()));
         Assert.False(CryptoUtils.CoreConstantTimeEquals(b, [0, 1]));
+        Assert.True(CryptoUtils.CoreConstantTimeEquals([], []));
+        Assert.False(CryptoUtils.CoreConstantTimeEquals([1], [1, 2]));
         var rnd = CryptoUtils.CoreGetRandomBytes(16);
         Assert.Equal(16, rnd.Length);
+        Assert.Throws<ArgumentOutOfRangeException>(() => CryptoUtils.CoreGetRandomBytes(-1));
 
         var pw = CryptoUtils.CorePasswordHash("segreta");
         Assert.True(CryptoUtils.CorePasswordVerify("segreta", pw));

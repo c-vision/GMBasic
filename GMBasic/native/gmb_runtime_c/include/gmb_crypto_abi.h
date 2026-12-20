@@ -13,7 +13,10 @@ extern "C" {
 #endif
 
 void  gmb_crypto_abi_random(unsigned char* out, int count);
+int   gmb_crypto_abi_random_status(int count);
 int   gmb_crypto_abi_ct_eq(const unsigned char* a, const unsigned char* b, size_t n);
+int   gmb_crypto_abi_ct_eq_len(const unsigned char* a, size_t alen,
+                               const unsigned char* b, size_t blen);
 int   gmb_crypto_abi_b64_valid(const char* s);
 void  gmb_crypto_abi_free(void* p);
 

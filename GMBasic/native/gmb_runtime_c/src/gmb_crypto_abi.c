@@ -9,10 +9,24 @@ void gmb_crypto_abi_random(unsigned char* out, int count) {
     if (out && count > 0) gmb_secure_random_bytes(out, (size_t)count);
 }
 
+int gmb_crypto_abi_random_status(int count) {
+    return count < 0 ? 1 : 0;
+}
+
 int gmb_crypto_abi_ct_eq(const unsigned char* a, const unsigned char* b, size_t n) {
     unsigned char diff = 0;
     if (!a || !b) return 0;
     for (size_t i = 0; i < n; i++) diff |= (unsigned char)(a[i] ^ b[i]);
+    return diff == 0 ? 1 : 0;
+}
+
+int gmb_crypto_abi_ct_eq_len(const unsigned char* a, size_t alen,
+                             const unsigned char* b, size_t blen) {
+    unsigned char diff = 0;
+    if (alen != blen) return 0;
+    if (alen == 0) return 1;
+    if (!a || !b) return 0;
+    for (size_t i = 0; i < alen; i++) diff |= (unsigned char)(a[i] ^ b[i]);
     return diff == 0 ? 1 : 0;
 }
 

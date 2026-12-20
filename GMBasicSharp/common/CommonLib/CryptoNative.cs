@@ -27,8 +27,14 @@ internal static class CryptoNative
     [DllImport(Lib, EntryPoint = "gmb_crypto_abi_random", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Random([Out] byte[] buf, int count);
 
+    [DllImport(Lib, EntryPoint = "gmb_crypto_abi_random_status", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int RandomStatus(int count);
+
     [DllImport(Lib, EntryPoint = "gmb_crypto_abi_ct_eq", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int ConstantTimeEqual(byte[] a, byte[] b, nuint n);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_abi_ct_eq_len", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ConstantTimeEqualLen(byte[]? a, nuint alen, byte[]? b, nuint blen);
 
     [DllImport(Lib, EntryPoint = "gmb_crypto_base64_decode_checked", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_base64_decode_checked([MarshalAs(UnmanagedType.LPUTF8Str)] string? input,

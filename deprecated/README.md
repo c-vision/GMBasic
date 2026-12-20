@@ -1846,3 +1846,12 @@ normalizzata in `gmb_coll_cache_set_capacity`). Originali in `deprecated/commonl
 `io/RandomRecordCodec.cs`, `collections/Cache.cs` e nuovi archivi `http/HttpNative.cs` e
 `io/RandomRecordNative.cs`. Verifica: `HttpUtilsCBackedTests` + `FileUploadTests` +
 `RandomRecordCodecCBackedTests` 9/9, `CollectionsCBackedTests` 13/13; build standard verdi.
+
+## commonlib/crypto/ — confronto constant-time e guardia random nel runtime C
+
+`CryptoUtils.CoreConstantTimeEquals` non controlla più lunghezze/array vuoti in managed:
+delega a `gmb_crypto_abi_ct_eq_len` (`gmb_crypto_abi.c`/`.h`, confronto in lunghezza e XOR
+costante); `CoreGetRandomBytes` usa `gmb_crypto_abi_random_status` per la guardia `count < 0`,
+esposti da `CryptoNative.ConstantTimeEqualLen/RandomStatus`. Originale `CryptoUtils.cs` già
+archiviato, nuovo archivio `deprecated/commonlib/crypto/CryptoNative.cs`. Verifica:
+`CryptoCBackedTests` 5/5; build standard verdi.

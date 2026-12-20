@@ -89,7 +89,8 @@ public static class CryptoUtils
 
     public static byte[] CoreGetRandomBytes(int count)
     {
-        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        if (CryptoNative.RandomStatus(count) != 0)
+            throw new ArgumentOutOfRangeException(nameof(count));
         var buf = new byte[count];
         if (count > 0) CryptoNative.Random(buf, count);
         return buf;
@@ -127,11 +128,7 @@ public static class CryptoUtils
     }
 
     public static bool CoreConstantTimeEquals(byte[] a, byte[] b)
-    {
-        if (a.Length != b.Length) return false;
-        if (a.Length == 0) return true;
-        return CryptoNative.ConstantTimeEqual(a, b, (nuint)a.Length) != 0;
-    }
+        => CryptoNative.ConstantTimeEqualLen(a, (nuint)a.Length, b, (nuint)b.Length) != 0;
 
     public static (CryptoKey privateKey, CryptoKey publicKey) GenerateKeyPair(
         string algorithm, int? keySize = null, string? curveName = null)
