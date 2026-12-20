@@ -142,6 +142,7 @@ public class ProgramBundleCBackedTests
             Assert.False(File.Exists(index));
             Assert.Equal(0, NativeFixtures.EnsureDeclared(null));
             Assert.Equal(0, NativeFixtures.EnsureDeclared(Path.Combine(root, "missing.json")));
+            Assert.DoesNotContain(NativeBrains.List(), n => n.Contains('@'));
         }
         finally { Directory.Delete(root, true); }
     }

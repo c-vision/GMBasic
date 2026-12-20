@@ -28,6 +28,11 @@ int gmb_pkg_brain_list(char* out, size_t cap)
     return n;
 }
 
+int gmb_pkg_brain_list_names(char* out, size_t cap)
+{
+    return gmb_brain_list_names(out, cap);
+}
+
 int gmb_pkg_brain_modes(const char* dir, const char* name, char* out, size_t cap)
 {
     return gmb_brain_modes(dir, name, out, cap);

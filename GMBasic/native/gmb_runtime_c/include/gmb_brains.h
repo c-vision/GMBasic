@@ -51,6 +51,8 @@ int gmb_brain_versions(const char* name, char* out, size_t cap);
 
 /* Tutti i cervelli trovati: "nome@versione;…" e il conteggio (opzionale). 1 se almeno uno. */
 int gmb_brain_list(char* out, size_t cap, int* count);
+/* Soli nomi unici dei cervelli trovati: "nome1;nome2;…". 1 se almeno uno. */
+int gmb_brain_list_names(char* out, size_t cap);
 
 /* Un cervello è "disponibile come RAG/graph" se ha i file attesi. 1/0. */
 int gmb_brain_has_rag(const char* dir, const char* name);

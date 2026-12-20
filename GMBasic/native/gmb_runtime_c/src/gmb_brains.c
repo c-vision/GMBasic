@@ -266,15 +266,10 @@ int gmb_brain_versions(const char* name, char* out, size_t cap)
     return used > 0;
 }
 
-int gmb_brain_list(char* out, size_t cap, int* count)
+static int br_collect_brains(char names[128][128], char vers[128][128])
 {
-    if (out && cap) out[0] = '\0';
-    if (count) *count = 0;
-    if (!out || !cap) return 0;
     char roots[BR_MAX_ROOTS][BR_PATH];
     int n = br_roots(roots);
-    char names[128][128];
-    char vers[128][128];
     int nn = 0;
     for (int i = 0; i < n; i++) {
         DIR* d = opendir(roots[i]);
@@ -298,6 +293,17 @@ int gmb_brain_list(char* out, size_t cap, int* count)
         }
         closedir(d);
     }
+    return nn;
+}
+
+int gmb_brain_list(char* out, size_t cap, int* count)
+{
+    if (out && cap) out[0] = '\0';
+    if (count) *count = 0;
+    if (!out || !cap) return 0;
+    char names[128][128];
+    char vers[128][128];
+    int nn = br_collect_brains(names, vers);
     size_t used = 0;
     for (int i = 0; i < nn; i++) {
         int w = snprintf(out + used, cap - used, "%s%s@%s", used ? ";" : "", names[i], vers[i]);
@@ -306,6 +312,22 @@ int gmb_brain_list(char* out, size_t cap, int* count)
     }
     if (count) *count = nn;
     return nn > 0;
+}
+
+int gmb_brain_list_names(char* out, size_t cap)
+{
+    if (out && cap) out[0] = '\0';
+    if (!out || !cap) return 0;
+    char names[128][128];
+    char vers[128][128];
+    int nn = br_collect_brains(names, vers);
+    size_t used = 0;
+    for (int i = 0; i < nn; i++) {
+        int w = snprintf(out + used, cap - used, "%s%s", used ? ";" : "", names[i]);
+        if (w <= 0 || used + (size_t)w >= cap) break;
+        used += (size_t)w;
+    }
+    return used > 0;
 }
 
 /* ── manifest ────────────────────────────────────────────────────────────────────────────── */

@@ -40,6 +40,9 @@ public static class NativeBrains
     [DllImport(Lib, EntryPoint = "gmb_pkg_brain_list", CallingConvention = CallingConvention.Cdecl)]
     private static extern int brain_list([In, Out] byte[] outbuf, UIntPtr cap);
 
+    [DllImport(Lib, EntryPoint = "gmb_pkg_brain_list_names", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int brain_list_names([In, Out] byte[] outbuf, UIntPtr cap);
+
     [DllImport(Lib, EntryPoint = "gmb_pkg_brain_modes", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     private static extern int brain_modes(string dir, string name, [In, Out] byte[] outbuf, UIntPtr cap);
 
@@ -135,14 +138,8 @@ public static class NativeBrains
         try
         {
             var buf = new byte[16384];
-            if (brain_list(buf, (UIntPtr)buf.Length) < 1) return [];
-            var outList = new List<string>();
-            foreach (var e in CStr(buf).Split(';', StringSplitOptions.RemoveEmptyEntries))
-            {
-                var at = e.LastIndexOf('@');
-                outList.Add(at > 0 ? e[..at] : e);
-            }
-            return outList.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (brain_list_names(buf, (UIntPtr)buf.Length) < 1) return [];
+            return CStr(buf).Split(';', StringSplitOptions.RemoveEmptyEntries);
         }
         catch { return []; }
     }

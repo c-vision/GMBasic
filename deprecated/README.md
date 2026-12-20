@@ -1942,3 +1942,12 @@ applicano più `Math.Max(1, …)` in managed. `GfxWindowManager.AddWindow` non c
 Originali già in `deprecated/commonlib/tui/TuiWindowManager.cs` e
 `graphics/GfxWindowManager.cs`. Verifica: `PixelWindowCBackedTests` +
 `TuiWindowManagerCBackedTests` 5/5 (incluso test finestra/clamp); build standard verdi.
+
+## commonlib/brains/ — elenco nomi cervelli (`gmb_brain_list_names`) nel runtime C
+
+`gmb_brains.c` estrae la raccolta comune `br_collect_brains` e aggiunge
+`gmb_brain_list_names` (soli nomi unici, separati da `;`), esposta da `gmb_pkg_brains.c`
+(`gmb_pkg_brain_list_names`). `NativeBrains.List` non estrae più il nome da `nome@versione`
+né deduplica con `Distinct` in managed: legge direttamente i nomi dal C. Originale in
+`deprecated/commonlib/io/NativeBrains.cs`. Verifica: `ProgramBundleCBackedTests` 5/5
+(incluso `NativeBrains.List` senza `@`); build standard verdi.
