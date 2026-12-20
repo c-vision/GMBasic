@@ -61,5 +61,11 @@ public class ControlStyleCBackedTests
         Assert.False(ft.Explicit);
         Assert.NotNull(ft.Fg);
         Assert.Equal(theme.Text, ft.Fg);
+
+        var blank = Theme.Named(" ");
+        Assert.Equal("TurboVision", blank.Name);
+        Assert.NotNull(blank.Text);
+        ControlStyle.SetTheme(blank);
+        Assert.Equal("turbovision", ControlStyle.ActiveTheme.Name);
     }
 }

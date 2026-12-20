@@ -26,9 +26,9 @@ public class Theme
 
     private static CellColor C(in NativeTheme.CColor c) => new() { R = c.r, G = c.g, B = c.b };
 
-    public static Theme Named(string name)
+    public static Theme Named(string? name)
     {
-        var c = NativeTheme.gmb_theme_named(name ?? "turbovision");
+        var c = NativeTheme.gmb_theme_named(name);
         var t = new Theme
         {
             Name = string.IsNullOrWhiteSpace(name) ? "TurboVision" : name,

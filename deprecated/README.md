@@ -1986,3 +1986,13 @@ managed: `gmb_http_session_store_get/destroy` (`gmb_http_session.c`) ritornano 0
 (nessuna entry), quindi il comportamento resta `null`/no-op. Originale già in
 `deprecated/commonlib/http/BspSessionManager.cs`. Verifica: `SessionStoreCBackedTests` +
 `HttpSessionsTests` + `HttpSessionsServerTests` 6/6; build standard verdi.
+
+## commonlib/tui/ — default tema gestito dal C (TuiControlStyle/TuiTheme/NativeTheme)
+
+`ControlStyle.SetTheme` non sostituisce più un nome vuoto con `"turbovision"` in managed:
+`gmb_ui_set_theme_name` (`gmb_tui_theme.c`) normalizza null/vuoto/spazi al preset di default.
+`Theme.Named` passa il nome direttamente a `gmb_theme_named` (che normalizza alias e default in C).
+`NativeTheme.gmb_theme_named/gmb_ui_set_theme_name` accettano `string?`. Originale
+`TuiControlStyle.cs` già archiviato; nuovi archivi `TuiTheme.cs` e `NativeTheme.cs` in
+`deprecated/commonlib/tui/`. Verifica: `ControlStyleCBackedTests` +
+`TuiPrimitivesCBackedTests` + `TuiWindowManagerCBackedTests` 27/27; build standard verdi.

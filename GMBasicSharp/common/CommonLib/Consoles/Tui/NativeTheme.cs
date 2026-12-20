@@ -31,10 +31,10 @@ public static class NativeTheme
     }
 
     [DllImport(Lib, CharSet = CharSet.Ansi)]
-    public static extern CTheme gmb_theme_named([MarshalAs(UnmanagedType.LPStr)] string name);
+    public static extern CTheme gmb_theme_named([MarshalAs(UnmanagedType.LPStr)] string? name);
 
     [DllImport(Lib, CharSet = CharSet.Ansi)]
-    public static extern void gmb_ui_set_theme_name([MarshalAs(UnmanagedType.LPStr)] string name);
+    public static extern void gmb_ui_set_theme_name([MarshalAs(UnmanagedType.LPStr)] string? name);
 
     public static CColor Default() => new() { r = 170, g = 170, b = 170, is_default = false };
 
