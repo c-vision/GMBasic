@@ -101,7 +101,7 @@ public static class GmbEnv
         {
             try
             {
-                if (!File.Exists(file)) continue;
+                if (!CommonLib.FileSystemUtilsNative.FileExists(file)) continue;
                 var p = CommonLib.FileReadWriteNative.ReadValue(file, "engine", name, NoKeySentinel);
                 if (p == IntPtr.Zero) continue;
                 string v;

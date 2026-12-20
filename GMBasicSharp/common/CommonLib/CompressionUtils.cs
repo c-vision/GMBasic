@@ -86,7 +86,7 @@ public static class CompressionUtils
     /// <summary>Estrae un archivio ZIP in una cartella di destinazione.</summary>
     public static bool ExtractZip(string zipPath, string destDir)
     {
-        if (!File.Exists(zipPath)) throw new FileNotFoundException($"Archivio ZIP non trovato: {zipPath}");
+        if (!FileSystemUtilsNative.FileExists(zipPath)) throw new FileNotFoundException($"Archivio ZIP non trovato: {zipPath}");
         if (NativeCompress.PathBlank(destDir)) throw new ArgumentException("Cartella di destinazione mancante.");
         Directory.CreateDirectory(destDir);
         if (!NativeCompress.ZipExtract(zipPath, destDir))
@@ -97,7 +97,7 @@ public static class CompressionUtils
     /// <summary>Elenca le voci di un archivio ZIP (una per riga).</summary>
     public static string ListZip(string zipPath)
     {
-        if (!File.Exists(zipPath)) throw new FileNotFoundException($"Archivio ZIP non trovato: {zipPath}");
+        if (!FileSystemUtilsNative.FileExists(zipPath)) throw new FileNotFoundException($"Archivio ZIP non trovato: {zipPath}");
         var names = NativeCompress.ZipList(zipPath)
             ?? throw new IOException($"Lettura ZIP fallita: {zipPath}");
         return string.Join("\n", names);

@@ -67,7 +67,7 @@ public static class SettingsLoader
     /// <summary>Carica `app.settings.json` (null se assente o illeggibile).</summary>
     public static AppSettings? LoadApp(string filePath)
     {
-        if (!File.Exists(filePath)) return null;
+        if (!FileSystemUtilsNative.FileExists(filePath)) return null;
         try
         {
             var json = File.ReadAllText(filePath);

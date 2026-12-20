@@ -105,7 +105,7 @@ public static class NativeBrains
                 return IsBrainDir(d) ? d : null;
             }
             if (IsBrainDir(baseDir)) return baseDir;                 // non versionato
-            if (!Directory.Exists(baseDir)) return null;
+            if (!FileSystemUtilsNative.DirExists(baseDir)) return null;
             foreach (var d in Directory.GetDirectories(baseDir).OrderByDescending(x => x, StringComparer.Ordinal))
                 if (IsBrainDir(d)) return d;
             return null;
@@ -114,8 +114,8 @@ public static class NativeBrains
     }
 
     private static bool IsBrainDir(string dir)
-        => Directory.Exists(Path.Combine(dir, "rag")) || Directory.Exists(Path.Combine(dir, "graphs"))
-           || File.Exists(Path.Combine(dir, "brain.manifest.json"));
+        => FileSystemUtilsNative.DirExists(Path.Combine(dir, "rag")) || FileSystemUtilsNative.DirExists(Path.Combine(dir, "graphs"))
+           || FileSystemUtilsNative.FileExists(Path.Combine(dir, "brain.manifest.json"));
 
     /// <summary>Versioni installate, crescenti ("1.0.0;1.2.0").</summary>
     public static string[] Versions(string name)

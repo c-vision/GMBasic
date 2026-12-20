@@ -78,7 +78,7 @@ public static class ProgramBundle
         try
         {
             var resSrc = GmbiPaths.SharedResourcesDir;
-            if (Directory.Exists(resSrc))
+            if (FileSystemUtilsNative.DirExists(resSrc))
             {
                 var resDst = Path.Combine(outputDir, "Resources");
                 AddCopiedLines(FileSystemUtilsNative.CopyTopFilesNewer(resSrc, resDst), written, log);
@@ -96,14 +96,14 @@ public static class ProgramBundle
         {
             var manifestSrc = Path.Combine(GmbiPaths.SharedConfigDir, "brains-manifest.json");
             string? manifestDst = null;
-            if (File.Exists(manifestSrc))
+            if (FileSystemUtilsNative.FileExists(manifestSrc))
             {
                 var settingsDst = Path.Combine(outputDir, "settings");
                 Directory.CreateDirectory(settingsDst);
                 manifestDst = Path.Combine(settingsDst, "brains-manifest.json");
                 CopyIfNewer(manifestSrc, manifestDst, written, log);
             }
-            if (appPath is not null && File.Exists(appPath))
+            if (appPath is not null && FileSystemUtilsNative.FileExists(appPath))
             {
                 var index = Path.Combine(outputDir, "brains.txt");
                 if (NativeBrains.EmitIndex(appPath, manifestDst, index))
@@ -127,7 +127,7 @@ public static class ProgramBundle
         //    mancante, non qui.
         try
         {
-            if (appPath is not null && File.Exists(appPath))
+            if (appPath is not null && FileSystemUtilsNative.FileExists(appPath))
             {
                 var n = NativeFixtures.EnsureDeclared(appPath);
                 if (n > 0) log?.Invoke($"[bundle] fixture scaricate: {n}");
@@ -178,12 +178,12 @@ public static class ProgramBundle
                 if (appCfgSrc is not null)
                 {
                     var own = Path.Combine(appCfgSrc, name);
-                    if (File.Exists(own)) src = own;
+                    if (FileSystemUtilsNative.FileExists(own)) src = own;
                 }
                 if (src is null)
                 {
                     var seed = Path.Combine(GmbiPaths.SharedConfigDir, name);
-                    if (File.Exists(seed)) src = seed;
+                    if (FileSystemUtilsNative.FileExists(seed)) src = seed;
                 }
                 if (src is null)
                 {
@@ -211,7 +211,7 @@ public static class ProgramBundle
         {
             if (string.IsNullOrWhiteSpace(name)) continue;
             var src = Path.Combine(srcRoot, name);
-            if (!Directory.Exists(src))
+            if (!FileSystemUtilsNative.DirExists(src))
             {
                 log?.Invoke($"[bundle] {kind} '{name}' non trovato in {srcRoot}: non copiato");
                 continue;
@@ -252,7 +252,7 @@ public static class ProgramBundle
 
     private static string[] ReadStringArray(string? path, string key)
     {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return [];
+        if (string.IsNullOrWhiteSpace(path) || !FileSystemUtilsNative.FileExists(path)) return [];
         if (ProgramBundleNative.ReadStringArray(path, key, out var ptr, out var count) == 0
             || ptr == IntPtr.Zero || count <= 0)
         {

@@ -27,7 +27,7 @@ public partial class SimdMatrix
     /// <summary>Carica una matrice da un file CSV.</summary>
     public static SimdMatrix LoadCsv(string path, string separator = ",")
     {
-        if (!File.Exists(path)) throw new FileNotFoundException($"File CSV non trovato: {path}", path);
+        if (!FileSystemUtilsNative.FileExists(path)) throw new FileNotFoundException($"File CSV non trovato: {path}", path);
         if (!MatrixNativeKernels.TryLoadCsv(path, separator, out var flat, out var rows, out var cols))
             throw new InvalidOperationException($"Il file CSV non contiene una matrice valida: {path}");
         return new SimdMatrix(flat, rows, cols);
@@ -37,7 +37,7 @@ public partial class SimdMatrix
     /// <exception cref="InvalidOperationException">Se il file JSON non contiene una matrice valida.</exception>
     public static SimdMatrix LoadJson(string path)
     {
-        if (!File.Exists(path)) throw new FileNotFoundException($"File JSON non trovato: {path}", path);
+        if (!FileSystemUtilsNative.FileExists(path)) throw new FileNotFoundException($"File JSON non trovato: {path}", path);
         if (!MatrixNativeKernels.TryLoadJson(path, out var flat, out var rows, out var cols))
             throw new InvalidOperationException("Il file JSON non contiene una matrice valida.");
         return new SimdMatrix(flat, rows, cols);

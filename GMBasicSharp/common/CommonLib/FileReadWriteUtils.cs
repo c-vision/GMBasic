@@ -338,7 +338,7 @@ public static class FileReadWriteUtils
     }
     public static string ReadValue(string file, string section, string key, string defaultValue = "") {
         try {
-            if (!File.Exists(file)) { _lastFileError = 2; return defaultValue; }
+            if (!FileSystemUtilsNative.FileExists(file)) { _lastFileError = 2; return defaultValue; }
             var p = FileReadWriteNative.ReadValue(file, section, key, defaultValue);
             if (p == IntPtr.Zero) { _lastFileError = 0; return defaultValue; }
             try { _lastFileError = 0; return Marshal.PtrToStringUTF8(p) ?? defaultValue; }
@@ -347,7 +347,7 @@ public static class FileReadWriteUtils
     }
     public static string[] ReadSection(string file, string section) {
         try {
-            if (!File.Exists(file)) { _lastFileError = 2; return Array.Empty<string>(); }
+            if (!FileSystemUtilsNative.FileExists(file)) { _lastFileError = 2; return Array.Empty<string>(); }
             var lines = FileReadWriteNative.ReadSection(file, section, out var count);
             try {
                 var result = new string[count];
@@ -368,7 +368,7 @@ public static class FileReadWriteUtils
     public static System.Collections.Generic.Dictionary<string, object?> ReadSectionObject(string file, string section) {
         var result = new System.Collections.Generic.Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         try {
-            if (!File.Exists(file)) { _lastFileError = 2; return result; }
+            if (!FileSystemUtilsNative.FileExists(file)) { _lastFileError = 2; return result; }
             if (FileReadWriteNative.SectionObjectJson(file, section, out var p) != 0 || p == IntPtr.Zero)
             { _lastFileError = 1; return result; }
             string json;

@@ -65,7 +65,7 @@ public static class EnvFile
             var file = path ?? DefaultPath;
             if (_loaded && path is null) return;
             _loaded = true;
-            if (!File.Exists(file)) return;
+            if (!FileSystemUtilsNative.FileExists(file)) return;
             try
             {
                 foreach (var (key, value) in EnvFileNative.Parse(file))

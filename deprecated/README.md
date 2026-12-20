@@ -1886,3 +1886,16 @@ righe scritte; la facciata controlla solo `rc > 0`. `NativeFixtures.EnsureDeclar
 più path vuoto/File.Exists in managed: `fx_ensure_declared` (`gmb_fixtures.c`) già gestisce
 path null/vuoto/assente ritornando 0. Nuovi archivi `deprecated/commonlib/io/NativeBrains.cs` e
 `NativeFixtures.cs`. Verifica: `ProgramBundleCBackedTests` 5/5; build standard verdi.
+
+## commonlib/fs/ — esistenza file/cartelle via `gmb_fsabi_*` nelle facciate host
+
+Le guardie di esistenza di `CompressionUtils` (`ExtractZip`/`ListZip`),
+`SimdMatrix.Serialization` (`LoadCsv`/`LoadJson`), `SettingsLoader.LoadApp`, `EnvFile.EnsureLoaded`,
+`GmbEnv.TrySettings`, `FileReadWriteUtils.ReadValue/ReadSection/ReadSectionObject`,
+`ProgramBundle` e `NativeBrains` (`LookupIn`/`IsBrainDir`) non usano più `File.Exists`/
+`Directory.Exists` managed: passano da `FileSystemUtilsNative.FileExists/DirExists`
+(`gmb_fsabi_file_exists`/`gmb_fsabi_dir_exists` nel runtime C). Originali già in
+`deprecated/commonlib/` (`compression/`, `numerics/`, `settings/`, `env/`, `providers/`, `io/`,
+`bundle/`). Verifica: `CompressionCBackedTests` + `SimdMatrixSerializationCBackedTests` +
+`SettingsLoaderCBackedTests` + `EnvFileCBackedTests` + `GmbEnvCBackedTests` +
+`FileReadWriteCBackedTests` + `ProgramBundleCBackedTests` 18/18; build standard verdi.
