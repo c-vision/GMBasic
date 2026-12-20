@@ -44,6 +44,8 @@ public class SessionStoreCBackedTests
         Assert.NotNull(setCookie2);
         Assert.NotEqual(id, id2);
         Assert.NotNull(data2);
+        Assert.Null(mgr.GetSession(""));
+        mgr.Destroy("");
         mgr.Destroy(id2);
     }
 }

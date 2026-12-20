@@ -1978,3 +1978,11 @@ find_pixel_by_title`, `gmb_winstmt_id`) ritorna `-1` per titolo/nome assente o v
 anche su Trie vuoto. `Collections.Trie` rimuove i pre-check `string.IsNullOrEmpty` managed
 in `Add/Contains/Remove/StartsWith`. Originale già in `deprecated/commonlib/collections/Trie.cs`.
 Verifica: `CollectionsCBackedTests` 13/13 (inclusi vuoto/null e clear); build standard verdi.
+
+## commonlib/http/ — sessionId vuoto di BspSessionManager nel runtime C
+
+`BspSessionManager.GetSession/Destroy` non pre-controllano più `string.IsNullOrEmpty(sessionId)` in
+managed: `gmb_http_session_store_get/destroy` (`gmb_http_session.c`) ritornano 0 per id vuoto
+(nessuna entry), quindi il comportamento resta `null`/no-op. Originale già in
+`deprecated/commonlib/http/BspSessionManager.cs`. Verifica: `SessionStoreCBackedTests` +
+`HttpSessionsTests` + `HttpSessionsServerTests` 6/6; build standard verdi.

@@ -146,7 +146,7 @@ public sealed class BspSessionManager : IDisposable
     public JsonObject? GetSession(string sessionId)
     {
         var h = _store;
-        if (h == IntPtr.Zero || string.IsNullOrEmpty(sessionId)) return null;
+        if (h == IntPtr.Zero) return null;
         if (SessionStoreNative.Get(h, sessionId) == 0)
         {
             _sessions.TryRemove(sessionId, out _);
@@ -183,7 +183,7 @@ public sealed class BspSessionManager : IDisposable
     public void Destroy(string sessionId)
     {
         var h = _store;
-        if (h == IntPtr.Zero || string.IsNullOrEmpty(sessionId)) return;
+        if (h == IntPtr.Zero) return;
         if (SessionStoreNative.Destroy(h, sessionId) != 0)
         {
             _sessions.TryRemove(sessionId, out _);
