@@ -141,7 +141,7 @@ public static class FileSystemUtils
         var basePath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData,
             Environment.SpecialFolderOption.Create);
         var appPath = Path.Combine(basePath, appName);
-        if (!Directory.Exists(appPath))
+        if (!FileSystemUtilsNative.DirExists(appPath))
             Directory.CreateDirectory(appPath);
         return appPath;
     }
@@ -529,7 +529,7 @@ public static class FileSystemUtils
     /// <param name="filePath">The path to the file.</param>
     /// <returns>The last write <see cref="DateTime"/>, or <see cref="DateTime.MinValue"/> if the file does not exist.</returns>
     public static DateTime CoreGetLastWriteTime(string filePath) => 
-        !File.Exists(filePath) ? DateTime.MinValue : File.GetLastWriteTime(filePath);
+        !FileSystemUtilsNative.FileExists(filePath) ? DateTime.MinValue : File.GetLastWriteTime(filePath);
 
     /// <summary>
     /// Returns the creation time of the specified file.
@@ -537,7 +537,7 @@ public static class FileSystemUtils
     /// <param name="filePath">The path to the file.</param>
     /// <returns>The creation <see cref="DateTime"/>, or <see cref="DateTime.MinValue"/> if the file does not exist.</returns>
     public static DateTime CoreGetCreationTime(string filePath) => 
-        !File.Exists(filePath) ? DateTime.MinValue : File.GetCreationTime(filePath);
+        !FileSystemUtilsNative.FileExists(filePath) ? DateTime.MinValue : File.GetCreationTime(filePath);
 
     /// <summary>
     /// Returns the last access time of the specified file.
@@ -545,7 +545,7 @@ public static class FileSystemUtils
     /// <param name="filePath">The path to the file.</param>
     /// <returns>The last access <see cref="DateTime"/>, or <see cref="DateTime.MinValue"/> if the file does not exist.</returns>
     public static DateTime CoreGetLastAccessTime(string filePath) => 
-        !File.Exists(filePath) ? DateTime.MinValue : File.GetLastAccessTime(filePath);
+        !FileSystemUtilsNative.FileExists(filePath) ? DateTime.MinValue : File.GetLastAccessTime(filePath);
 
     // ========================================================================
     // SEZIONE 10: Estensioni e Nomi File
@@ -632,7 +632,7 @@ public static class FileSystemUtils
     /// <param name="directoryPath">The directory to search.</param>
     /// <returns>A string array of file paths, or an empty array if the directory does not exist.</returns>
     public static string[] CoreGetFiles(string directoryPath) => 
-        !Directory.Exists(directoryPath) ? [] : Directory.GetFiles(directoryPath);
+        !FileSystemUtilsNative.DirExists(directoryPath) ? [] : Directory.GetFiles(directoryPath);
 
     /// <summary>
     /// Returns the names of all files matching a search pattern in the specified directory.
@@ -643,7 +643,7 @@ public static class FileSystemUtils
     /// <returns>A string array of matching file paths, or an empty array if the directory does not exist.</returns>
     public static string[] CoreGetFiles(string directoryPath, string searchPattern, 
         SearchOption searchOption = SearchOption.TopDirectoryOnly) => 
-        !Directory.Exists(directoryPath) ? [] : Directory.GetFiles(directoryPath, searchPattern, searchOption);
+        !FileSystemUtilsNative.DirExists(directoryPath) ? [] : Directory.GetFiles(directoryPath, searchPattern, searchOption);
 
     /// <summary>
     /// Returns the names of all subdirectories in the specified directory.
@@ -652,7 +652,7 @@ public static class FileSystemUtils
     /// <param name="searchOption">Specifies whether to search only the top directory or all subdirectories.</param>
     /// <returns>A string array of directory paths, or an empty array if the directory does not exist.</returns>
     public static string[] CoreGetDirectories(string directoryPath, SearchOption searchOption = SearchOption.TopDirectoryOnly) => 
-        !Directory.Exists(directoryPath) ? [] : Directory.GetDirectories(directoryPath, "*", searchOption);
+        !FileSystemUtilsNative.DirExists(directoryPath) ? [] : Directory.GetDirectories(directoryPath, "*", searchOption);
 
     /// <summary>
     /// Enumerates all file system entries (files and directories) in the specified directory.
@@ -660,7 +660,7 @@ public static class FileSystemUtils
     /// <param name="directoryPath">The directory to enumerate.</param>
     /// <returns>An <see cref="IEnumerable{T}"/> of entry paths, or an empty collection if the directory does not exist.</returns>
     public static IEnumerable<string> CoreEnumerateFileSystemEntries(string directoryPath) => 
-        !Directory.Exists(directoryPath) ? [] : Directory.EnumerateFileSystemEntries(directoryPath);
+        !FileSystemUtilsNative.DirExists(directoryPath) ? [] : Directory.EnumerateFileSystemEntries(directoryPath);
 
     // ========================================================================
     // SEZIONE 13: Creazione Directory e File

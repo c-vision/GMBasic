@@ -1899,3 +1899,12 @@ Le guardie di esistenza di `CompressionUtils` (`ExtractZip`/`ListZip`),
 `bundle/`). Verifica: `CompressionCBackedTests` + `SimdMatrixSerializationCBackedTests` +
 `SettingsLoaderCBackedTests` + `EnvFileCBackedTests` + `GmbEnvCBackedTests` +
 `FileReadWriteCBackedTests` + `ProgramBundleCBackedTests` 18/18; build standard verdi.
+
+## commonlib/fs/ — esistenza file/cartelle in LibsResolver e FileSystemUtils via C
+
+Le guardie `File.Exists`/`Directory.Exists` residue di `LibsResolver` (manifest, cache,
+candidati e alias) e di `FileSystemUtils` (metadati, enumerazioni, user data path) passano da
+`FileSystemUtilsNative.FileExists/DirExists` (`gmb_fsabi_file_exists`/`gmb_fsabi_dir_exists`);
+restano host solo le API .NET di lettura/metadati (`File.ReadAllText`, `File.GetLastWriteTime`,
+`Directory.GetFiles`, `File.Delete` best-effort). Originali già in `deprecated/commonlib/`.
+Verifica: `FileSystemUtilsCBackedTests` + `LibsResolverCBackedTests` 5/5; build standard verdi.

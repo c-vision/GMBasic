@@ -179,7 +179,7 @@ public static class LibsResolver
         var cached = Path.Combine(CacheRoot, ".manifest.json");
         foreach (var p in new[] { LocalManifestPath, ShippedManifestPath, cached })
         {
-            if (!File.Exists(p)) continue;
+            if (!FileSystemUtilsNative.FileExists(p)) continue;
             try
             {
                 var m = JsonSerializer.Deserialize<LibsManifest>(File.ReadAllText(p));
@@ -216,7 +216,7 @@ public static class LibsResolver
         foreach (var (name, f) in r.Files.OrderBy(k => k.Key, StringComparer.Ordinal))
         {
             var path = Path.Combine(dir, name.Replace('/', Path.DirectorySeparatorChar));
-            var st = !File.Exists(path) ? LibsFileStatus.Missing
+            var st = !FileSystemUtilsNative.FileExists(path) ? LibsFileStatus.Missing
                    : ArchiveFetcher.VerifySha256(path, f.Sha256) ? LibsFileStatus.Cached
                    : LibsFileStatus.BadSha;
             list.Add(new LibsFileState(name, f.Group, st, f.Size));
@@ -240,7 +240,7 @@ public static class LibsResolver
         foreach (var name in names)
         {
             var p = CachePath(rid, name);
-            if (File.Exists(p)) EnsureLinkerAlias(p);
+            if (FileSystemUtilsNative.FileExists(p)) EnsureLinkerAlias(p);
         }
         return n;
     }
@@ -264,7 +264,7 @@ public static class LibsResolver
         foreach (var n in fileNames.Distinct(StringComparer.Ordinal))
         {
             var path = CachePath(rid, n);
-            if (File.Exists(path) && ArchiveFetcher.VerifySha256(path, r.Files[n].Sha256)) continue;
+            if (FileSystemUtilsNative.FileExists(path) && ArchiveFetcher.VerifySha256(path, r.Files[n].Sha256)) continue;
             missing.Add(n);
         }
         if (missing.Count == 0) return 0;
@@ -328,7 +328,7 @@ public static class LibsResolver
         }
         catch
         {
-            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            try { if (FileSystemUtilsNative.FileExists(tmp)) File.Delete(tmp); } catch { }
             throw;
         }
     }
@@ -342,9 +342,9 @@ public static class LibsResolver
         if (m.Rids is not null && m.Rids.TryGetValue(rid, out var r) && r.Files is not null
             && r.Files.TryGetValue(fileName, out var f))
         {
-            if (File.Exists(path) && ArchiveFetcher.VerifySha256(path, f.Sha256)) return path;
+            if (FileSystemUtilsNative.FileExists(path) && ArchiveFetcher.VerifySha256(path, f.Sha256)) return path;
             await EnsureAsync([fileName], rid, log, http, ct).ConfigureAwait(false);
-            if (File.Exists(path) && ArchiveFetcher.VerifySha256(path, f.Sha256)) return path;
+            if (FileSystemUtilsNative.FileExists(path) && ArchiveFetcher.VerifySha256(path, f.Sha256)) return path;
             throw new LibsResolutionException($"'{fileName}' non è stato installato correttamente in {path}");
         }
 
@@ -355,8 +355,8 @@ public static class LibsResolver
         {
             tried.Add(dir);
             var cand = Path.Combine(dir, fileName);
-            if (!File.Exists(cand)) cand = Path.Combine(dir, "tessdata", Path.GetFileName(fileName));
-            if (!File.Exists(cand)) continue;
+            if (!FileSystemUtilsNative.FileExists(cand)) cand = Path.Combine(dir, "tessdata", Path.GetFileName(fileName));
+            if (!FileSystemUtilsNative.FileExists(cand)) continue;
             File.Copy(cand, path, overwrite: true);
             log?.Invoke($"[libs] '{fileName}' importato dal checkout: {cand}");
             return path;
@@ -377,7 +377,7 @@ public static class LibsResolver
         var downloads = Path.Combine(CacheRoot, ".downloads");
         Directory.CreateDirectory(downloads);
         var archive = Path.Combine(downloads, string.IsNullOrEmpty(gr.Archive) ? $"{group}.zip" : gr.Archive);
-        var reused = File.Exists(archive) && ArchiveFetcher.VerifySha256(archive, gr.Sha256);
+        var reused = FileSystemUtilsNative.FileExists(archive) && ArchiveFetcher.VerifySha256(archive, gr.Sha256);
 
         if (!reused)
         {
