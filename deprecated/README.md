@@ -1961,3 +1961,12 @@ assente). `GfxWindowManager.Close` rimuove la variabile morta `wasFocused` (il C
 Originali già in `deprecated/commonlib/numerics/SimdMatrix.cs`, `tui/TuiWindowManager.cs`,
 `graphics/GfxWindowManager.cs`. Verifica: `NumericsCBackedTests` + `TuiWindowManagerCBackedTests` +
 `PixelWindowCBackedTests` 46/46; build standard verdi.
+
+## commonlib/tui+graphics/ — ricerca finestre per titolo/nome delegata al C
+
+`WindowManager.FindByTitle/FindByName` e `GfxWindowManager.Find` non pre-controllano più
+stringa vuota/null in managed: il C (`gmb_window_manager_find_by_title/find_by_name/
+find_pixel_by_title`, `gmb_winstmt_id`) ritorna `-1` per titolo/nome assente o vuoto e
+`Find` mappa in `null`. Originali già in `deprecated/commonlib/tui/TuiWindowManager.cs` e
+`graphics/GfxWindowManager.cs`. Verifica: `TuiWindowManagerCBackedTests` +
+`PixelWindowCBackedTests` 5/5; build standard verdi.

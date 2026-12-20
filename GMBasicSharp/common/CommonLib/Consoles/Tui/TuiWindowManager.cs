@@ -455,7 +455,6 @@ public class WindowManager
     /// <summary>Cerca l'ID della finestra per titolo O nome (case-insensitive).</summary>
     public int? FindByTitle(string title)
     {
-        if (string.IsNullOrEmpty(title)) return null;
         var id = CommonLib.Consoles.Tui.ClipperWmNative.FindByTitle(_c, title);
         return id >= 0 ? id : null;
     }
@@ -464,7 +463,6 @@ public class WindowManager
     /// distinto dal titolo. Serve al re-DEFINE: la finestra si aggiorna, non si duplica.</summary>
     public int? FindByName(string name)
     {
-        if (string.IsNullOrEmpty(name)) return null;
         var id = CommonLib.Consoles.Tui.ClipperWmNative.FindByName(_c, name);
         return id >= 0 ? id : null;
     }

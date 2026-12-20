@@ -53,6 +53,8 @@ public class TuiWindowManagerCBackedTests
         Assert.True(w.Closable);
         Assert.True(w.Draggable);
         Assert.Equal("s", w.ResizeEdgeAt(5, 11));
+        Assert.Null(wm.FindByTitle(""));
+        Assert.Null(wm.FindByName(""));
     }
 
     [Fact]
