@@ -126,6 +126,27 @@ public class ProgramBundleCBackedTests
     }
 
     [Fact]
+    public void NativeBrains_E_NativeFixtures_Guardie_Sul_C()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gmb_bundle_brains_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var app = Path.Combine(root, "app.settings.json");
+            var index = Path.Combine(root, "brains.txt");
+            File.WriteAllText(app, """{"brains":["locale"]}""");
+            Assert.True(NativeBrains.EmitIndex(app, null, index));
+            Assert.True(File.Exists(index));
+            File.WriteAllText(app, """{"brains":[]}""");
+            Assert.False(NativeBrains.EmitIndex(app, null, index));
+            Assert.False(File.Exists(index));
+            Assert.Equal(0, NativeFixtures.EnsureDeclared(null));
+            Assert.Equal(0, NativeFixtures.EnsureDeclared(Path.Combine(root, "missing.json")));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void ReadStringArray_Jsonc_Sul_C()
     {
         var root = Path.Combine(Path.GetTempPath(), "gmb_bundle_arr_" + Guid.NewGuid().ToString("N"));

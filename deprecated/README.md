@@ -1877,3 +1877,12 @@ unica fonte) esposto da `NativeCompress.PathBlank`; il filtro delle sorgenti vuo
 è rimosso da `CreateZip` perché `gmb_zip_create` già salta le sorgenti vuote. Originale
 `CompressionUtils.cs` già archiviato, nuovo `deprecated/commonlib/compression/NativeCompress.cs`.
 Verifica: `CompressionCBackedTests` 2/2; build standard verdi.
+
+## commonlib/io/ — guardie file di NativeBrains e NativeFixtures nel runtime C
+
+`NativeBrains.EmitIndex` non fa più `File.Delete`/`File.Exists` in managed: `gmb_brains_emit_index`
+(`gmb_brains.c`) rimuove l'indice anche quando non ci sono dichiarazioni e ritorna il numero di
+righe scritte; la facciata controlla solo `rc > 0`. `NativeFixtures.EnsureDeclared` non controlla
+più path vuoto/File.Exists in managed: `fx_ensure_declared` (`gmb_fixtures.c`) già gestisce
+path null/vuoto/assente ritornando 0. Nuovi archivi `deprecated/commonlib/io/NativeBrains.cs` e
+`NativeFixtures.cs`. Verifica: `ProgramBundleCBackedTests` 5/5; build standard verdi.

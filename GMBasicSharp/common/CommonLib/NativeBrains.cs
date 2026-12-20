@@ -225,12 +225,7 @@ public static class NativeBrains
     /// Ritorna true se il file è stato creato.</summary>
     public static bool EmitIndex(string appSettings, string? manifestPath, string outPath)
     {
-        try
-        {
-            if (File.Exists(outPath)) File.Delete(outPath);
-            var rc = brain_emit_index(appSettings, manifestPath ?? "", outPath);
-            return rc > 0 && File.Exists(outPath);
-        }
+        try { return brain_emit_index(appSettings, manifestPath ?? "", outPath) > 0; }
         catch { return false; }
     }
 

@@ -1085,7 +1085,7 @@ int gmb_brains_emit_index(const char* app_settings, const char* manifest_path, c
     gmb_val_t arr = gmb_val_dict_get(root, "brains");
     int is_list = (arr.kind == GMB_TYPE_OBJECT && gmb_obj_type(arr) != NULL &&
                    strstr(gmb_obj_type(arr), "dict") == NULL);
-    if (!is_list) { gmb_val_release(root); return 0; }   /* nessuna dichiarazione: nessun indice */
+    if (!is_list) { gmb_val_release(root); remove(out_path); return 0; }   /* nessuna dichiarazione: nessun indice */
 
     /* manifest (opzionale) per risolvere `latest` */
     gmb_pkg_manifest_t* m = NULL;

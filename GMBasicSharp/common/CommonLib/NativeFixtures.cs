@@ -69,11 +69,10 @@ public static class NativeFixtures
     /// <c>samples/Fixtures</c>). Ritorna il numero scaricate (0 = niente da fare), negativo = errori.</summary>
     public static int EnsureDeclared(string? appSettingsPath)
     {
-        if (string.IsNullOrWhiteSpace(appSettingsPath) || !File.Exists(appSettingsPath)) return 0;
         try
         {
             var errb = new byte[512];
-            return fixtures_ensure_declared(appSettingsPath, errb, (UIntPtr)errb.Length);
+            return fixtures_ensure_declared(appSettingsPath ?? "", errb, (UIntPtr)errb.Length);
         }
         catch { return 0; }   // dylib assente: il programma fallirà sulla fixture mancante, non qui
     }
