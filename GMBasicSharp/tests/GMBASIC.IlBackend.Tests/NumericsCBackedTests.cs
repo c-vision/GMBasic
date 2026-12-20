@@ -994,7 +994,11 @@ public class NumericsCBackedTests
         AssertClose(1.0, id[2, 2]);
 
         var m = new CommonLib.SimdMatrix([1.0, 2.0, 3.0, 4.0], 2, 2);
+        m.SwapRows(0, 0);
+        Assert.Equal([1.0, 2.0, 3.0, 4.0], m.ToArray());
         m.SwapRows(0, 1);
+        Assert.Equal([3.0, 4.0, 1.0, 2.0], m.ToArray());
+        m.SwapCols(1, 1);
         Assert.Equal([3.0, 4.0, 1.0, 2.0], m.ToArray());
         m.SwapCols(0, 1);
         Assert.Equal([4.0, 3.0, 2.0, 1.0], m.ToArray());

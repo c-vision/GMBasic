@@ -70,6 +70,7 @@ public class TuiWindowManagerCBackedTests
             Assert.Equal([id2, id1], wm.ZOrdered.Select(x => x.Id).ToArray());
 
             wm.SwitchDesktop(2);
+            wm.MoveWindowToDesktop(9999, 2);
             id3 = wm.AddWindow("OtherDesk", new ScreenRect(2, 2, 15, 6));
             Assert.True(id3 > id2);
             Assert.Equal([id3], wm.ZOrdered.Select(x => x.Id).ToArray());

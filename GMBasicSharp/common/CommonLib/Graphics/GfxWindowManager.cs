@@ -314,12 +314,7 @@ public sealed class GfxWindowManager
         else GfxWmNative.gmb_window_manager_clear_focus(M);
     }
 
-    public void Close(int id)
-    {
-        var wasFocused = FocusedId == id;
-        GfxWmNative.gmb_window_manager_remove(M, id);
-        if (wasFocused) { /* il C azzera il focus: nessuna finestra attiva */ }
-    }
+    public void Close(int id) => GfxWmNative.gmb_window_manager_remove(M, id);
 
     public void MoveTo(int id, int x, int y) => GfxWmNative.gmb_window_manager_move_to(M, id, x, y);
 

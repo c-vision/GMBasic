@@ -359,10 +359,7 @@ public class WindowManager
     }
 
     public void MoveWindowToDesktop(int windowId, int desktop)
-    {
-        if (Get(windowId) is null) return;
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_move_to_desktop(_c, windowId, Math.Max(1, desktop));
-    }
+        => CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_move_to_desktop(_c, windowId, Math.Max(1, desktop));
 
     public void MoveWindowToDesktop(string name, int desktop)
     {

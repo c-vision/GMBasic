@@ -1951,3 +1951,13 @@ Originali già in `deprecated/commonlib/tui/TuiWindowManager.cs` e
 né deduplica con `Distinct` in managed: legge direttamente i nomi dal C. Originale in
 `deprecated/commonlib/io/NativeBrains.cs`. Verifica: `ProgramBundleCBackedTests` 5/5
 (incluso `NativeBrains.List` senza `@`); build standard verdi.
+
+## commonlib/ — rimozione guardie ridondanti già coperte dal C (SimdMatrix/TuiWindowManager/GfxWindowManager)
+
+`SimdMatrix.SwapRows/SwapCols` non controllano più `rowA == rowB`/`colA == colB`: il kernel C
+`gmb_mxf_swap_rows/cols` già fa no-op sugli indici uguali. `WindowManager.MoveWindowToDesktop(int)`
+non pre-verifica più l'esistenza della finestra (`gmb_window_manager_move_to_desktop` no-op su id
+assente). `GfxWindowManager.Close` rimuove la variabile morta `wasFocused` (il C azzera il focus).
+Originali già in `deprecated/commonlib/numerics/SimdMatrix.cs`, `tui/TuiWindowManager.cs`,
+`graphics/GfxWindowManager.cs`. Verifica: `NumericsCBackedTests` + `TuiWindowManagerCBackedTests` +
+`PixelWindowCBackedTests` 46/46; build standard verdi.

@@ -330,10 +330,7 @@ public partial class SimdMatrix
     /// <param name="rowA">Indice della prima riga.</param>
     /// <param name="rowB">Indice della seconda riga.</param>
     public void SwapRows(int rowA, int rowB)
-    {
-        if (rowA == rowB) return;
-        MatrixNativeKernels.SwapRows(_data, Rows, Cols, rowA, rowB);
-    }
+        => MatrixNativeKernels.SwapRows(_data, Rows, Cols, rowA, rowB);
 
     /// <summary>
     /// Scambia due colonne della matrice.
@@ -341,10 +338,7 @@ public partial class SimdMatrix
     /// <param name="colA">Indice della prima colonna.</param>
     /// <param name="colB">Indice della seconda colonna.</param>
     public void SwapCols(int colA, int colB)
-    {
-        if (colA == colB) return;
-        MatrixNativeKernels.SwapCols(_data, Rows, Cols, colA, colB);
-    }
+        => MatrixNativeKernels.SwapCols(_data, Rows, Cols, colA, colB);
 
     /// <summary>
     /// Restituisce una rappresentazione testuale della matrice.
