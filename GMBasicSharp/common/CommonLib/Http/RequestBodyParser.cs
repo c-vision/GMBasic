@@ -17,7 +17,6 @@ public static class RequestBodyParser
     public static Dictionary<string, string> ParseFormData(string body)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (string.IsNullOrEmpty(body)) return result;
         if (HttpProtocolNative.FormParseBody(body, out var keysPtr, out var valsPtr, out var n) != 0)
             return result;
         try
@@ -40,7 +39,6 @@ public static class RequestBodyParser
     public static Dictionary<string, object?> ParseFormDictionary(string? contentType, string? body)
     {
         var result = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        if (string.IsNullOrEmpty(contentType)) return result;
         if (HttpProtocolNative.FormParse(body ?? "", contentType, out var keysPtr, out var valsPtr, out var n) != 0)
             return result;
         try

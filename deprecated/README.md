@@ -1996,3 +1996,14 @@ managed: `gmb_http_session_store_get/destroy` (`gmb_http_session.c`) ritornano 0
 `TuiControlStyle.cs` già archiviato; nuovi archivi `TuiTheme.cs` e `NativeTheme.cs` in
 `deprecated/commonlib/tui/`. Verifica: `ControlStyleCBackedTests` +
 `TuiPrimitivesCBackedTests` + `TuiWindowManagerCBackedTests` 27/27; build standard verdi.
+
+## commonlib/http/ — guardie vuote di RequestBodyParser e CookieJar nel runtime C
+
+`RequestBodyParser.ParseFormData/ParseFormDictionary` non ritornano più in anticipo su
+null/vuoto/Content-Type mancante in managed: `gmb_http_form_parse_body` (`gmb_http_parse.c`)
+ritorna 0 coppie per body null/vuoto e `gmb_http_form_parse` (`gmb_network.c`) -1 se il
+Content-Type non è form-urlencoded. `CookieJar.CaptureRawHeaders` chiama sempre
+`gmb_http_jar_abi_capture` (già no-op su null/vuoto). Originali in
+`deprecated/commonlib/http/RequestBodyParser.cs` e `HttpOptions.cs`. Verifica:
+`HttpParserCBackedTests` + `HttpClientCBackedTests` + `HttpUtilsCBackedTests` 10/10; build
+standard verdi.

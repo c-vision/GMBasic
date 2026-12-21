@@ -74,6 +74,10 @@ public class HttpParserCBackedTests
     [Fact]
     public void RequestBodyParser_Uses_C_Form_And_Multipart()
     {
+        Assert.Empty(RequestBodyParser.ParseFormData(""));
+        Assert.Empty(RequestBodyParser.ParseFormData(null!));
+        Assert.Empty(RequestBodyParser.ParseFormDictionary("", "a=1"));
+        Assert.Empty(RequestBodyParser.ParseFormDictionary("application/x-www-form-urlencoded", ""));
         var form = RequestBodyParser.ParseFormData("nome=Mario+Rossi&email=mario%40test.com&flag&eta=42");
         Assert.Equal(3, form.Count);
         Assert.Equal("Mario Rossi", form["nome"]);

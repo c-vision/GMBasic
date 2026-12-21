@@ -175,8 +175,7 @@ public sealed class CookieJar : IDisposable
 
     internal void CaptureRawHeaders(string? rawHeaders)
     {
-        if (_handle != IntPtr.Zero && !string.IsNullOrEmpty(rawHeaders))
-            HttpJarNative.Capture(_handle, rawHeaders);
+        if (_handle != IntPtr.Zero) HttpJarNative.Capture(_handle, rawHeaders);
     }
 
     private void Release()
