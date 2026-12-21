@@ -99,6 +99,12 @@ int gmb_bsp_rc_put(const char* key, const unsigned char* data, size_t len)
     return 1;
 }
 
+int gmb_bsp_rc_put_ttl(const char* key, const unsigned char* data, size_t len, int ttl_ms)
+{
+    if (ttl_ms <= 0) return 0;
+    return gmb_bsp_rc_put(key, data, len);
+}
+
 int gmb_bsp_rc_get(const char* key, int ttl_ms, unsigned char** out_data, size_t* out_len)
 {
     if (out_data) *out_data = NULL;

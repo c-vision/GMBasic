@@ -101,13 +101,10 @@ public static class BspRuntime
     }
 
     public static byte[]? RenderGet(string key)
-        => RenderCacheTtlMs <= 0 ? null : BspRuntimeNative.RenderGet(key, RenderCacheTtlMs);
+        => BspRuntimeNative.RenderGet(key, RenderCacheTtlMs);
 
     public static void RenderPut(string key, byte[] body)
-    {
-        if (RenderCacheTtlMs <= 0) return;
-        BspRuntimeNative.RenderPut(key, body ?? []);
-    }
+        => BspRuntimeNative.RenderPut(key, body ?? [], RenderCacheTtlMs);
 
     /// <summary>Invalida la resa memoizzata di una pagina (tutte le chiavi con quel prefisso).</summary>
     public static void RenderInvalidate(string pagePath)

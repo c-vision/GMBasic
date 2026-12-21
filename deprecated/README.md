@@ -2087,3 +2087,11 @@ più id vuoti in managed (gli id sono validati dallo store C) e `GetOrCreate` us
 Originali già in `deprecated/commonlib/tui/TuiWindowManager.cs` e
 `http/BspSessionManager.cs`; nuovo archivio `tui/ClipperWmNative.cs`. Verifica:
 `TuiWindowManagerCBackedTests` + `SessionStoreCBackedTests` 8/8; build standard verdi.
+
+## commonlib/http/ — policy TTL cache render BspRuntime nel runtime C
+
+`BspRuntime.RenderGet/RenderPut` non controllano più `RenderCacheTtlMs <= 0` in managed: la
+policy TTL vive nel C della cache (`gmb_bsp_rc_put_ttl` in `gmb_bsp_cache_abi.c` e il controllo
+già presente in `gmb_bsp_rc_get`), il bridge `BspRuntimeNative` passa sempre il TTL. Originali già
+in `deprecated/commonlib/http/BspRuntime.cs` e `BspRuntimeNative.cs`. Verifica:
+`BspRuntimeCBackedTests` 4/4; build standard verdi.

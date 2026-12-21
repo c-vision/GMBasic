@@ -12,6 +12,8 @@ extern "C" {
 #endif
 
 int  gmb_bsp_rc_put(const char* key, const unsigned char* data, size_t len);
+/* Come put ma non memorizza nulla se ttl_ms <= 0 (cache disattivata). */
+int  gmb_bsp_rc_put_ttl(const char* key, const unsigned char* data, size_t len, int ttl_ms);
 int  gmb_bsp_rc_get(const char* key, int ttl_ms, unsigned char** out_data, size_t* out_len);
 void gmb_bsp_rc_invalidate(const char* prefix);
 void gmb_bsp_rc_clear(void);

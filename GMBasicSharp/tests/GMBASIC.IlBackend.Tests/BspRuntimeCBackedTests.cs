@@ -112,6 +112,7 @@ public class BspRuntimeCBackedTests
             Assert.Null(BspRuntime.RenderGet("key0"));
 
             BspRuntime.RenderCacheTtlMs = 60000;
+            Assert.Null(BspRuntime.RenderGet("key0"));
             BspRuntime.RenderPut("page1?x=1", new byte[] { 1, 2 });
             Assert.Equal(new byte[] { 1, 2 }, BspRuntime.RenderGet("page1?x=1"));
             BspRuntime.RenderInvalidate("page1");

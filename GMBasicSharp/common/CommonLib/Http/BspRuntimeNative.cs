@@ -19,8 +19,8 @@ internal static class BspRuntimeNative
         catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
     }
 
-    [DllImport(Lib, EntryPoint = "gmb_bsp_rc_put", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int p_put([MarshalAs(UnmanagedType.LPUTF8Str)] string key, byte[] data, nuint len);
+    [DllImport(Lib, EntryPoint = "gmb_bsp_rc_put_ttl", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_put_ttl([MarshalAs(UnmanagedType.LPUTF8Str)] string key, byte[] data, nuint len, int ttlMs);
 
     [DllImport(Lib, EntryPoint = "gmb_bsp_rc_get", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_get([MarshalAs(UnmanagedType.LPUTF8Str)] string key, int ttlMs,
@@ -81,12 +81,11 @@ internal static class BspRuntimeNative
         }
     }
 
-    internal static void RenderPut(string key, byte[] data)
-        => p_put(key, data, (nuint)data.Length);
+    internal static void RenderPut(string key, byte[] data, int ttlMs)
+        => p_put_ttl(key, data, (nuint)data.Length, ttlMs);
 
     internal static byte[]? RenderGet(string key, int ttlMs)
     {
-        if (ttlMs <= 0) return null;
         if (p_get(key, ttlMs, out var ptr, out var len) == 0 || ptr == IntPtr.Zero) return null;
         try
         {
