@@ -101,4 +101,13 @@ internal static class BspRuntimeNative
 
     internal static void RenderInvalidate(string prefix) => p_invalidate(prefix);
     internal static void RenderClear() => p_clear();
+
+    [DllImport(Lib, EntryPoint = "gmb_bsp_engine_pages_set", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_engine_pages_set([MarshalAs(UnmanagedType.LPUTF8Str)] string? csv);
+
+    [DllImport(Lib, EntryPoint = "gmb_bsp_engine_pages_use", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_engine_pages_use([MarshalAs(UnmanagedType.LPUTF8Str)] string? pageFilePath);
+
+    internal static void SetEngineCPages(string? list) => p_engine_pages_set(list);
+    internal static bool UseCEngine(string? pageFilePath) => p_engine_pages_use(pageFilePath) != 0;
 }

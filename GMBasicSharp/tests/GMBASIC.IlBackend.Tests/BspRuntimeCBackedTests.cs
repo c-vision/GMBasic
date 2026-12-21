@@ -74,6 +74,33 @@ public class BspRuntimeCBackedTests
     }
 
     [Fact]
+    public void EnginePages_Use_C_Kernel()
+    {
+        var oldPref = BspRuntime.EnginePreference;
+        try
+        {
+            BspRuntime.EnginePreference = BspEngine.Managed;
+            BspRuntime.SetEngineCPages(" canvas.bsp, /a/b/Report.bsp ; ;  ");
+            Assert.True(BspRuntime.UseCEngine("/x/canvas.bsp"));
+            Assert.True(BspRuntime.UseCEngine("/x/REPORT.BSP"));
+            Assert.False(BspRuntime.UseCEngine("/x/other.bsp"));
+            Assert.False(BspRuntime.UseCEngine(""));
+            Assert.False(BspRuntime.UseCEngine(null!));
+
+            BspRuntime.SetEngineCPages("   ");
+            Assert.False(BspRuntime.UseCEngine("/x/canvas.bsp"));
+            BspRuntime.SetEngineCPages("canvas.bsp");
+            BspRuntime.EnginePreference = BspEngine.C;
+            Assert.True(BspRuntime.UseCEngine("/x/anything.bsp"));
+        }
+        finally
+        {
+            BspRuntime.EnginePreference = oldPref;
+            BspRuntime.SetEngineCPages(null);
+        }
+    }
+
+    [Fact]
     public void RenderCache_Ttl_Invalidate_Clear_Sul_C()
     {
         var old = BspRuntime.RenderCacheTtlMs;

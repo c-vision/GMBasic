@@ -204,3 +204,101 @@ long long gmb_bsp_rc_source_ticks(const char* path, const char* const* deps, int
     }
     return newest;
 }
+
+/* ── Pagine da servire con il motore C (CommonLib.Http.BspRuntime) ─────────────────────── */
+static char** g_engine_pages = NULL;
+static size_t g_engine_page_count = 0;
+static size_t g_engine_page_cap = 0;
+static pthread_mutex_t g_engine_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static int bsp_ws(char c)
+{
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f';
+}
+
+static int bsp_ascii_ieq(const char* a, const char* b)
+{
+    if (!a || !b) return 0;
+    while (*a && *b)
+    {
+        unsigned char ca = (unsigned char)*a++, cb = (unsigned char)*b++;
+        if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca + 32);
+        if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb + 32);
+        if (ca != cb) return 0;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
+static const char* bsp_basename(const char* p)
+{
+    const char* base = p;
+    for (const char* s = p; *s; s++)
+    {
+#if defined(_WIN32) || defined(_WIN64)
+        if (*s == '/' || *s == '\\') base = s + 1;
+#else
+        if (*s == '/') base = s + 1;
+#endif
+    }
+    return base;
+}
+
+static void bsp_engine_pages_clear_locked(void)
+{
+    for (size_t i = 0; i < g_engine_page_count; i++) free(g_engine_pages[i]);
+    free(g_engine_pages);
+    g_engine_pages = NULL;
+    g_engine_page_count = 0;
+    g_engine_page_cap = 0;
+}
+
+void gmb_bsp_engine_pages_set(const char* csv)
+{
+    pthread_mutex_lock(&g_engine_lock);
+    bsp_engine_pages_clear_locked();
+    if (csv)
+    {
+        const char* p = csv;
+        while (*p)
+        {
+            while (*p && (*p == ',' || *p == ';' || bsp_ws(*p))) p++;
+            const char* start = p;
+            while (*p && *p != ',' && *p != ';') p++;
+            const char* end = p;
+            while (end > start && bsp_ws(end[-1])) end--;
+            if (end <= start) continue;
+            char part[1024];
+            size_t len = (size_t)(end - start);
+            if (len >= sizeof part) len = sizeof part - 1;
+            memcpy(part, start, len);
+            part[len] = '\0';
+            const char* base = bsp_basename(part);
+            if (g_engine_page_count >= g_engine_page_cap)
+            {
+                size_t nc = g_engine_page_cap ? g_engine_page_cap * 2 : 8;
+                char** np = (char**)realloc(g_engine_pages, nc * sizeof(*np));
+                if (!np) break;
+                g_engine_pages = np;
+                g_engine_page_cap = nc;
+            }
+            char* copy = bsp_strdup(base);
+            if (!copy) break;
+            g_engine_pages[g_engine_page_count++] = copy;
+        }
+    }
+    pthread_mutex_unlock(&g_engine_lock);
+}
+
+int gmb_bsp_engine_pages_use(const char* page_file_path)
+{
+    if (!page_file_path || !*page_file_path) return 0;
+    const char* base = bsp_basename(page_file_path);
+    int found = 0;
+    pthread_mutex_lock(&g_engine_lock);
+    for (size_t i = 0; i < g_engine_page_count; i++)
+    {
+        if (bsp_ascii_ieq(g_engine_pages[i], base)) { found = 1; break; }
+    }
+    pthread_mutex_unlock(&g_engine_lock);
+    return found;
+}

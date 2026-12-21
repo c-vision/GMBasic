@@ -21,6 +21,12 @@ int  gmb_bsp_rc_page_fresh(const char* path, long long source_ticks,
 long long gmb_bsp_rc_source_ticks(const char* path, const char* const* deps, int ndeps,
                                   long long fallback_ticks);
 
+/* Selezione motore C per pagina (CommonLib.Http.BspRuntime.SetEngineCPages/UseCEngine):
+ * imposta l'elenco CSV (separatori ','/';', trim, basename) e dice se una pagina vi
+ * appartiene (confronto case-insensitive ASCII). */
+void gmb_bsp_engine_pages_set(const char* csv);
+int  gmb_bsp_engine_pages_use(const char* page_file_path);
+
 #ifdef __cplusplus
 }
 #endif

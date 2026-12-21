@@ -85,19 +85,10 @@ public static class BspRuntime
     /// Impostato da `HTTPCONFIG.BspEngine`.</summary>
     public static BspEngine EnginePreference { get; set; } = BspEngine.Managed;
 
-    /// <summary>Pagine (nome file, es. "canvas.bsp") che usano il motore C anche quando la
-    /// preferenza globale è `managed`. Il motore C non ha lo stato del runtime managed: una
-    /// pagina che interroga agenti/team/workflow/memoria deve restare su `managed`.</summary>
-    public static HashSet<string> EngineCPages { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Imposta l'elenco delle pagine da servire con il motore C (separatori `,` `;`).</summary>
-    public static void SetEngineCPages(string? list)
-    {
-        EngineCPages.Clear();
-        if (string.IsNullOrWhiteSpace(list)) return;
-        foreach (var part in list.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            EngineCPages.Add(Path.GetFileName(part));
-    }
+    /// <summary>Imposta l'elenco delle pagine da servire con il motore C (separatori `,` `;`);
+    /// parsing/trim/basename e confronto case-insensitive vivono nel runtime C
+    /// (`gmb_bsp_engine_pages_set/use`).</summary>
+    public static void SetEngineCPages(string? list) => BspRuntimeNative.SetEngineCPages(list);
 
     /// <summary>Pagine (CSV) dichiarate renderizzabili in parallelo dal motore C.</summary>
     public static string ConcurrentPages { get; set; } = "";
@@ -106,7 +97,7 @@ public static class BspRuntime
     public static bool UseCEngine(string pageFilePath)
     {
         if (EnginePreference == BspEngine.C) return true;
-        return EngineCPages.Count > 0 && EngineCPages.Contains(Path.GetFileName(pageFilePath));
+        return BspRuntimeNative.UseCEngine(pageFilePath);
     }
 
     public static byte[]? RenderGet(string key)

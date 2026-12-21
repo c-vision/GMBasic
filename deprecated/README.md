@@ -2045,3 +2045,12 @@ MaxRedirects)` né i fallback managed per `ErrorMessage`/URL efficace: tutto sta
 `gmb_ntf_request` (`gmb_network_flat.c`, `gmb_network_flat`). Originale già in
 `deprecated/commonlib/http/HttpClientHelper.cs`. Verifica: `HttpClientCBackedTests` +
 `HttpUtilsCBackedTests` + `HttpParserCBackedTests` 11/11; build standard verdi.
+
+## commonlib/http/ — elenco pagine motore C di BspRuntime nel runtime C
+
+`BspRuntime.SetEngineCPages` non esegue più split/trim/`Path.GetFileName`/HashSet case-insensitive
+in managed e `UseCEngine` non contiene più la ricerca; `gmb_bsp_engine_pages_set/use`
+(`gmb_bsp_cache_abi.c`, `gmb_runtime_core`) mantengono l'elenco e confrontano il basename in modo
+ASCII case-insensitive. Restano in managed `EnginePreference` e l'API pubblica. Originale già in
+`deprecated/commonlib/http/BspRuntime.cs`. Verifica: `BspRuntimeCBackedTests` 4/4; build standard
+verdi.
