@@ -38,7 +38,7 @@ internal static class ArchiveNative
     internal static extern int Extract([MarshalAs(UnmanagedType.LPUTF8Str)] string archivePath,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string destDir);
 
-    [DllImport(Lib, EntryPoint = "gmb_fetch_verify_file", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern int FetchVerifyFile([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string? sha256, long size);
+    [DllImport(Lib, EntryPoint = "gmb_archive_verify_sha256", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int VerifySha256([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? expectedSha);
 }

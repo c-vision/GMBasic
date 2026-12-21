@@ -37,12 +37,9 @@ public static class ArchiveFetcher
     }
 
     /// <summary>True se il file esiste, è non vuoto e il suo sha256 coincide con <paramref name="expectedSha"/>
-    /// (o se <paramref name="expectedSha"/> è vuoto).</summary>
+    /// (o se <paramref name="expectedSha"/> è vuoto). Policy in C (`gmb_archive_verify_sha256`).</summary>
     public static bool VerifySha256(string path, string? expectedSha)
-    {
-        if (string.IsNullOrEmpty(expectedSha)) return true;
-        return ArchiveNative.FetchVerifyFile(path, expectedSha, 0) != 0;
-    }
+        => ArchiveNative.VerifySha256(path, expectedSha) != 0;
 
     /// <summary>Estrae un archivio in destDir. Formati: .zip, .tar.gz/.tgz, .tar, .gz (singolo file).
     /// Un formato non riconosciuto è trattato come file singolo (copiato in destDir).</summary>

@@ -1,0 +1,44 @@
+// FILE: CommonLib.ArchiveNative.cs
+// Bridge P/Invoke a download/estrazione archivi del runtime C condiviso
+// (`gmb_archive.c` + `gmb_fetch.c`, esportati da `gmb_runtime_core`).
+
+using System;
+using System.Runtime.InteropServices;
+
+namespace CommonLib;
+
+internal static class ArchiveNative
+{
+    private const string Lib = "gmb_runtime_core";
+
+    static ArchiveNative()
+    {
+        try
+        {
+            NativeLibrary.SetDllImportResolver(typeof(ArchiveNative).Assembly,
+                (name, _, _) => GmbBoot.ResolveDllImport(name));
+        }
+        catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    internal delegate void ProgressFn(IntPtr user, long done, long total, double bytesPerSec, long etaSec);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    internal delegate int CancelFn(IntPtr user);
+
+    [DllImport(Lib, EntryPoint = "gmb_archive_download", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int Download([MarshalAs(UnmanagedType.LPUTF8Str)] string url,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
+        ProgressFn? progress, IntPtr progressUser,
+        CancelFn? cancel, IntPtr cancelUser,
+        [Out] byte[] error, nuint errorCap);
+
+    [DllImport(Lib, EntryPoint = "gmb_archive_extract", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int Extract([MarshalAs(UnmanagedType.LPUTF8Str)] string archivePath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string destDir);
+
+    [DllImport(Lib, EntryPoint = "gmb_fetch_verify_file", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int FetchVerifyFile([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? sha256, long size);
+}

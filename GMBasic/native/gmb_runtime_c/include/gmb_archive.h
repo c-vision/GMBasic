@@ -26,6 +26,11 @@ int gmb_archive_download(const char* url, const char* dest_path,
  * formato sconosciuto = copia del file. Ritorna 0 ok, -1 errore. */
 int gmb_archive_extract(const char* archive_path, const char* dest_dir);
 
+/* Verifica sha256 del file secondo la policy di ArchiveFetcher.VerifySha256:
+ * expected_sha null/vuoto = accettato senza leggere il file; altrimenti
+ * gmb_fetch_verify_file (trim/64 hex case-insensitive). Ritorna 1 se valido. */
+int gmb_archive_verify_sha256(const char* path, const char* expected_sha);
+
 #ifdef __cplusplus
 }
 #endif

@@ -2103,3 +2103,13 @@ in `deprecated/commonlib/http/BspRuntime.cs` e `BspRuntimeNative.cs`. Verifica:
 decodifica UTF-8 in code point inserendoli nel buffer C. Restano API pubblica, handle e
 adattatore stringa. Nuovi archivi `deprecated/commonlib/keyboard/LineEditor.cs` e
 `LineEditorNative.cs`. Verifica: `KeyboardLineEditorCBackedTests` 1/1; build standard verdi.
+
+## commonlib/http e fs/ — policy sha256 vuoto e resolveFilePath nel runtime C
+
+`ArchiveFetcher.VerifySha256` non corto-circuita più in managed su `expectedSha` vuoto:
+`gmb_archive_verify_sha256` (`gmb_archive.c`, `gmb_runtime_core`) ritorna 1 per sha vuoto e delega
+altrimenti a `gmb_fetch_verify_file` (trim/hex case-insensitive). `FileSystemUtils.CoreResolveFilePath`
+non controlla più `string.IsNullOrWhiteSpace(fileName)` in managed: `gmb_fsabi_resolve_file` già
+ritorna vuoto per nome null/blank. Originali già in `deprecated/commonlib/http/ArchiveFetcher.cs`
+e `FileSystemUtils.cs`; nuovo archivio `http/ArchiveNative.cs`. Verifica:
+`ArchiveFetcherCBackedTests` + `FileSystemUtilsCBackedTests` 7/7; build standard verdi.

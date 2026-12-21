@@ -23,6 +23,8 @@ public class ArchiveFetcherCBackedTests
             Assert.True(CommonLib.ArchiveFetcher.VerifySha256(path, sha.ToUpperInvariant()));
             Assert.True(CommonLib.ArchiveFetcher.VerifySha256(path, "  " + sha.ToUpperInvariant() + "  "));
             Assert.True(CommonLib.ArchiveFetcher.VerifySha256(path, ""));
+            Assert.True(CommonLib.ArchiveFetcher.VerifySha256(path + ".missing", ""));
+            Assert.True(CommonLib.ArchiveFetcher.VerifySha256(path, "   "));
             Assert.False(CommonLib.ArchiveFetcher.VerifySha256(path, new string('0', 64)));
             Assert.False(CommonLib.ArchiveFetcher.VerifySha256(path + ".missing", sha));
         }

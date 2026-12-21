@@ -396,6 +396,12 @@ static int arch_extract_gz_file(const char* archive_path, const char* dest_dir)
 #endif
 }
 
+int gmb_archive_verify_sha256(const char* path, const char* expected_sha)
+{
+    if (!expected_sha || !*expected_sha) return 1;
+    return gmb_fetch_verify_file(path, expected_sha, 0);
+}
+
 int gmb_archive_extract(const char* archive_path, const char* dest_dir)
 {
     if (!archive_path || !*archive_path || !dest_dir || !*dest_dir) return -1;

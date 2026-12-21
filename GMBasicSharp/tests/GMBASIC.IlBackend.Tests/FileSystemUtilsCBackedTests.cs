@@ -36,6 +36,8 @@ public class FileSystemUtilsCBackedTests
             Assert.Equal(Path.Combine(dir1, "missing.txt"),
                 FileSystemUtils.CoreResolveFilePath("missing.txt", dir1, new[] { dir2 }));
             Assert.Equal(target, FileSystemUtils.CoreResolveFilePath(target, dir1, Array.Empty<string>()));
+            Assert.Equal("", FileSystemUtils.CoreResolveFilePath("   ", dir1, Array.Empty<string>()));
+            Assert.Equal("", FileSystemUtils.CoreResolveFilePath(null!, dir1, Array.Empty<string>()));
 
             Assert.True(FileSystemUtils.CoreSetCurrentDirectory(dir1));
             Assert.Equal(Directory.GetCurrentDirectory(), FileSystemUtils.CoreCwd());

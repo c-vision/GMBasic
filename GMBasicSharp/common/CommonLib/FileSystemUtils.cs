@@ -71,8 +71,6 @@ public static class FileSystemUtils
     /// <returns>The first existing full path found, or the combined default directory path if none exist.</returns>
     public static string CoreResolveFilePath(string fileName, string defaultDirectory, IReadOnlyList<string> searchPaths)
     {
-        if (string.IsNullOrWhiteSpace(fileName))
-            return string.Empty;
         var joined = searchPaths is { Count: > 0 } ? string.Join('\n', searchPaths) : "";
         return FileSystemUtilsNative.ResolveFile(fileName, defaultDirectory ?? "", joined);
     }
