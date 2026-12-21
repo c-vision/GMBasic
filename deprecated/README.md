@@ -2113,3 +2113,12 @@ non controlla più `string.IsNullOrWhiteSpace(fileName)` in managed: `gmb_fsabi_
 ritorna vuoto per nome null/blank. Originali già in `deprecated/commonlib/http/ArchiveFetcher.cs`
 e `FileSystemUtils.cs`; nuovo archivio `http/ArchiveNative.cs`. Verifica:
 `ArchiveFetcherCBackedTests` + `FileSystemUtilsCBackedTests` 7/7; build standard verdi.
+
+## commonlib/bundle e http/ — guardie residue ProgramBundle/certificato
+
+`ProgramBundle.ReadStringArray` non pre-controlla più `string.IsNullOrWhiteSpace(path)` /
+`FileExists` in managed: `gmb_settingsabi_read_string_array` (`gmb_settings_abi.c`) ritorna 0 per
+path null/blank/assente. `HttpServerCertificate.Load` usa `keyPath is null` (il C ritorna NULL o
+un path non vuoto). Originali già in `deprecated/commonlib/bundle/ProgramBundle.cs` e
+`http/HttpServerCertificate.cs`. Verifica: `ProgramBundleCBackedTests` +
+`HttpStreamCBackedTests` 7/7; build standard verdi.

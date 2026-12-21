@@ -196,6 +196,11 @@ public class ProgramBundleCBackedTests
             var missing = Invoke("missing", out var rc3);
             Assert.Equal(0, rc3);
             Assert.Empty(missing);
+
+            var readManaged = typeof(ProgramBundle).GetMethod("ReadStringArray",
+                BindingFlags.Static | BindingFlags.NonPublic)!;
+            Assert.Empty((string[])readManaged.Invoke(null, new object?[] { "   ", "skills" })!);
+            Assert.Empty((string[])readManaged.Invoke(null, new object?[] { null, "skills" })!);
         }
         finally { Directory.Delete(root, true); }
     }

@@ -252,7 +252,6 @@ public static class ProgramBundle
 
     private static string[] ReadStringArray(string? path, string key)
     {
-        if (string.IsNullOrWhiteSpace(path) || !FileSystemUtilsNative.FileExists(path)) return [];
         if (ProgramBundleNative.ReadStringArray(path, key, out var ptr, out var count) == 0
             || ptr == IntPtr.Zero || count <= 0)
         {

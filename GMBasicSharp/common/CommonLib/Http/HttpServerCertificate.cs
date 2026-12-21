@@ -26,7 +26,7 @@ public static class HttpServerCertificate
                 if (isPem != 0)
                 {
                     var keyPath = keyPtr == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(keyPtr);
-                    return string.IsNullOrEmpty(keyPath)
+                    return keyPath is null
                         ? X509Certificate2.CreateFromPemFile(certPath)
                         : X509Certificate2.CreateFromPemFile(certPath, keyPath);
                 }
