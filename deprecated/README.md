@@ -2066,3 +2066,13 @@ fallimento. `HttpServerCertificate.Load` non pre-controlla `string.IsNullOrEmpty
 `graphics/GfxWindowManager.cs`; nuovo archivio `graphics/GfxWmNative.cs`. Verifica:
 `ArchiveFetcherCBackedTests` + `HttpStreamCBackedTests` + `PixelWindowCBackedTests` 7/7; build
 standard verdi.
+
+## commonlib/tui e graphics/ — clamp desktop nel runtime C
+
+`gmb_window_manager_switch_desktop`, `gmb_window_manager_move_to_desktop` e
+`gmb_winstmt_desktop` (`gmb_tui_windowmanager.c`/`gmb_tui_windowstmt.c`) clamps `desktop < 1` a
+1; `TuiWindowManager.SwitchDesktop/MoveWindowToDesktop` e
+`GfxWindowManager.SwitchDesktop/MoveWindowToDesktop` rimuovono `Math.Max(1, desktop)` managed.
+Originali già in `deprecated/commonlib/tui/TuiWindowManager.cs` e
+`graphics/GfxWindowManager.cs`. Verifica: `TuiWindowManagerCBackedTests` +
+`PixelWindowCBackedTests` 7/7; build standard verdi.

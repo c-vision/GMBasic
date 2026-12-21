@@ -93,4 +93,31 @@ public class PixelWindowCBackedTests
         }
         finally { wm.Close(id); }
     }
+
+    [Fact]
+    public void Desktop_Clamp_Sul_C()
+    {
+        var wm = new GfxWindowManager();
+        var id = wm.AddWindow("deskpx", "DeskPx", 10, 10, 100, 80);
+        Assert.True(id > 0);
+        try
+        {
+            wm.SwitchDesktop(2);
+            Assert.Equal(2, wm.CurrentDesktop);
+            wm.SwitchDesktop(0);
+            Assert.Equal(1, wm.CurrentDesktop);
+
+            wm.MoveWindowToDesktop(id, 2);
+            Assert.Equal(2, wm.Get(id)!.Desktop);
+            wm.MoveWindowToDesktop(id, 0);
+            Assert.Equal(1, wm.Get(id)!.Desktop);
+            wm.MoveWindowToDesktop(id, -5);
+            Assert.Equal(1, wm.Get(id)!.Desktop);
+        }
+        finally
+        {
+            wm.SwitchDesktop(1);
+            wm.Close(id);
+        }
+    }
 }

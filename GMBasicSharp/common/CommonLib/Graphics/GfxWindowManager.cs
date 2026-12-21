@@ -220,13 +220,12 @@ public sealed class GfxWindowManager
 
     public void SwitchDesktop(int desktop)
     {
-        var d = Math.Max(1, desktop);
-        GfxWmNative.gmb_window_manager_switch_desktop(M, d);
-        GfxWmNative.gmb_winstmt_desktop(d);
+        GfxWmNative.gmb_window_manager_switch_desktop(M, desktop);
+        GfxWmNative.gmb_winstmt_desktop(desktop);
     }
 
     public void MoveWindowToDesktop(int id, int desktop)
-        => GfxWmNative.gmb_window_manager_move_to_desktop(M, id, Math.Max(1, desktop));
+        => GfxWmNative.gmb_window_manager_move_to_desktop(M, id, desktop);
 
     /// <summary>Finestre PIXEL (tutte, come la vecchia lista `windows`).</summary>
     public IReadOnlyList<PixelWindow> Windows

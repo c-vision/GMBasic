@@ -340,7 +340,8 @@ void gmb_window_manager_sync_workarea(gmb_window_manager_t* m, int width, int he
 
 void gmb_window_manager_switch_desktop(gmb_window_manager_t* m, int desktop)
 {
-    if (!m || desktop < 1) return;
+    if (!m) return;
+    if (desktop < 1) desktop = 1;
     m->current_desktop = desktop;
     m->focus = -1;
     for (int i = 0; i < m->count; i++) m->windows[i].focused = false;
@@ -349,7 +350,8 @@ void gmb_window_manager_switch_desktop(gmb_window_manager_t* m, int desktop)
 void gmb_window_manager_move_to_desktop(gmb_window_manager_t* m, int id, int desktop)
 {
     gmb_managed_window_t* w = gmb_window_manager_get(m, id);
-    if (!w || desktop < 1) return;
+    if (!w) return;
+    if (desktop < 1) desktop = 1;
     w->desktop = desktop;
     if (desktop != m->current_desktop) {
         w->focused = false;

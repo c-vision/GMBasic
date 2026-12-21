@@ -164,6 +164,33 @@ public class TuiWindowManagerCBackedTests
         finally { wm.Close(id); }
     }
 
+    [Fact]
+    public void Desktop_Clamp_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id = wm.AddWindow("DeskTui", new ScreenRect(1, 1, 20, 8));
+        Assert.True(id > 0);
+        try
+        {
+            wm.SwitchDesktop(2);
+            Assert.Equal(2, wm.CurrentDesktop);
+            wm.SwitchDesktop(0);
+            Assert.Equal(1, wm.CurrentDesktop);
+
+            wm.MoveWindowToDesktop(id, 2);
+            Assert.Equal(2, wm.Get(id)!.Desktop);
+            wm.MoveWindowToDesktop(id, 0);
+            Assert.Equal(1, wm.Get(id)!.Desktop);
+            wm.MoveWindowToDesktop(id, -5);
+            Assert.Equal(1, wm.Get(id)!.Desktop);
+        }
+        finally
+        {
+            wm.SwitchDesktop(1);
+            wm.Close(id);
+        }
+    }
+
     private sealed class FakeClipboard : CommonLib.Clipboard.IClipboardService
     {
         public string? Text { get; set; }

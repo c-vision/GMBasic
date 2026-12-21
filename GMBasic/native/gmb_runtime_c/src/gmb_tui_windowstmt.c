@@ -506,7 +506,8 @@ void gmb_winstmt_theme_name(const char* name)
     ws_ensure_theme_hook();
     gmb_ui_set_theme_name(name);   /* palette reale: finestre, controlli, widget pixel */
 }
-void gmb_winstmt_desktop(int desktop)  { g_ws_desktop = desktop;
+void gmb_winstmt_desktop(int desktop)  { if (desktop < 1) desktop = 1;
+                                         g_ws_desktop = desktop;
                                          gmb_window_manager_switch_desktop(gmb_window_manager_static(), desktop);
                                          gmb_winstmt_render_all(); }
 

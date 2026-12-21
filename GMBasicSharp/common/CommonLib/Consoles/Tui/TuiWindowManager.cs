@@ -355,11 +355,11 @@ public class WindowManager
 
     public void SwitchDesktop(int desktop)
     {
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_switch_desktop(_c, Math.Max(1, desktop));
+        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_switch_desktop(_c, desktop);
     }
 
     public void MoveWindowToDesktop(int windowId, int desktop)
-        => CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_move_to_desktop(_c, windowId, Math.Max(1, desktop));
+        => CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_move_to_desktop(_c, windowId, desktop);
 
     public void MoveWindowToDesktop(string name, int desktop)
     {
