@@ -2007,3 +2007,12 @@ Content-Type non è form-urlencoded. `CookieJar.CaptureRawHeaders` chiama sempre
 `deprecated/commonlib/http/RequestBodyParser.cs` e `HttpOptions.cs`. Verifica:
 `HttpParserCBackedTests` + `HttpClientCBackedTests` + `HttpUtilsCBackedTests` 10/10; build
 standard verdi.
+
+## commonlib/providers/ — ricerca settings `engine` di GmbEnv nel runtime C
+
+`GmbEnv.TrySettings` non contiene più l'ordine dei 4 file né il sentinella di chiave assente:
+`gmb_opt_settings_lookup` (`gmb_opts.c`, `gmb_runtime_core`) cerca la chiave nella sezione
+`engine` con la stessa precedenza (base/app → app CWD → system CWD → base/system), rifiuta
+nome null/vuoto e ritorna il valore trovato (anche vuoto) in un buffer. In managed resta solo
+il P/Invoke e la decodifica del buffer. Originale già in `deprecated/commonlib/providers/GmbEnv.cs`.
+Verifica: `GmbEnvCBackedTests` + `EnvFileCBackedTests` 3/3; build standard verdi.

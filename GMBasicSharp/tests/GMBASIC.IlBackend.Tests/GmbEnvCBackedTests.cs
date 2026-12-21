@@ -26,4 +26,25 @@ public class GmbEnvCBackedTests
             else File.Delete(exeSettings);
         }
     }
+
+    [Fact]
+    public void Get_Reads_System_Settings_Fallback_From_Base_Dir()
+    {
+        var sysSettings = Path.Combine(AppContext.BaseDirectory, "system.settings.json");
+        var existed = File.Exists(sysSettings);
+        string? old = existed ? File.ReadAllText(sysSettings) : null;
+        var key = "GMB_TEST_ENV_SYS_" + Guid.NewGuid().ToString("N");
+        try
+        {
+            File.WriteAllText(sysSettings,
+                "{ \"engine\": { \"" + key + "\": \"from-system\" } }");
+            Assert.Equal("from-system", GmbEnv.Get(key));
+            Assert.Null(GmbEnv.Get("GMB_TEST_ENV_MISSING_" + Guid.NewGuid().ToString("N")));
+        }
+        finally
+        {
+            if (existed) File.WriteAllText(sysSettings, old!);
+            else File.Delete(sysSettings);
+        }
+    }
 }

@@ -2732,6 +2732,11 @@ int gmb_opts_load(const char* path);
 void gmb_opts_load_hierarchy(void);
 int gmb_opts_save(const char* path);
 int gmb_opt_set_persist(const char* name, const char* value);
+/* Ricerca indipendente di una chiave della sezione `engine` per il lato managed
+ * (CommonLib.GmbEnv.TrySettings): ordine base/app.settings.json, app.settings.json (CWD),
+ * system.settings.json (CWD), base/system.settings.json. Ritorna 1 se la chiave esiste
+ * (valore in out, anche vuoto), 0 se assente o name vuoto/null. */
+int gmb_opt_settings_lookup(const char* name, const char* base_dir, char* out, int cap);
 char* gmb_ai_info(const char* name);
 int gmb_ai_set_default(const char* name);
 const char* gmb_ai_get_default(const char* role);

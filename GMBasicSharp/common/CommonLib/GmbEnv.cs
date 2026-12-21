@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Runtime.InteropServices;
 
 namespace Basic.Providers;
@@ -79,38 +78,29 @@ public static class GmbEnv
         }
     }
 
-    /* Lettura INDIPENDENTE dei settings condivisi (stessa gerarchia del C, senza dipendere
-     * dalla lib nativa): sezione `engine` di system.settings.json (dir eseguibile) poi
-     * app.settings.json (CWD), con l'app che sovrascrive. Parsing e navigazione JSONC
-     * (commenti inclusi) sono del runtime C (`gmb_ini_read_value`): qui resta solo l'ordine
-     * di precedenza tra i 4 file. */
-    private const string NoKeySentinel = "\u0001__GMB_NO_KEY__\u0001";
+    /* Lettura INDIPENDENTE dei settings condivisi: sezione `engine` di app.settings.json
+     * (dir eseguibile) → app (CWD) → system (CWD) → system (dir eseguibile). Ordine di
+     * precedenza, chiave vuota, ricerca e sentinella vivono nel runtime C
+     * (`gmb_opt_settings_lookup`): qui solo il buffer. */
+    private const string RuntimeLibName = "gmb_runtime_core";
+
+    [DllImport(RuntimeLibName, EntryPoint = "gmb_opt_settings_lookup", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int gmb_opt_settings_lookup([MarshalAs(UnmanagedType.LPUTF8Str)] string? name,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? baseDir, byte[] outBuf, int cap);
 
     private static bool TrySettings(string name, out string value)
     {
         value = "";
-        if (string.IsNullOrEmpty(name)) return false;
-        var files = new[]
+        try
         {
-            Path.Combine(AppContext.BaseDirectory, "app.settings.json"), // override accanto all'eseguibile (vince)
-            "app.settings.json",                                         // override applicazione (CWD)
-            "system.settings.json",                                      // copia locale (dir app)
-            Path.Combine(AppContext.BaseDirectory, "system.settings.json") // dir eseguibile
-        };
-        foreach (var file in files)
-        {
-            try
-            {
-                if (!CommonLib.FileSystemUtilsNative.FileExists(file)) continue;
-                var p = CommonLib.FileReadWriteNative.ReadValue(file, "engine", name, NoKeySentinel);
-                if (p == IntPtr.Zero) continue;
-                string v;
-                try { v = Marshal.PtrToStringUTF8(p) ?? NoKeySentinel; }
-                finally { CommonLib.FileReadWriteNative.Free(p); }
-                if (!string.Equals(v, NoKeySentinel, StringComparison.Ordinal)) { value = v; return true; }
-            }
-            catch { /* file malformato: si prosegue col successivo */ }
+            var buf = new byte[4096];
+            if (gmb_opt_settings_lookup(name, AppContext.BaseDirectory, buf, buf.Length) == 0)
+                return false;
+            var n = Array.IndexOf(buf, (byte)0);
+            if (n < 0) n = buf.Length;
+            value = System.Text.Encoding.UTF8.GetString(buf, 0, n);
+            return true;
         }
-        return false;
+        catch { return false; }
     }
 }

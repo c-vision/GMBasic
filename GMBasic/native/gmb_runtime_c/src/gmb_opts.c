@@ -389,3 +389,38 @@ int gmb_opt_set_persist(const char* name, const char* value) {
     if (rc == 0) gmb_opts_save(NULL);
     return rc;
 }
+
+/* Ricerca indipendente dei settings `engine` con la gerarchia del lato managed
+ * (CommonLib.GmbEnv.TrySettings): base/app.settings.json (vince), app.settings.json,
+ * system.settings.json, base/system.settings.json. Il sentinella distingue "chiave
+ * assente" da un valore vuoto, perché gmb_ini_read_value ritorna il default in entrambi
+ * i casi di file mancante/valore vuoto JSON. */
+static void opt_join_base(char* out, size_t cap, const char* base, const char* file)
+{
+    if (!base || !*base) { snprintf(out, cap, "%s", file); return; }
+    size_t n = strlen(base);
+    if (base[n - 1] == '/' || base[n - 1] == '\\') snprintf(out, cap, "%s%s", base, file);
+    else snprintf(out, cap, "%s/%s", base, file);
+}
+
+int gmb_opt_settings_lookup(const char* name, const char* base_dir, char* out, int cap)
+{
+    if (out && cap > 0) out[0] = '\0';
+    if (!name || !*name || !out || cap <= 0) return 0;
+    static const char kNoKey[] = "\x01__GMB_NO_KEY__\x01";
+    char paths[4][4096];
+    opt_join_base(paths[0], sizeof paths[0], base_dir, "app.settings.json");
+    snprintf(paths[1], sizeof paths[1], "%s", "app.settings.json");
+    snprintf(paths[2], sizeof paths[2], "%s", "system.settings.json");
+    opt_join_base(paths[3], sizeof paths[3], base_dir, "system.settings.json");
+    for (int i = 0; i < 4; i++)
+    {
+        char* v = gmb_ini_read_value(paths[i], "engine", name, kNoKey);
+        if (!v) continue;
+        int found = strcmp(v, kNoKey) != 0;
+        if (found) snprintf(out, (size_t)cap, "%s", v);
+        free(v);
+        if (found) return 1;
+    }
+    return 0;
+}
