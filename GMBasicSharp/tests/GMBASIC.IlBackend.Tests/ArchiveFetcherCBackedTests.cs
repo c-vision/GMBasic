@@ -81,6 +81,26 @@ public class ArchiveFetcherCBackedTests
     }
 
     [Fact]
+    public async Task Download_Failure_Returns_C_Error()
+    {
+        var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        var dir = Path.Combine(Path.GetTempPath(), "gmb_arch_fail_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var dest = Path.Combine(dir, "payload.bin");
+            var ex = await Assert.ThrowsAsync<HttpRequestException>(() =>
+                CommonLib.ArchiveFetcher.DownloadAsync(new HttpClient(),
+                    $"http://127.0.0.1:{port}/none", dest));
+            Assert.False(string.IsNullOrEmpty(ex.Message));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
     public async Task Download_And_FetchArchive_Use_C_Fetch()
     {
         var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);

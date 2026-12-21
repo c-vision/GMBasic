@@ -33,8 +33,7 @@ public static class ArchiveFetcher
         GC.KeepAlive(cancel);
         if (rc == 0) return;
         if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
-        var msg = ReadCString(err);
-        throw new HttpRequestException(string.IsNullOrEmpty(msg) ? "HTTP download failed" : msg);
+        throw new HttpRequestException(ReadCString(err));
     }
 
     /// <summary>True se il file esiste, è non vuoto e il suo sha256 coincide con <paramref name="expectedSha"/>

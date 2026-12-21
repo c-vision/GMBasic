@@ -108,7 +108,7 @@ internal static class GfxWmNative
         finally { F(n); F(t); }
     }
 
-    public static int Id(string name) { var n = A(name); try { return gmb_winstmt_id(n); } finally { F(n); } }
+    public static int Id(string? name) { var n = A(name); try { return gmb_winstmt_id(n); } finally { F(n); } }
 
     public static int FindPixelByTitle(IntPtr m, string? title)
     { var t = A(title); try { return gmb_window_manager_find_pixel_by_title(m, t); } finally { F(t); } }

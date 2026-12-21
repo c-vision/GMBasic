@@ -2054,3 +2054,15 @@ in managed e `UseCEngine` non contiene più la ricerca; `gmb_bsp_engine_pages_se
 ASCII case-insensitive. Restano in managed `EnginePreference` e l'API pubblica. Originale già in
 `deprecated/commonlib/http/BspRuntime.cs`. Verifica: `BspRuntimeCBackedTests` 4/4; build standard
 verdi.
+
+## commonlib/http e graphics/ — guardie residue certificato/archive/find nel runtime C
+
+`ArchiveFetcher.DownloadSync` non applica più il messaggio di fallback `"HTTP download failed"`:
+`gmb_archive_download` (`gmb_archive.c`, `gmb_runtime_core`) garantisce un errore non vuoto su
+fallimento. `HttpServerCertificate.Load` non pre-controlla `string.IsNullOrEmpty(path)`:
+`gmb_http_cert_resolve` rifiuta null/vuoto. `GfxWindowManager.Find` passa `name` direttamente a
+`GfxWmNative.Id(string?)` (Il C tratta null come assente). Originali già in
+`deprecated/commonlib/http/ArchiveFetcher.cs`, `HttpServerCertificate.cs`,
+`graphics/GfxWindowManager.cs`; nuovo archivio `graphics/GfxWmNative.cs`. Verifica:
+`ArchiveFetcherCBackedTests` + `HttpStreamCBackedTests` + `PixelWindowCBackedTests` 7/7; build
+standard verdi.

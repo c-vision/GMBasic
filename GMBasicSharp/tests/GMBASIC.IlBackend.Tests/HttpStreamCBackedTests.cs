@@ -67,6 +67,8 @@ public class HttpStreamCBackedTests
                 Assert.NotNull(c3);
 
             Assert.Null(HttpServerCertificate.Load(Path.Combine(dir, "missing.pem"), null));
+            Assert.Null(HttpServerCertificate.Load(null, null));
+            Assert.Null(HttpServerCertificate.Load("", null));
         }
         finally
         {

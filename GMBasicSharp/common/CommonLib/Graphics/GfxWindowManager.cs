@@ -265,7 +265,7 @@ public sealed class GfxWindowManager
 
     public PixelWindow? Find(string? name)
     {
-        var id = GfxWmNative.Id(name ?? "");
+        var id = GfxWmNative.Id(name);
         var w = id >= 0 ? Get(id) : null;
         if (w is not null) return w;
         var titleId = GfxWmNative.FindPixelByTitle(M, name);

@@ -125,7 +125,12 @@ int gmb_archive_download(const char* url, const char* dest_path,
     opts.cancel = cancel;
     opts.cancel_user = cancel_user;
     int rc = gmb_fetch_to_file(&req, &opts, tr, err, errcap);
-    return rc == GMB_FETCH_OK ? 0 : -1;
+    if (rc != GMB_FETCH_OK)
+    {
+        if (err && errcap && !err[0]) snprintf(err, errcap, "%s", "HTTP download failed");
+        return -1;
+    }
+    return 0;
 }
 
 /* ---------------------------------------------------------------- stream */

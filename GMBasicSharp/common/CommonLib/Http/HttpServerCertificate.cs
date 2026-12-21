@@ -15,7 +15,6 @@ public static class HttpServerCertificate
     /// <summary>Ritorna il certificato o null se il file non è leggibile/non è un certificato.</summary>
     public static X509Certificate2? Load(string? path, string? password)
     {
-        if (string.IsNullOrEmpty(path)) return null;
         try
         {
             if (HttpProtocolNative.CertResolve(path, out var isPem, out var certPtr, out var keyPtr) != 0)
