@@ -2036,3 +2036,12 @@ ritorna -1 su titolo null/vuoto) e `RenderWm` passa `header` direttamente (il C 
 null/vuoto come prima). Originali già in `deprecated/commonlib/tui/TuiTheme.cs`,
 `NativeTheme.cs` e `TuiWindowManager.cs`. Verifica: `ControlStyleCBackedTests` +
 `TuiPrimitivesCBackedTests` + `TuiWindowManagerCBackedTests` 27/27; build standard verdi.
+
+## commonlib/http/ — policy opzioni HttpClientHelper nel runtime C flat
+
+`HttpClientHelper` non filtra/riaggiunge più `Content-Type` in managed (rimosso dalla lista e
+riaggiunto in coda solo con body presente e valore non vuoto), non fa più `Math.Max(1,
+MaxRedirects)` né i fallback managed per `ErrorMessage`/URL efficace: tutto sta in
+`gmb_ntf_request` (`gmb_network_flat.c`, `gmb_network_flat`). Originale già in
+`deprecated/commonlib/http/HttpClientHelper.cs`. Verifica: `HttpClientCBackedTests` +
+`HttpUtilsCBackedTests` + `HttpParserCBackedTests` 11/11; build standard verdi.

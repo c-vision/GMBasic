@@ -62,6 +62,18 @@ public class HttpClientCBackedTests
                         ctx.Response.RedirectLocation = "/final";
                         bytes = Encoding.UTF8.GetBytes("redirect");
                     }
+                    else if (path == "/chain1")
+                    {
+                        ctx.Response.StatusCode = 302;
+                        ctx.Response.RedirectLocation = "/chain2";
+                        bytes = Encoding.UTF8.GetBytes("chain1");
+                    }
+                    else if (path == "/chain2")
+                    {
+                        ctx.Response.StatusCode = 302;
+                        ctx.Response.RedirectLocation = "/final";
+                        bytes = Encoding.UTF8.GetBytes("chain2");
+                    }
                     else if (path == "/cookie")
                     {
                         ctx.Response.Headers.Add("Set-Cookie", "sid=abc123; Path=/");
@@ -161,6 +173,38 @@ public class HttpClientCBackedTests
         jar.Clear();
         await helper.PerformRequestAsync(otherServer.BaseUrl + "/hello", jarOpts);
         Assert.Equal("", otherServer.LastCookie);
+    }
+
+    [Fact]
+    public async Task MaxRedirects_Clamp_And_ContentType_Policy_Use_C()
+    {
+        using var server = new LocalServer();
+        var helper = new CommonLib.Http.HttpClientHelper();
+
+        // MaxRedirects=0 -> clamp C a 1: un redirect passa, due falliscono.
+        var one = await helper.PerformRequestAsync(server.BaseUrl + "/redirect",
+            new CommonLib.Http.HttpOptions { Method = "GET", MaxRedirects = 0 });
+        Assert.Equal(200, one.StatusCode);
+        Assert.Equal("final-body", one.Body);
+
+        var chain = await helper.PerformRequestAsync(server.BaseUrl + "/chain1",
+            new CommonLib.Http.HttpOptions { Method = "GET", MaxRedirects = 0 });
+        Assert.NotEqual(200, chain.StatusCode);
+        Assert.NotEqual("", chain.ErrorMessage);
+
+        // Content-Type esplicito senza body: rimosso dal C flat (nessun header inviato).
+        var getOpts = new CommonLib.Http.HttpOptions { Method = "GET" };
+        getOpts.Headers.ContentType = "text/plain";
+        var get = await helper.PerformRequestAsync(server.BaseUrl + "/noct", getOpts);
+        Assert.Equal(200, get.StatusCode);
+        Assert.Equal("", server.LastContentType);
+
+        // Con body e Content-Type non vuoto: header inviato.
+        var postOpts = new CommonLib.Http.HttpOptions { Method = "POST", Body = "body" };
+        postOpts.Headers.ContentType = "text/plain";
+        var post = await helper.PerformRequestAsync(server.BaseUrl + "/echo", postOpts);
+        Assert.Equal(200, post.StatusCode);
+        Assert.Contains("text/plain", server.LastContentType);
     }
 
     [Fact]

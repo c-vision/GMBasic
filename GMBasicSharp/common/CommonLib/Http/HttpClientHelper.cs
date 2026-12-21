@@ -108,30 +108,16 @@ public sealed class HttpClientHelper
                 return p;
             }
 
-            var headerNames = new List<string>();
-            var headerValues = new List<string>();
-            var contentType = options.Headers.ContentType;
-            foreach (var kv in options.Headers.GetAll())
-            {
-                if (kv.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)) continue;
-                headerNames.Add(kv.Key);
-                headerValues.Add(kv.Value);
-            }
-            if (options.Body is not null && !string.IsNullOrEmpty(contentType))
-            {
-                headerNames.Add("Content-Type");
-                headerValues.Add(contentType);
-            }
-
-            var count = headerNames.Count;
+            var requestHeaders = new List<KeyValuePair<string, string>>(options.Headers.GetAll());
+            var count = requestHeaders.Count;
             if (count > 0)
             {
                 headerNamesPtr = Marshal.AllocHGlobal(IntPtr.Size * count);
                 headerValuesPtr = Marshal.AllocHGlobal(IntPtr.Size * count);
                 for (var i = 0; i < count; i++)
                 {
-                    Marshal.WriteIntPtr(headerNamesPtr, i * IntPtr.Size, AllocUtf8(headerNames[i]));
-                    Marshal.WriteIntPtr(headerValuesPtr, i * IntPtr.Size, AllocUtf8(headerValues[i]));
+                    Marshal.WriteIntPtr(headerNamesPtr, i * IntPtr.Size, AllocUtf8(requestHeaders[i].Key));
+                    Marshal.WriteIntPtr(headerValuesPtr, i * IntPtr.Size, AllocUtf8(requestHeaders[i].Value));
                 }
             }
 
@@ -161,7 +147,7 @@ public sealed class HttpClientHelper
                 ClientCertPath = AllocUtf8(options.ClientCertificatePath),
                 ClientCertPassword = AllocUtf8(options.ClientCertificatePassword),
                 AllowRedirects = options.AllowRedirects ? 1 : 0,
-                MaxRedirects = Math.Max(1, options.MaxRedirects),
+                MaxRedirects = options.MaxRedirects,
                 AllowInsecureSsl = options.AllowInsecureSSL ? 1 : 0,
                 BrowserPreset = AllocUtf8(options.BrowserPreset),
                 PinnedCertSha256 = AllocUtf8(options.PinnedCertificateSha256),
@@ -179,7 +165,7 @@ public sealed class HttpClientHelper
                     return new FetchResult
                     {
                         StatusCode = 0,
-                        ErrorMessage = string.IsNullOrEmpty(error) ? "HTTP request failed" : error,
+                        ErrorMessage = error,
                         Url = url
                     };
                 }
@@ -198,7 +184,7 @@ public sealed class HttpClientHelper
                     BodyBytes = bodyBytes,
                     Body = Encoding.UTF8.GetString(bodyBytes),
                     Headers = headers,
-                    Url = string.IsNullOrEmpty(effectiveUrl) ? url : effectiveUrl,
+                    Url = effectiveUrl,
                     ErrorMessage = error
                 };
             }

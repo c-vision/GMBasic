@@ -4,20 +4,37 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Confronto ASCII case-insensitive dei nomi header (stessa regola di HttpHeaders:
+ * dictionary case-insensitive; evita dipendenze da strcasecmp su Windows). */
+static int ntf_header_ieq(const char* a, const char* b)
+{
+    if (!a || !b) return 0;
+    for (; *a && *b; a++, b++)
+    {
+        unsigned char ca = (unsigned char)*a, cb = (unsigned char)*b;
+        if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca + 32);
+        if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb + 32);
+        if (ca != cb) return 0;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
 int gmb_ntf_request(const char* url, const gmb_ntf_options_t* o,
                     int* out_status, void** out_body, uint64_t* out_body_len,
                     char** out_error, char** out_headers, char** out_url)
 {
     gmb_net_http_options_t opts;
     memset(&opts, 0, sizeof opts);
+    const char* const* hnames = o ? o->header_names : NULL;
+    const char* const* hvalues = o ? o->header_values : NULL;
+    int hcount = o ? o->header_count : 0;
+    const char** filtered_names = NULL;
+    const char** filtered_values = NULL;
     if (o)
     {
         opts.method = o->method;
         opts.body = (const char*)o->body;
         opts.body_len = (size_t)o->body_len;
-        opts.header_names = o->header_names;
-        opts.header_values = o->header_values;
-        opts.header_count = o->header_count;
         opts.timeout_ms = (long)o->timeout_ms;
         opts.use_cookies = o->use_cookies;
         opts.username = o->username;
@@ -29,16 +46,86 @@ int gmb_ntf_request(const char* url, const gmb_ntf_options_t* o,
         opts.client_cert_path = o->client_cert_path;
         opts.client_cert_password = o->client_cert_password;
         opts.allow_redirects = o->allow_redirects;
-        opts.max_redirects = o->max_redirects;
+        /* CommonLib HttpOptions.MaxRedirects: clamp >=1 (la richiesta segue almeno un redirect,
+         * anche con 0/negativo). Resta qui nell'ABI flat: il core C mantiene il default 10. */
+        opts.max_redirects = o->max_redirects < 1 ? 1 : o->max_redirects;
         opts.allow_insecure_ssl = o->allow_insecure_ssl;
         opts.browser_preset = o->browser_preset;
         opts.pinned_cert_sha256 = o->pinned_cert_sha256;
         opts.cookie_header = o->cookie_header;
+
+        /* Policy Content-Type del client CommonLib (prima in HttpClientHelper):
+         * l'header esplicito viene rimosso dalla posizione originale e riaggiunto in coda
+         * SOLO se c'e' un body (o->body non null) e il valore non e' vuoto. */
+        if (hcount > 0 && hnames && hvalues)
+        {
+            const char* content_type = NULL;
+            int has_ct = 0;
+            for (int i = 0; i < hcount; i++)
+            {
+                if (hnames[i] && ntf_header_ieq(hnames[i], "Content-Type"))
+                {
+                    content_type = hvalues[i];
+                    has_ct = 1;
+                    break;
+                }
+            }
+            if (has_ct)
+            {
+                filtered_names = (const char**)malloc((size_t)(hcount + 1) * sizeof(*filtered_names));
+                filtered_values = (const char**)malloc((size_t)(hcount + 1) * sizeof(*filtered_values));
+                if (filtered_names && filtered_values)
+                {
+                    int n = 0;
+                    for (int i = 0; i < hcount; i++)
+                    {
+                        if (hnames[i] && ntf_header_ieq(hnames[i], "Content-Type")) continue;
+                        filtered_names[n] = hnames[i];
+                        filtered_values[n] = hvalues[i];
+                        n++;
+                    }
+                    if (o->body && content_type && *content_type)
+                    {
+                        filtered_names[n] = "Content-Type";
+                        filtered_values[n] = content_type;
+                        n++;
+                    }
+                    hnames = filtered_names;
+                    hvalues = filtered_values;
+                    hcount = n;
+                }
+                else
+                {
+                    free(filtered_names);
+                    free(filtered_values);
+                    filtered_names = NULL;
+                    filtered_values = NULL;
+                }
+            }
+        }
     }
+    opts.header_names = (const char**)hnames;
+    opts.header_values = (const char**)hvalues;
+    opts.header_count = hcount;
+
     char* body = NULL;
     size_t body_len = 0;
     int rc = gmb_net_http_request_url(url, o ? &opts : NULL, out_status,
                                       &body, &body_len, out_error, out_headers, out_url);
+    /* Garanzie del client CommonLib: su errore c'e' sempre un messaggio; su successo
+     * c'e' sempre l'URL finale (fallback all'URL richiesto se il core non lo compila). */
+    if (out_error && rc != 0 && (!*out_error || !**out_error))
+    {
+        if (*out_error) free(*out_error);
+        *out_error = strdup("HTTP request failed");
+    }
+    if (out_url && rc == 0 && (!*out_url || !**out_url))
+    {
+        if (*out_url) free(*out_url);
+        *out_url = strdup(url ? url : "");
+    }
+    free(filtered_names);
+    free(filtered_values);
     if (out_body) *out_body = body; else free(body);
     if (out_body_len) *out_body_len = (uint64_t)body_len;
     return rc;
