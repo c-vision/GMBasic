@@ -33,6 +33,13 @@ public static class NativeTheme
     [DllImport(Lib, CharSet = CharSet.Ansi)]
     public static extern CTheme gmb_theme_named([MarshalAs(UnmanagedType.LPStr)] string? name);
 
+    [DllImport(Lib)]
+    public static extern int gmb_theme_display_name([MarshalAs(UnmanagedType.LPUTF8Str)] string? name,
+        byte[] outBuf, nuint cap);
+
+    [DllImport(Lib)]
+    public static extern int gmb_theme_pattern_cp(IntPtr pattern);
+
     [DllImport(Lib, CharSet = CharSet.Ansi)]
     public static extern void gmb_ui_set_theme_name([MarshalAs(UnmanagedType.LPStr)] string? name);
 

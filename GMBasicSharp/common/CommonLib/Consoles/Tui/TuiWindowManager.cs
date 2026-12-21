@@ -496,10 +496,7 @@ public class WindowManager
     }
 
     public int? Select(string? title)
-    {
-        if (string.IsNullOrEmpty(title)) return Select((int?)null);
-        return Select(FindByTitle(title));
-    }
+        => Select(FindByTitle(title));
 
     // ── Move / Resize ──────────────────────────────────────────────
 
@@ -874,6 +871,6 @@ public class WindowManager
     {
         ControlStyle.SetTheme(theme);
         if (!string.IsNullOrEmpty(status)) SetStatusBar(status);
-        CommonLib.Consoles.Tui.ClipperWmNative.RenderNamed(_c, buf.Handle, theme.Name, string.IsNullOrEmpty(header) ? null : header);
+        CommonLib.Consoles.Tui.ClipperWmNative.RenderNamed(_c, buf.Handle, theme.Name, header);
     }
 }

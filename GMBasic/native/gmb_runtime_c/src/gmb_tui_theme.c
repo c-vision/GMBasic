@@ -422,6 +422,35 @@ gmb_theme_t gmb_theme_named(const char* name)
 
 gmb_theme_t gmb_theme_default(void) { return gmb_theme_turbovision(); }
 
+static int theme_name_blank(const char* s)
+{
+    if (!s) return 1;
+    while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n' || *s == '\v' || *s == '\f') s++;
+    return *s == '\0';
+}
+
+int gmb_theme_display_name(const char* name, char* out, unsigned long cap)
+{
+    if (!out || cap == 0) return 0;
+    const char* src = theme_name_blank(name) ? "TurboVision" : name;
+    snprintf(out, (size_t)cap, "%s", src);
+    return (int)strlen(out);
+}
+
+int gmb_theme_pattern_cp(const char* pattern)
+{
+    if (!pattern || !*pattern) return ' ';
+    const unsigned char* p = (const unsigned char*)pattern;
+    if (p[0] < 0x80) return p[0];
+    if ((p[0] & 0xE0) == 0xC0 && p[1])
+        return ((p[0] & 0x1F) << 6) | (p[1] & 0x3F);
+    if ((p[0] & 0xF0) == 0xE0 && p[1] && p[2])
+        return ((p[0] & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F);
+    if ((p[0] & 0xF8) == 0xF0 && p[1] && p[2] && p[3])
+        return ((p[0] & 0x07) << 18) | ((p[1] & 0x3F) << 12) | ((p[2] & 0x3F) << 6) | (p[3] & 0x3F);
+    return p[0];
+}
+
 /* ===================== Widget style (pixel) ===================== */
 
 static gmb_theme_t g_ui_theme;

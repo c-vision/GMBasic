@@ -57,6 +57,7 @@ public class ControlStyleCBackedTests
         Assert.Equal(' ', d.FillChar);
 
         var theme = Theme.Named("midnight");
+        Assert.Equal('·', theme.DesktopPattern);
         var ft = ControlStyle.FromTheme(theme);
         Assert.False(ft.Explicit);
         Assert.NotNull(ft.Fg);
@@ -64,6 +65,7 @@ public class ControlStyleCBackedTests
 
         var blank = Theme.Named(" ");
         Assert.Equal("TurboVision", blank.Name);
+        Assert.Equal('░', blank.DesktopPattern);
         Assert.NotNull(blank.Text);
         ControlStyle.SetTheme(blank);
         Assert.Equal("turbovision", ControlStyle.ActiveTheme.Name);

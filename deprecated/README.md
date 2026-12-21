@@ -2025,3 +2025,14 @@ non registrato: chiama `gmb_settingsabi_resolve_palette` (`gmb_settings_abi.c`,
 (status 3 = nome mancante, warning managed; status 5 = nome vuoto). Originale già in
 `deprecated/commonlib/screens/PaletteManager.cs`. Verifica: `PaletteManagerCBackedTests` +
 `SettingsLoaderCBackedTests` 6/6; build standard verdi.
+
+## commonlib/tui/ — nome/pattern tema e guardie TuiWindowManager nel runtime C
+
+`Theme.Named` non normalizza più `Name` (blank → `TurboVision`) né converte il pattern desktop
+in managed: `gmb_theme_display_name` e `gmb_theme_pattern_cp` (`gmb_tui_theme.c`, in
+`gmb_runtime_core` e `gmb_gfx`) restituiscono nome visualizzato e primo code point UTF-8 del
+pattern. `TuiWindowManager.Select(string?)` non pre-controlla `IsNullOrEmpty(title)` (il C
+ritorna -1 su titolo null/vuoto) e `RenderWm` passa `header` direttamente (il C ignora
+null/vuoto come prima). Originali già in `deprecated/commonlib/tui/TuiTheme.cs`,
+`NativeTheme.cs` e `TuiWindowManager.cs`. Verifica: `ControlStyleCBackedTests` +
+`TuiPrimitivesCBackedTests` + `TuiWindowManagerCBackedTests` 27/27; build standard verdi.

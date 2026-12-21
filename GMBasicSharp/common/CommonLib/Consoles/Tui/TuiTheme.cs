@@ -29,9 +29,13 @@ public class Theme
     public static Theme Named(string? name)
     {
         var c = NativeTheme.gmb_theme_named(name);
+        var nameBuf = new byte[256];
+        NativeTheme.gmb_theme_display_name(name, nameBuf, (nuint)nameBuf.Length);
+        var nameLen = nameBuf.AsSpan().IndexOf((byte)0);
+        if (nameLen < 0) nameLen = nameBuf.Length;
         var t = new Theme
         {
-            Name = string.IsNullOrWhiteSpace(name) ? "TurboVision" : name,
+            Name = System.Text.Encoding.UTF8.GetString(nameBuf, 0, nameLen),
             DesktopBg = C(c.desktop_bg),
             WindowBg = C(c.window_bg),
             TitleFocus = C(c.title_focus),
@@ -45,9 +49,8 @@ public class Theme
             Accent = C(c.accent),
             ActiveBg = C(c.active_bg),
             Shadow = C(c.shadow),
+            DesktopPattern = (char)NativeTheme.gmb_theme_pattern_cp(c.desktop_pattern),
         };
-        var pat = c.desktop_pattern == IntPtr.Zero ? null : System.Runtime.InteropServices.Marshal.PtrToStringUTF8(c.desktop_pattern);
-        t.DesktopPattern = string.IsNullOrEmpty(pat) ? ' ' : pat[0];
         return t;
     }
 

@@ -55,6 +55,8 @@ public class TuiWindowManagerCBackedTests
         Assert.Equal("s", w.ResizeEdgeAt(5, 11));
         Assert.Null(wm.FindByTitle(""));
         Assert.Null(wm.FindByName(""));
+        Assert.Null(wm.Select(""));
+        Assert.Null(wm.Select((string?)null));
     }
 
     [Fact]

@@ -68,6 +68,11 @@ gmb_theme_t gmb_theme_amber(void);
 gmb_theme_t gmb_theme_vb6(void);
 gmb_theme_t gmb_theme_named(const char* name);
 gmb_theme_t gmb_theme_default(void);
+/* Nome visualizzato di un tema (CommonLib Theme.Named): il nome se non blank, altrimenti
+ * "TurboVision". Ritorna la lunghezza scritta in out. */
+int gmb_theme_display_name(const char* name, char* out, unsigned long cap);
+/* Primo code point del pattern desktop UTF-8 (spazio se null/vuoto). */
+int gmb_theme_pattern_cp(const char* pattern);
 
 /* ---- Stile widget PIXEL (deriva i default dal tema corrente) ---- */
 /* Colori in 0xAARRGGBB. shape: 0=flat, 1=rounded. Il tema sceglie la "caratterialita'"
