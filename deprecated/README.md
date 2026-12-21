@@ -2076,3 +2076,14 @@ standard verdi.
 Originali già in `deprecated/commonlib/tui/TuiWindowManager.cs` e
 `graphics/GfxWindowManager.cs`. Verifica: `TuiWindowManagerCBackedTests` +
 `PixelWindowCBackedTests` 7/7; build standard verdi.
+
+## commonlib/tui e http/ — page scroll finestre e sessioni residue nel runtime C
+
+`WindowManager.HandleEvent` per PgUp/PgDn delega a `gmb_managed_window_page_scroll`
+(`gmb_tui_windowmanager.c`), che calcola/clampa l'altezza viewport e chiama lo scroll C; il
+calcolo `Math.Max(1, ContentRect.H)` sparisce dal managed. `BspSessionManager.Persist` non salta
+più id vuoti in managed (gli id sono validati dallo store C) e `GetOrCreate` usa il flag
+`created` del C per decidere se decodificare `SetCookie` invece di `string.IsNullOrEmpty`.
+Originali già in `deprecated/commonlib/tui/TuiWindowManager.cs` e
+`http/BspSessionManager.cs`; nuovo archivio `tui/ClipperWmNative.cs`. Verifica:
+`TuiWindowManagerCBackedTests` + `SessionStoreCBackedTests` 8/8; build standard verdi.

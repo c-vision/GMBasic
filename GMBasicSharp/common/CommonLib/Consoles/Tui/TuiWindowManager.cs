@@ -141,6 +141,7 @@ public class ManagedWindow : IDisposable
     /// <summary>Scroll verticale vincolato ai limiti del buffer.</summary>
     public void ScrollTo(int offset) => ClipperWmNative.ScrollTo(C, offset);
     public void ScrollBy(int delta) => ClipperWmNative.ScrollBy(C, delta);
+    internal void ScrollPage(int direction) => ClipperWmNative.ScrollPage(C, direction);
 
     /// <summary>Scrive un testo alla riga relativa `row` e colonna relativa `col` della
     /// viewport. Ritorna la riga scritta.</summary>
@@ -719,10 +720,10 @@ public class WindowManager
                     case KeyConstants.K_BTAB: return FocusNext(false) != null;
                     case KeyConstants.K_F6: return FocusNext(true) != null;
                     case KeyConstants.K_PGUP:
-                        if (Focused is int puId && Get(puId) is { } puw) { puw.ScrollBy(-Math.Max(1, puw.ContentRect.H)); return true; }
+                        if (Focused is int puId && Get(puId) is { } puw) { puw.ScrollPage(-1); return true; }
                         return false;
                     case KeyConstants.K_PGDN:
-                        if (Focused is int pdId && Get(pdId) is { } pdw) { pdw.ScrollBy(Math.Max(1, pdw.ContentRect.H)); return true; }
+                        if (Focused is int pdId && Get(pdId) is { } pdw) { pdw.ScrollPage(1); return true; }
                         return false;
                     case 'n' or 'N':
                         if (NewWindowFactory == null) return false;

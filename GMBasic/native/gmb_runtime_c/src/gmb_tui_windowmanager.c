@@ -1033,6 +1033,13 @@ void gmb_managed_window_scroll_to(gmb_managed_window_t* w, int offset)
     w->scroll_offset = offset;
 }
 void gmb_managed_window_scroll_by(gmb_managed_window_t* w, int delta) { if (w) gmb_managed_window_scroll_to(w, w->scroll_offset + delta); }
+void gmb_managed_window_page_scroll(gmb_managed_window_t* w, int direction)
+{
+    if (!w) return;
+    int ch = gmb_managed_window_content_rect(w).h; if (ch < 1) ch = 1;
+    int delta = direction < 0 ? -ch : ch;
+    gmb_managed_window_scroll_to(w, w->scroll_offset + delta);
+}
 const char* gmb_managed_window_say_at(gmb_managed_window_t* w, int row, int col, const char* text)
 {
     if (!w || row < 0 || col < 0 || col >= 255) return "";

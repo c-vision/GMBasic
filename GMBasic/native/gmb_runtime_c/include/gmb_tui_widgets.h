@@ -1619,6 +1619,8 @@ void gmb_managed_window_append_line(gmb_managed_window_t* w, const char* line);
 void gmb_managed_window_set_lines(gmb_managed_window_t* w, const char* const* lines, int n);
 void gmb_managed_window_scroll_to(gmb_managed_window_t* w, int offset);
 void gmb_managed_window_scroll_by(gmb_managed_window_t* w, int delta);
+/* Scroll di una pagina (PgUp/PgDn): l'altezza della viewport e' calcolata/clampata in C. */
+void gmb_managed_window_page_scroll(gmb_managed_window_t* w, int direction);
 const char* gmb_managed_window_say_at(gmb_managed_window_t* w, int row, int col, const char* text);
 void gmb_managed_window_box_at(gmb_managed_window_t* w, int top, int left, int bottom, int right, const char* border);
 void gmb_managed_window_snapshot(const gmb_managed_window_t* w, gmb_managed_window_t* out);

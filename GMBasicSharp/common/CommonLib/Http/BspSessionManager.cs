@@ -108,7 +108,6 @@ public sealed class BspSessionManager : IDisposable
                 {
                     var idPtr = Marshal.ReadIntPtr(idsPtr, i * IntPtr.Size);
                     var id = idPtr == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(idPtr) ?? "";
-                    if (string.IsNullOrEmpty(id)) continue;
                     if (!_sessions.TryGetValue(id, out var entry)) continue;
                     string json;
                     lock (entry.Sync) { json = entry.Data.ToJsonString(); }
@@ -175,8 +174,8 @@ public sealed class BspSessionManager : IDisposable
             entry = new SessionEntry(new JsonObject(), DateTime.UtcNow);
             _sessions[id] = entry;
         }
-        var cookie = DecodeCString(cookieBuf, 128);
-        return (id, string.IsNullOrEmpty(cookie) ? null : cookie, entry.Data);
+        var cookie = created != 0 ? DecodeCString(cookieBuf, 128) : null;
+        return (id, cookie, entry.Data);
     }
 
     /// <summary>Cancella una sessione (logout).</summary>

@@ -148,6 +148,7 @@ public static class ClipperWmNative
     [DllImport(Lib)] public static extern void gmb_managed_window_set_lines(IntPtr w, IntPtr lines, int n);
     [DllImport(Lib)] public static extern void gmb_managed_window_scroll_to(IntPtr w, int off);
     [DllImport(Lib)] public static extern void gmb_managed_window_scroll_by(IntPtr w, int d);
+    [DllImport(Lib)] public static extern void gmb_managed_window_page_scroll(IntPtr w, int direction);
     [DllImport(Lib)] public static extern IntPtr gmb_managed_window_say_at(IntPtr w, int row, int col, IntPtr text);
     [DllImport(Lib)] public static extern void gmb_managed_window_box_at(IntPtr w, int top, int left, int bottom, int right, IntPtr border);
     [DllImport(Lib)] public static extern WmRect gmb_managed_window_content_rect(IntPtr w);
@@ -176,6 +177,7 @@ public static class ClipperWmNative
     public static void AppendLine(IntPtr w, string? s) { var p = A(s); try { gmb_managed_window_append_line(w, p); } finally { Free(p); } }
     public static void ScrollTo(IntPtr w, int off) => gmb_managed_window_scroll_to(w, off);
     public static void ScrollBy(IntPtr w, int d) => gmb_managed_window_scroll_by(w, d);
+    public static void ScrollPage(IntPtr w, int direction) => gmb_managed_window_page_scroll(w, direction);
     public static string SayAt(IntPtr w, int row, int col, string? s) { var p = A(s); try { return Str(gmb_managed_window_say_at(w, row, col, p)); } finally { Free(p); } }
     public static void BoxAt(IntPtr w, int top, int left, int bottom, int right, string? b) { var p = A(b); try { gmb_managed_window_box_at(w, top, left, bottom, right, p); } finally { Free(p); } }
     public static void SetLines(IntPtr w, IReadOnlyList<string> lines)

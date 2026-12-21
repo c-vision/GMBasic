@@ -165,6 +165,31 @@ public class TuiWindowManagerCBackedTests
     }
 
     [Fact]
+    public void PageScroll_PgUp_PgDn_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id = wm.AddWindow("PgScroll", new ScreenRect(1, 1, 20, 8));
+        Assert.True(id > 0);
+        try
+        {
+            var w = wm.Get(id)!;
+            w.SetLines(Enumerable.Range(0, 20).Select(i => "line" + i));
+            w.Editable = true;
+            w.CursorLine = 0;
+            w.CursorCol = 0;
+            w.ScrollOffset = 0;
+            Assert.Equal(id, wm.Select(id));
+            var pageH = w.ContentRect.H;
+            Assert.True(pageH >= 1);
+            Assert.True(wm.HandleEvent(new UiKey(KeyConstants.K_PGDN, KeyModifiers.None)));
+            Assert.Equal(pageH, w.ScrollOffset);
+            Assert.True(wm.HandleEvent(new UiKey(KeyConstants.K_PGUP, KeyModifiers.None)));
+            Assert.Equal(0, w.ScrollOffset);
+        }
+        finally { wm.Close(id); }
+    }
+
+    [Fact]
     public void Desktop_Clamp_Sul_C()
     {
         var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
