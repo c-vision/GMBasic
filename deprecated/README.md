@@ -2095,3 +2095,11 @@ policy TTL vive nel C della cache (`gmb_bsp_rc_put_ttl` in `gmb_bsp_cache_abi.c`
 già presente in `gmb_bsp_rc_get`), il bridge `BspRuntimeNative` passa sempre il TTL. Originali già
 in `deprecated/commonlib/http/BspRuntime.cs` e `BspRuntimeNative.cs`. Verifica:
 `BspRuntimeCBackedTests` 4/4; build standard verdi.
+
+## commonlib/keyboard/ — testo iniziale di LineEditor nel runtime C
+
+`LineEditor` non converte più il testo iniziale in un ciclo `foreach` di char managed:
+`gmb_line_edit_abi_set_text` (`gmb_line_edit_abi.c`, `gmb_runtime_core`) azzera buffer/cursore e
+decodifica UTF-8 in code point inserendoli nel buffer C. Restano API pubblica, handle e
+adattatore stringa. Nuovi archivi `deprecated/commonlib/keyboard/LineEditor.cs` e
+`LineEditorNative.cs`. Verifica: `KeyboardLineEditorCBackedTests` 1/1; build standard verdi.

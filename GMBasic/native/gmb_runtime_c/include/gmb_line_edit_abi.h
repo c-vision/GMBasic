@@ -19,6 +19,8 @@ int   gmb_line_edit_abi_cursor(void* h);
 int   gmb_line_edit_abi_length(void* h);
 void  gmb_line_edit_abi_set_cursor(void* h, int pos);
 void  gmb_line_edit_abi_insert(void* h, unsigned int ch);
+/* Sostituisce il testo con una stringa UTF-8 (decodifica i code point in C). */
+void  gmb_line_edit_abi_set_text(void* h, const char* text);
 /* Applica un tasto di editing (ConsoleKey: BS=8, Del=46, Left=37, Right=39,
  * Home=36, End=35). Ritorna 1 = testo cambiato, 2 = cursore mosso, 0 = no-op. */
 int   gmb_line_edit_abi_apply_key(void* h, int key_code);

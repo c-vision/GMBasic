@@ -44,6 +44,9 @@ internal static class LineEditorNative
     [DllImport(Lib, EntryPoint = "gmb_line_edit_abi_insert", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Insert(IntPtr h, uint ch);
 
+    [DllImport(Lib, EntryPoint = "gmb_line_edit_abi_set_text", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void SetText(IntPtr h, [MarshalAs(UnmanagedType.LPUTF8Str)] string? text);
+
     [DllImport(Lib, EntryPoint = "gmb_line_edit_abi_apply_key", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int ApplyKey(IntPtr h, int keyCode);
 }

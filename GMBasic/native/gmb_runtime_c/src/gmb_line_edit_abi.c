@@ -71,6 +71,35 @@ void gmb_line_edit_abi_insert(void* h, unsigned int ch)
     e->len++;
 }
 
+void gmb_line_edit_abi_set_text(void* h, const char* text)
+{
+    if (!h) return;
+    gmb_line_edit_t* e = (gmb_line_edit_t*)h;
+    e->len = 0;
+    e->cursor = 0;
+    if (!text) return;
+    const unsigned char* p = (const unsigned char*)text;
+    while (*p)
+    {
+        unsigned int cp;
+        if (p[0] < 0x80) { cp = p[0]; p++; }
+        else if ((p[0] & 0xE0) == 0xC0 && p[1]) { cp = ((unsigned int)(p[0] & 0x1F) << 6) | (p[1] & 0x3F); p += 2; }
+        else if ((p[0] & 0xF0) == 0xE0 && p[1] && p[2])
+        {
+            cp = ((unsigned int)(p[0] & 0x0F) << 12) | ((unsigned int)(p[1] & 0x3F) << 6) | (p[2] & 0x3F);
+            p += 3;
+        }
+        else if ((p[0] & 0xF8) == 0xF0 && p[1] && p[2] && p[3])
+        {
+            cp = ((unsigned int)(p[0] & 0x07) << 18) | ((unsigned int)(p[1] & 0x3F) << 12)
+               | ((unsigned int)(p[2] & 0x3F) << 6) | (p[3] & 0x3F);
+            p += 4;
+        }
+        else { cp = 0xFFFD; p++; }
+        gmb_line_edit_abi_insert(h, cp);
+    }
+}
+
 int gmb_line_edit_abi_apply_key(void* h, int key_code)
 {
     if (!h) return 0;

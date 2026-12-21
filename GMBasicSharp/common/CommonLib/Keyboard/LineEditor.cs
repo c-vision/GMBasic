@@ -16,9 +16,7 @@ internal sealed class LineEditor : IDisposable
         _h = LineEditorNative.New();
         if (_h == IntPtr.Zero)
             throw new InvalidOperationException("LineEditor: allocazione C fallita.");
-        if (!string.IsNullOrEmpty(initial))
-            foreach (var ch in initial)
-                LineEditorNative.Insert(_h, ch);
+        LineEditorNative.SetText(_h, initial);
     }
 
     ~LineEditor() => Release();
