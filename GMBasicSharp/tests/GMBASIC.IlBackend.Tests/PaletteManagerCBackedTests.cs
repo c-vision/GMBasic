@@ -1,5 +1,7 @@
 // FILE: tests/GMBASIC.IlBackend.Tests/PaletteManagerCBackedTests.cs
 // Verifica il registro palette sul runtime C condiviso (gmb_palette.c).
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using CommonLib.Screens;
 using Xunit;
 
@@ -7,6 +9,32 @@ namespace Basic.IlBackend.Tests;
 
 public class PaletteManagerCBackedTests
 {
+    private sealed record PaletteHolder
+    {
+        [JsonConverter(typeof(PaletteConverter))]
+        public byte[][]? Palette { get; init; }
+    }
+
+    [Fact]
+    public void PaletteConverter_Uses_C_Fallback()
+    {
+        var console = PaletteManager.GetPalette("Console");
+
+        var empty = JsonSerializer.Deserialize<PaletteHolder>("{\"Palette\":\"\"}")!.Palette;
+        Assert.NotNull(empty);
+        Assert.Equal(console.Length, empty!.Length);
+        Assert.Equal(console[0], empty[0]);
+
+        var missing = JsonSerializer.Deserialize<PaletteHolder>("{\"Palette\":\"NoSuchPaletteForTest\"}")!.Palette;
+        Assert.NotNull(missing);
+        Assert.Equal(console.Length, missing!.Length);
+        Assert.Equal(console[0], missing[0]);
+
+        var vga = JsonSerializer.Deserialize<PaletteHolder>("{\"Palette\":\"VGA16\"}")!.Palette;
+        Assert.NotNull(vga);
+        Assert.Equal(16, vga!.Length);
+    }
+
     [Fact]
     public void PaletteManager_Uses_C_Registry()
     {

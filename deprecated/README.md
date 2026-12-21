@@ -2016,3 +2016,12 @@ standard verdi.
 nome null/vuoto e ritorna il valore trovato (anche vuoto) in un buffer. In managed resta solo
 il P/Invoke e la decodifica del buffer. Originale già in `deprecated/commonlib/providers/GmbEnv.cs`.
 Verifica: `GmbEnvCBackedTests` + `EnvFileCBackedTests` 3/3; build standard verdi.
+
+## commonlib/screens/ — fallback PaletteConverter nel runtime C
+
+`PaletteConverter.Read` non sceglie più in managed la palette Console per nome vuoto o
+non registrato: chiama `gmb_settingsabi_resolve_palette` (`gmb_settings_abi.c`,
+`gmb_runtime_core`) con solo il nome, che ritorna la palette trovata oppure Console
+(status 3 = nome mancante, warning managed; status 5 = nome vuoto). Originale già in
+`deprecated/commonlib/screens/PaletteManager.cs`. Verifica: `PaletteManagerCBackedTests` +
+`SettingsLoaderCBackedTests` 6/6; build standard verdi.

@@ -2,6 +2,7 @@
 // Registro palette condiviso: il catalogo (built-in, 21 named, custom) vive nel runtime C
 // (`gmb_palette.c`, via PaletteNative). Qui restano API pubblica e converter JSON.
 
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -69,17 +70,33 @@ public static class PaletteManager
 /// </summary>
 public sealed class PaletteConverter : JsonConverter<byte[][]>
 {
+    private static byte[][] ResolveNamed(string? paletteName, out int status)
+    {
+        status = CommonLib.SettingsLoaderNative.ResolvePalette(paletteName, 0, null, 0,
+            out var ptr, out var count);
+        if (status < 0) throw new InvalidOperationException("PaletteConverter: risoluzione palette C fallita.");
+        try
+        {
+            if (ptr == IntPtr.Zero || count <= 0) return [];
+            var flat = new byte[count * 3];
+            Marshal.Copy(ptr, flat, 0, flat.Length);
+            var result = new byte[count][];
+            for (var i = 0; i < count; i++)
+                result[i] = [flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]];
+            return result;
+        }
+        finally { CommonLib.SettingsLoaderNative.Free(ptr); }
+    }
+
     public override byte[][]? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.String)
         {
             var paletteName = reader.GetString();
-            if (string.IsNullOrEmpty(paletteName))
-                return PaletteManager.GetPalette("Console");
-            if (PaletteManager.TryGetPalette(paletteName, out var palette))
-                return palette;
-            Console.Error.WriteLine($"[AVVISO] Palette '{paletteName}' non registrata. Usata Console.");
-            return PaletteManager.GetPalette("Console");
+            var palette = ResolveNamed(paletteName, out var status);
+            if (status == 3)
+                Console.Error.WriteLine($"[AVVISO] Palette '{paletteName}' non registrata. Usata Console.");
+            return palette;
         }
         try
         {
