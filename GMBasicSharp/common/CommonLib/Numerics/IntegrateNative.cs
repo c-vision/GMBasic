@@ -50,9 +50,9 @@ internal static class IntegrateNative
     private static extern int NativeCumTrapezoid(double[] y, double[] x, int n,
         [Out] double[] outBuf, int outCap);
 
-    [DllImport(Lib, EntryPoint = "gmb_anf_solve_ode", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int NativeSolveOde(Ode1Callback f, IntPtr ctx, double y0, double t0, double t1,
-        int steps, [Out] double[] outBuf, int outCap);
+    [DllImport(Lib, EntryPoint = "gmb_anf_solve_ode_alloc", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeSolveOdeAlloc(Ode1Callback f, IntPtr ctx, double y0, double t0,
+        double t1, int steps, out int outLen);
 
     [DllImport(Lib, EntryPoint = "gmb_anf_solve_ivp", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeSolveIvp(OdeVecCallback f, IntPtr ctx, double[] y0, int yd,
@@ -123,7 +123,6 @@ internal static class IntegrateNative
 
     internal static double[] SolveOde(Func<double, double, double> f, double y0, double t0, double t1, int steps)
     {
-        if (steps < 1) steps = 1;
         var box = new ErrorBox();
         Ode1Callback cb = (t, y, _) =>
         {
@@ -134,14 +133,26 @@ internal static class IntegrateNative
                 return 0.0;
             }
         };
-        var res = new double[steps + 1];
-        int got;
-        try { got = NativeSolveOde(cb, IntPtr.Zero, y0, t0, t1, steps, res, res.Length); }
+        IntPtr p;
+        int len;
+        try { p = NativeSolveOdeAlloc(cb, IntPtr.Zero, y0, t0, t1, steps, out len); }
         finally { GC.KeepAlive(cb); }
-        box.Error?.Throw();
-        if (got != res.Length)
-            throw new InvalidOperationException("INTEGRATE: il kernel C non ha prodotto la soluzione ODE.");
-        return res;
+        try
+        {
+            box.Error?.Throw();
+            if (p == IntPtr.Zero || len <= 0)
+                throw new InvalidOperationException("INTEGRATE: il kernel C non ha prodotto la soluzione ODE.");
+            var res = new double[len];
+            Marshal.Copy(p, res, 0, len);
+            return res;
+        }
+        finally
+        {
+            if (p != IntPtr.Zero)
+            {
+                try { libc_free(p); } catch { /* piattaforma senza libc: buffer perso, non fatale */ }
+            }
+        }
     }
 
     internal static double[,] SolveIvp(Func<double, double[], double[]> f, double[] y0,

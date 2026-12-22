@@ -393,12 +393,19 @@ int gmb_anf_kmeans(const double* data, int n, int k, int max_iter, double* centr
 /* ── Integrazione / ODE ──────────────────────────────────────────────────────────────────── */
 
 double gmb_anf_quad(gmb_anf_fn_dd_t f, void* ctx, double a, double b, double tol) {
+    int chk = gmb_anf_check_interval(a, b);
+    if (chk == 1) return NAN;
+    if (chk == 2) return 0.0;
     return gmb_quad_gk_tol(f, ctx, a, b, tol);
 }
 double gmb_anf_quad_error(gmb_anf_fn_dd_t f, void* ctx, double a, double b, double tol) {
+    if (gmb_anf_check_interval(a, b) == 2) return 0.0;
     return gmb_quad_gk_error(f, ctx, a, b, tol);
 }
 double gmb_anf_simpson(gmb_anf_fn_dd_t f, void* ctx, double a, double b, int n) {
+    int chk = gmb_anf_check_interval(a, b);
+    if (chk == 1) return NAN;
+    if (chk == 2) return 0.0;
     return gmb_simpson_ctx(f, ctx, a, b, n);
 }
 double gmb_anf_trapezoid(const double* y, const double* x, int n) { return gmb_trapezoid(y, x, n); }
@@ -424,6 +431,28 @@ int gmb_anf_solve_ode(gmb_anf_fn_ode1_t f, void* ctx, double y0, double t0, doub
     if (ok) for (int i = 0; i < (int)k; i++) out[i] = r[i];
     free(r);
     return ok ? (int)k : 0;
+}
+
+/* Variante allocante con policy CommonLib: steps < 1 → 1; t0 == t1 → [y0] senza callback.
+ * Ritorna buffer malloc (free dal chiamante) e lunghezza in *out_len. */
+double* gmb_anf_solve_ode_alloc(gmb_anf_fn_ode1_t f, void* ctx, double y0, double t0, double t1,
+                                int steps, int* out_len) {
+    if (out_len) *out_len = 0;
+    if (!f) return NULL;
+    if (steps < 1) steps = 1;
+    if (t0 == t1) {
+        double* one = (double*)malloc(sizeof(double));
+        if (!one) return NULL;
+        one[0] = y0;
+        if (out_len) *out_len = 1;
+        return one;
+    }
+    gmb_int_t k = 0;
+    double* r = gmb_solve_ode_ctx(f, ctx, y0, t0, t1, steps, &k);
+    if (!r) return NULL;
+    if ((int)k != steps + 1) { free(r); return NULL; }
+    if (out_len) *out_len = (int)k;
+    return r;
 }
 
 double* gmb_anf_solve_ivp(gmb_anf_fn_ode_t f, void* ctx, const double* y0, int yd,

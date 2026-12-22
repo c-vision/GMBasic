@@ -154,6 +154,9 @@ double gmb_anf_trapezoid(const double* y, const double* x, int n);
 int gmb_anf_cumtrapezoid(const double* y, const double* x, int n, double* out, int out_cap);
 int gmb_anf_solve_ode(gmb_anf_fn_ode1_t f, void* ctx, double y0, double t0, double t1,
                       int steps, double* out, int out_cap);
+/* Policy CommonLib: steps<1→1, t0==t1→[y0] senza callback; buffer malloc (free dal chiamante). */
+double* gmb_anf_solve_ode_alloc(gmb_anf_fn_ode1_t f, void* ctx, double y0, double t0, double t1,
+                                int steps, int* out_len);
 double* gmb_anf_solve_ivp(gmb_anf_fn_ode_t f, void* ctx, const double* y0, int yd,
                           double t0, double t1, double rtol, double atol, int* out_rows);
 

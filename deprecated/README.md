@@ -2348,3 +2348,15 @@ deciso da `gmb_anf_outliers`). Originali in `deprecated/commonlib/numerics/Bo.cs
 `Advanced.cs`, `AnalysisNative.cs`, `Simulation.cs`, `BoBoostNative.cs` e
 `SimulationNative.cs` (nuovo archivio pre-modifica). Verifica: `NumericsCBackedTests`
 41/41 (inclusi min-lunghezza e guardie TPE/ParticleFilter); build standard verdi.
+
+## commonlib/numerics/ — policy intervallo e ODE di Integrate nel runtime C
+
+`gmb_analysis_flat.c`: `gmb_anf_quad`/`gmb_anf_quad_error`/`gmb_anf_simpson` applicano la
+policy intervallo (`intervallo degenere → 0`, `NaN → NaN`), e nuova
+`gmb_anf_solve_ode_alloc` implementa `steps < 1 → 1`, `t0 == t1 → [y0]` senza invocare il
+callback, restituendo il buffer C allocato. `Integrate.cs` rimuove i controlli
+`CheckInterval` e le guardie `steps`/`t0==t1`; `IntegrateNative.SolveOde` rimuove il clamp
+duplicato e copia/libera il buffer C. Originali già in `deprecated/commonlib/numerics/Integrate.cs`
+e `IntegrateNative.cs` (non sovrascritti). Verifica: `NumericsCBackedTests` 41/41 +
+`SciPyIntegrateInterpFftTests` 9/9 (inclusi intervallo NaN/degenere e ODE steps=0/t0==t1);
+build standard verdi.

@@ -130,6 +130,10 @@ public class NumericsCBackedTests
             CommonLib.Numerics.SolveOde((_, _) => throw new InvalidOperationException("boom"), 1, 0, 1, 4));
         Assert.Throws<InvalidOperationException>(() =>
             CommonLib.Numerics.SolveIvpk45((_, _) => throw new InvalidOperationException("boom"), [1.0], 0, 1));
+        // Policy ODE nel C: t0==t1 → [y0] senza callback; steps<1 → clamp a 1.
+        Assert.Equal([2.0], CommonLib.Numerics.SolveOde(
+            (_, _) => throw new InvalidOperationException("non deve essere chiamato"), 2.0, 1.0, 1.0, 10));
+        Assert.Equal([1.0, 1.0], CommonLib.Numerics.SolveOde((_, _) => 0.0, 1.0, 0.0, 1.0, 0));
     }
 
     [Fact]

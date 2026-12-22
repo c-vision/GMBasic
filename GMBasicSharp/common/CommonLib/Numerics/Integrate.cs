@@ -20,11 +20,6 @@ public static partial class Numerics
     public static double IntegrateQuad(Func<double, double> f, double a, double b, double tol = 1e-12)
     {
         if (f == null) throw new ArgumentNullException(nameof(f));
-        switch (AnalysisNative.CheckInterval(a, b))
-        {
-            case 1: return double.NaN;
-            case 2: return 0.0;
-        }
         return IntegrateNative.Quad(f, a, b, tol);
     }
 
@@ -32,7 +27,6 @@ public static partial class Numerics
     public static double IntegrateQuadError(Func<double, double> f, double a, double b, double tol = 1e-12)
     {
         if (f == null) return 0.0;
-        if (AnalysisNative.CheckInterval(a, b) == 2) return 0.0;
         return IntegrateNative.QuadError(f, a, b, tol);
     }
 
@@ -43,11 +37,6 @@ public static partial class Numerics
     public static double IntegrateSimpson(Func<double, double> f, double a, double b, int n = 256)
     {
         if (f == null) throw new ArgumentNullException(nameof(f));
-        switch (AnalysisNative.CheckInterval(a, b))
-        {
-            case 1: return double.NaN;
-            case 2: return 0.0;
-        }
         return IntegrateNative.Simpson(f, a, b, n);
     }
 
@@ -89,8 +78,6 @@ public static partial class Numerics
     public static double[] SolveOde(Func<double, double, double> f, double y0, double t0, double t1, int steps)
     {
         if (f == null) throw new ArgumentNullException(nameof(f));
-        if (steps < 1) steps = 1;
-        if (t0 == t1) return new[] { y0 };
         return IntegrateNative.SolveOde(f, y0, t0, t1, steps);
     }
 
