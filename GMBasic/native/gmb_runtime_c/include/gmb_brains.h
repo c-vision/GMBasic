@@ -45,6 +45,12 @@ int gmb_brains_search_path(char* out, size_t cap);
 /* Directory di un cervello installato. `version` NULL/"" = la più alta disponibile.
  * 1 = trovato (out = percorso assoluto della directory). */
 int gmb_brain_lookup(const char* name, const char* version, char* out, size_t cap);
+/* Ricerca in una SINGOLA radice esplicita (override di test CommonLib.NativeBrains):
+ * stessa semantica di gmb_brain_lookup ma senza la lista globale br_roots: versione
+ * esplicita, poi dir non versionata, poi sottocartella con verifica brain dir
+ * (rag/graphs/brain.manifest.json) in ordine decrescente ordinale. */
+int gmb_brain_lookup_in_root(const char* root, const char* name, const char* version,
+                             char* out, size_t cap);
 
 /* Versioni installate (crescenti), separate da ';'. 1 se almeno una. */
 int gmb_brain_versions(const char* name, char* out, size_t cap);

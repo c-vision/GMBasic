@@ -16,6 +16,12 @@ int gmb_pkg_brain_lookup(const char* name, const char* version, char* out, size_
     return gmb_brain_lookup(name, version, out, cap);
 }
 
+int gmb_pkg_brain_lookup_in_root(const char* root, const char* name, const char* version,
+                                 char* out, size_t cap)
+{
+    return gmb_brain_lookup_in_root(root, name, version, out, cap);
+}
+
 int gmb_pkg_brain_versions(const char* name, char* out, size_t cap)
 {
     return gmb_brain_versions(name, out, cap);

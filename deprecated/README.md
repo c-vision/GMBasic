@@ -2296,3 +2296,14 @@ Nuova `gmb_winstmt_pixel_resize_edge_at_checked` (`gmb_tui_windowstmt.c`) con co
 rimuove i pre-check `w.Resizable`/`w.State` managed e usa `GfxWmNative.ResizeEdgeAt(M,...)`.
 Originali già in `deprecated/commonlib/graphics/GfxWindowManager.cs` e `GfxWmNative.cs`.
 Verifica: `PixelWindowCBackedTests` 4/4; build standard verdi.
+
+## commonlib/io/ — NativeBrains.Lookup con radice override nel runtime C
+
+Nuova `gmb_brain_lookup_in_root` (`gmb_brains.c`, esportata dal ponte `gmb_pkg_brains.c` come
+`gmb_pkg_brain_lookup_in_root`): stessa risoluzione di `gmb_brain_lookup` su una singola radice
+esplicita (versione esplicita, directory non versionata, poi sottocartella con verifica
+`rag`/`graphs`/`brain.manifest.json` in ordine decrescente ordinale). `NativeBrains.Lookup` unifica
+il ramo `_rootsOverride` e quello normale via C; rimosse `LookupIn`/`IsBrainDir` managed.
+Originale in `deprecated/commonlib/io/NativeBrains.cs` (archivio preesistente, non sovrascritto).
+Verifica: `BrainRegistryTests` 6/6, `BrainVaultTests` 5/5, `NativeBrains_E_NativeFixtures_Guardie_Sul_C`
+1/1; build standard verdi.

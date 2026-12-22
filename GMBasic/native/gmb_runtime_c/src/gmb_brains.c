@@ -224,6 +224,49 @@ int gmb_brain_lookup(const char* name, const char* version, char* out, size_t ca
     return 0;
 }
 
+static int br_root_is_brain_dir(const char* dir)
+{
+    char p[BR_PATH];
+    snprintf(p, sizeof p, "%s/rag", dir);
+    if (br_isdir(p)) return 1;
+    snprintf(p, sizeof p, "%s/graphs", dir);
+    if (br_isdir(p)) return 1;
+    snprintf(p, sizeof p, "%s/brain.manifest.json", dir);
+    return br_isfile(p);
+}
+
+int gmb_brain_lookup_in_root(const char* root, const char* name, const char* version,
+                             char* out, size_t cap)
+{
+    if (out && cap) out[0] = '\0';
+    if (!root || !*root || !name || !*name || !out || !cap) return 0;
+    char base[BR_PATH];
+    snprintf(base, sizeof base, "%s/%s", root, name);
+    if (version && *version) {
+        char dir[BR_PATH];
+        snprintf(dir, sizeof dir, "%s/%s", base, version);
+        if (br_isdir(dir) && br_root_is_brain_dir(dir)) { snprintf(out, cap, "%s", dir); return 1; }
+        return 0;
+    }
+    if (br_isdir(base) && br_root_is_brain_dir(base)) { snprintf(out, cap, "%s", base); return 1; }
+    if (!br_isdir(base)) return 0;
+    DIR* d = opendir(base);
+    if (!d) return 0;
+    char best[256] = "";
+    struct dirent* e;
+    while ((e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.') continue;
+        char dir[BR_PATH];
+        snprintf(dir, sizeof dir, "%s/%s", base, e->d_name);
+        if (!br_isdir(dir) || !br_root_is_brain_dir(dir)) continue;
+        if (!best[0] || strcmp(e->d_name, best) > 0) snprintf(best, sizeof best, "%s", e->d_name);
+    }
+    closedir(d);
+    if (!best[0]) return 0;
+    snprintf(out, cap, "%s/%s", base, best);
+    return 1;
+}
+
 int gmb_brain_versions(const char* name, char* out, size_t cap)
 {
     if (!name || !out || !cap) return 0;

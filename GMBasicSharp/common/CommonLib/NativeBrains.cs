@@ -34,6 +34,10 @@ public static class NativeBrains
     [DllImport(Lib, EntryPoint = "gmb_pkg_brain_lookup", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     private static extern int brain_lookup(string name, string? version, [In, Out] byte[] outbuf, UIntPtr cap);
 
+    [DllImport(Lib, EntryPoint = "gmb_pkg_brain_lookup_in_root", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    private static extern int brain_lookup_in_root(string root, string name, string? version,
+        [In, Out] byte[] outbuf, UIntPtr cap);
+
     [DllImport(Lib, EntryPoint = "gmb_pkg_brain_versions", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     private static extern int brain_versions(string name, [In, Out] byte[] outbuf, UIntPtr cap);
 
@@ -88,37 +92,16 @@ public static class NativeBrains
     public static string? Lookup(string name, string? version = null)
     {
         var roots = _rootsOverride.Value;
-        if (roots is not null) return LookupIn(roots, name, version);
         try
         {
             var buf = new byte[4096];
-            return brain_lookup(name, version, buf, (UIntPtr)buf.Length) == 1 ? CStr(buf) : null;
+            var rc = roots is not null
+                ? brain_lookup_in_root(roots, name, version, buf, (UIntPtr)buf.Length)
+                : brain_lookup(name, version, buf, (UIntPtr)buf.Length);
+            return rc == 1 ? CStr(buf) : null;
         }
         catch { return null; }   // dylib non disponibile: il chiamante ricade sul comportamento storico
     }
-
-    private static string? LookupIn(string roots, string name, string? version)
-    {
-        try
-        {
-            var baseDir = Path.Combine(roots, name);
-            if (!string.IsNullOrEmpty(version))
-            {
-                var d = Path.Combine(baseDir, version);
-                return IsBrainDir(d) ? d : null;
-            }
-            if (IsBrainDir(baseDir)) return baseDir;                 // non versionato
-            if (!FileSystemUtilsNative.DirExists(baseDir)) return null;
-            foreach (var d in Directory.GetDirectories(baseDir).OrderByDescending(x => x, StringComparer.Ordinal))
-                if (IsBrainDir(d)) return d;
-            return null;
-        }
-        catch { return null; }
-    }
-
-    private static bool IsBrainDir(string dir)
-        => FileSystemUtilsNative.DirExists(Path.Combine(dir, "rag")) || FileSystemUtilsNative.DirExists(Path.Combine(dir, "graphs"))
-           || FileSystemUtilsNative.FileExists(Path.Combine(dir, "brain.manifest.json"));
 
     /// <summary>Versioni installate, crescenti ("1.0.0;1.2.0").</summary>
     public static string[] Versions(string name)

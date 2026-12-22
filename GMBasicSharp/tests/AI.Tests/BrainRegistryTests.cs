@@ -102,4 +102,22 @@ public sealed class BrainRegistryTests : IDisposable
         install.Error.Should().NotBeNullOrEmpty();
         Directory.Exists(dest).Should().BeFalse();
     }
+
+    [Fact]
+    public void Lookup_OverrideRoot_NonVersioned_Highest_Ed_Esplicita()
+    {
+        CommonLib.NativeBrains.Lookup("probe").Should().BeNull();
+
+        var v1 = Path.Combine(_brainsRoot, "probe", "1.0.0");
+        var v2 = Path.Combine(_brainsRoot, "probe", "2.0.0");
+        Directory.CreateDirectory(Path.Combine(v1, "rag"));
+        Directory.CreateDirectory(Path.Combine(v2, "graphs"));
+        CommonLib.NativeBrains.Lookup("probe").Should().Be(v2);
+        CommonLib.NativeBrains.Lookup("probe", "1.0.0").Should().Be(v1);
+        CommonLib.NativeBrains.Lookup("probe", "9.9.9").Should().BeNull();
+
+        var flat = Path.Combine(_brainsRoot, "probe");
+        File.WriteAllText(Path.Combine(flat, "brain.manifest.json"), "{}");
+        CommonLib.NativeBrains.Lookup("probe").Should().Be(flat);
+    }
 }
