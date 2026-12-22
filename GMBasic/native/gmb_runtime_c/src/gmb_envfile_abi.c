@@ -2,6 +2,7 @@
  * gmb_envfile_abi.c — parsing/scrittura dotenv per CommonLib.EnvFile.
  * ============================================================================ */
 #include "gmb_envfile_abi.h"
+#include "gmb_runtime.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -212,6 +213,20 @@ int gmb_envfile_set_value(const char* path, const char* key, const char* value) 
     free(lines);
     free(buf);
 
+    {
+        char dbuf[2048];
+        snprintf(dbuf, sizeof dbuf, "%s", path);
+        char* slash = strrchr(dbuf, '/');
+#if defined(_WIN32) || defined(_WIN64)
+        char* bslash = strrchr(dbuf, '\\');
+        if (bslash && (!slash || bslash > slash)) slash = bslash;
+#endif
+        if (slash && slash != dbuf)
+        {
+            *slash = '\0';
+            gmb_file_mkdir(gmb_string_alloc(dbuf));
+        }
+    }
     FILE* f = fopen(path, "wb");
     if (!f) { free(out); return -1; }
     size_t written = o ? fwrite(out, 1, o, f) : 0;

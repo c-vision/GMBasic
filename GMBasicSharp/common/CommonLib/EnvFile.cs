@@ -98,8 +98,6 @@ public static class EnvFile
         var file = path ?? DefaultPath;
         lock (Lock)
         {
-            var dir = Path.GetDirectoryName(file);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             if (EnvFileNative.SetValue(file, key, value) != 0)
                 throw new IOException($"Impossibile aggiornare il file .env: {file}");
             Environment.SetEnvironmentVariable(key, value);

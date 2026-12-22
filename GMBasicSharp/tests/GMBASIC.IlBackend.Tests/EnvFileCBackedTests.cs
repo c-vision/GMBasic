@@ -36,6 +36,13 @@ public class EnvFileCBackedTests
             EnvFile.Set(key4, "aggiunto", path);
             Assert.Equal("aggiunto", Environment.GetEnvironmentVariable(key4));
             Assert.Contains($"{key4}=aggiunto\n", File.ReadAllText(path));
+            var key5 = "GMB_TEST_ENVFILE_" + Guid.NewGuid().ToString("N");
+            var nestedDir = Path.Combine(dir, "sub", "deep");
+            var nestedPath = Path.Combine(nestedDir, ".env");
+            EnvFile.Set(key5, "annidato", nestedPath);
+            Assert.True(File.Exists(nestedPath));
+            Assert.Contains($"{key5}=annidato\n", File.ReadAllText(nestedPath));
+            Environment.SetEnvironmentVariable(key5, null);
             Assert.Throws<ArgumentNullException>(() => EnvFile.Set(null!, "x", path));
             Assert.Throws<ArgumentException>(() => EnvFile.Set("   ", "x", path));
             Environment.SetEnvironmentVariable(key4, null);

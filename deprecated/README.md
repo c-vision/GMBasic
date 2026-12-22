@@ -2154,3 +2154,10 @@ Verifica: `ScreenConfigCBackedTests` 1/1; build standard verdi.
 `outdir` (mkdir -p) prima di estrarre. Originale già in
 `deprecated/commonlib/compression/CompressionUtils.cs`.
 Verifica: `CompressionCBackedTests` 2/2; build standard verdi.
+
+## commonlib/env/ — creazione cartella padre di EnvFile.Set nel runtime C
+
+`EnvFile.Set` non usa più `Path.GetDirectoryName`/`Directory.CreateDirectory` in managed:
+`gmb_envfile_set_value` (`gmb_envfile_abi.c`, `gmb_runtime_core`) crea la cartella padre del
+file `.env` con mkdir -p prima di scrivere. Originale già in `deprecated/commonlib/env/EnvFile.cs`.
+Verifica: `EnvFileCBackedTests` 1/1 (include path annidato); build standard verdi.
