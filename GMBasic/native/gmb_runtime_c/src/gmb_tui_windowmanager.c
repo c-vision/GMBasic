@@ -196,6 +196,13 @@ int gmb_window_manager_restore_if_minimized(gmb_window_manager_t* m, int id)
     gmb_window_manager_restore(m, id);
     return 1;
 }
+
+int gmb_window_manager_restore_raised_if_minimized(gmb_window_manager_t* m, int id)
+{
+    if (!gmb_window_manager_restore_if_minimized(m, id)) return 0;
+    gmb_window_manager_raise(m, id);
+    return 1;
+}
 void gmb_window_manager_maximize(gmb_window_manager_t* m, int id)
 {
     gmb_managed_window_t* w = gmb_window_manager_get(m, id);
@@ -1413,6 +1420,30 @@ void gmb_managed_window_set_int(gmb_managed_window_t* w, int field, int v)
         case GMB_MWF_PIXEL: w->pixel = v != 0; break;
         case GMB_MWF_RADIUS: w->radius = v; break;
         case GMB_MWF_RESIZABLE: w->resizable = v != 0; break;
+    }
+}
+int gmb_managed_window_get_gfx_state(const gmb_managed_window_t* w)
+{
+    if (!w) return 0;
+    if (w->minimized) return 5; /* GfxWindowState.Minimized */
+    switch (w->state) {
+        case 1: return 3; /* Maximized */
+        case 3: return 1; /* SnappedLeft */
+        case 4: return 2; /* SnappedRight */
+        case 5: return 4; /* Tiled */
+        default: return 0; /* Floating */
+    }
+}
+void gmb_managed_window_set_gfx_state(gmb_managed_window_t* w, int state)
+{
+    if (!w) return;
+    w->minimized = (state == 5);
+    switch (state) {
+        case 3: w->state = 1; break; /* Maximized */
+        case 1: w->state = 3; break; /* SnappedLeft */
+        case 2: w->state = 4; break; /* SnappedRight */
+        case 4: w->state = 5; break; /* Tiled */
+        default: w->state = 0; break; /* Floating/Minimized */
     }
 }
 /* field 0 = title, 1 = name */

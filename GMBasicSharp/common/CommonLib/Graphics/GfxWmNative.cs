@@ -45,6 +45,7 @@ internal static class GfxWmNative
     [DllImport(Lib)] public static extern void gmb_window_manager_unminimize(IntPtr m, int id);
     [DllImport(Lib)] public static extern void gmb_window_manager_restore(IntPtr m, int id);
     [DllImport(Lib)] public static extern int gmb_window_manager_restore_if_minimized(IntPtr m, int id);
+    [DllImport(Lib)] public static extern int gmb_window_manager_restore_raised_if_minimized(IntPtr m, int id);
     [DllImport(Lib)] public static extern int gmb_window_manager_is_dragging(IntPtr m);
     [DllImport(Lib)] public static extern int gmb_window_manager_is_resizing(IntPtr m);
     [DllImport(Lib)] public static extern void gmb_window_manager_start_drag(IntPtr m, int id, int x, int y);
@@ -81,6 +82,8 @@ internal static class GfxWmNative
     // ManagedWindow (binding generico)
     [DllImport(Lib)] public static extern int gmb_managed_window_get_int(IntPtr w, int field);
     [DllImport(Lib)] public static extern void gmb_managed_window_set_int(IntPtr w, int field, int v);
+    [DllImport(Lib)] public static extern int gmb_managed_window_get_gfx_state(IntPtr w);
+    [DllImport(Lib)] public static extern void gmb_managed_window_set_gfx_state(IntPtr w, int state);
     [DllImport(Lib)] public static extern IntPtr gmb_managed_window_get_str(IntPtr w, int field);
     [DllImport(Lib)] public static extern void gmb_managed_window_set_str(IntPtr w, int field, IntPtr v);
     [DllImport(Lib)] public static extern int gmb_managed_window_lines_count(IntPtr w);
@@ -136,6 +139,8 @@ internal static class GfxWmNative
 
     public static int GetInt(IntPtr w, int f) => gmb_managed_window_get_int(w, f);
     public static void SetInt(IntPtr w, int f, int v) => gmb_managed_window_set_int(w, f, v);
+    public static int GetState(IntPtr w) => gmb_managed_window_get_gfx_state(w);
+    public static void SetState(IntPtr w, int state) => gmb_managed_window_set_gfx_state(w, state);
     public static string GetStr(IntPtr w, int f) => Str(gmb_managed_window_get_str(w, f));
     public static void SetStr(IntPtr w, int f, string? v) { var p = A(v); try { gmb_managed_window_set_str(w, f, p); } finally { F(p); } }
     public static string GetLine(IntPtr w, int i) => Str(gmb_managed_window_line_get(w, i));

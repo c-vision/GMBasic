@@ -2425,3 +2425,14 @@ in testa, poi voci non blank e deduplicate di `config` dall'app, ordine preserva
 `deprecated/commonlib/bundle/ProgramBundle.cs` e `ProgramBundleNative.cs` (nuovo archivio
 pre-modifica). Verifica: `ProgramBundleCBackedTests` 6/6 (incluso dedup/spazi/providers e
 file assente); build standard verdi.
+
+## commonlib/graphics/ — stato unificato finestra PIXEL e restore con raise nel runtime C
+
+`gmb_tui_windowmanager.c`: nuove `gmb_managed_window_get_gfx_state` /
+`gmb_managed_window_set_gfx_state` (mappatura unica fra stato C + minimized e
+`GfxWindowState`) e `gmb_window_manager_restore_raised_if_minimized` (restore + raise se
+minimizzata). `PixelWindow.State` delega get/set al C e `GfxWindowManager.Restore` usa la
+nuova funzione, rimuovendo switch e la sequenza `restore_if_minimized`/`unminimize`/`Raise`
+managed. Originali già in `deprecated/commonlib/graphics/GfxWindowManager.cs` e
+`GfxWmNative.cs` (non sovrascritti). Verifica: `PixelWindowCBackedTests` 5/5 (tutti gli
+stati + restore con focus); build standard verdi.

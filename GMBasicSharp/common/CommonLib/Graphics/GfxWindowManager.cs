@@ -91,34 +91,11 @@ public sealed class PixelWindow : IDisposable
     public int H { get => Get(F_H); set => Set(F_H, value); }
     public int Z { get => Get(F_Z); set => Set(F_Z, value); }
 
-    /// <summary>Stato: mappato fra GfxWindowState (C#) e stati C (0 floating, 1 maximized,
-    /// 2 minimized, 3 snapped-left, 4 snapped-right, 5 tiled).</summary>
+    /// <summary>Stato unificato della finestra (mappatura nel runtime C).</summary>
     public GfxWindowState State
     {
-        get
-        {
-            if (Get(F_MINIMIZED) != 0) return GfxWindowState.Minimized;
-            return Get(F_STATE) switch
-            {
-                1 => GfxWindowState.Maximized,
-                3 => GfxWindowState.SnappedLeft,
-                4 => GfxWindowState.SnappedRight,
-                5 => GfxWindowState.Tiled,
-                _ => GfxWindowState.Floating,
-            };
-        }
-        set
-        {
-            Set(F_MINIMIZED, value == GfxWindowState.Minimized ? 1 : 0);
-            Set(F_STATE, value switch
-            {
-                GfxWindowState.Maximized => 1,
-                GfxWindowState.SnappedLeft => 3,
-                GfxWindowState.SnappedRight => 4,
-                GfxWindowState.Tiled => 5,
-                _ => 0,
-            });
-        }
+        get => (GfxWindowState)GfxWmNative.GetState(C);
+        set => GfxWmNative.SetState(C, (int)value);
     }
 
     public int RestoreX { get => Get(F_RX); set => Set(F_RX, value); }
@@ -327,11 +304,7 @@ public sealed class GfxWindowManager
     public void Minimize(int id) => GfxWmNative.gmb_window_manager_minimize(M, id);
 
     public void Restore(int id)
-    {
-        if (GfxWmNative.gmb_window_manager_restore_if_minimized(M, id) == 0) return;
-        GfxWmNative.gmb_window_manager_unminimize(M, id);
-        Raise(id);
-    }
+        => GfxWmNative.gmb_window_manager_restore_raised_if_minimized(M, id);
 
     public bool IsDragging => GfxWmNative.gmb_window_manager_is_dragging(M) != 0;
 

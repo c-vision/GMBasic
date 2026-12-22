@@ -1674,6 +1674,10 @@ int  gmb_managed_window_resize_edge_at(const gmb_managed_window_t* w, int x, int
 void gmb_managed_window_client_rect_px(const gmb_managed_window_t* w, int* out4);
 int  gmb_managed_window_get_int(const gmb_managed_window_t* w, int field);
 void gmb_managed_window_set_int(gmb_managed_window_t* w, int field, int v);
+/* Stato finestra PIXEL in forma unificata GfxWindowState:
+ * 0 Floating, 1 SnappedLeft, 2 SnappedRight, 3 Maximized, 4 Tiled, 5 Minimized. */
+int  gmb_managed_window_get_gfx_state(const gmb_managed_window_t* w);
+void gmb_managed_window_set_gfx_state(gmb_managed_window_t* w, int state);
 const char* gmb_managed_window_get_str(const gmb_managed_window_t* w, int field);
 void gmb_managed_window_set_str(gmb_managed_window_t* w, int field, const char* v);
 const char* gmb_managed_window_get_line(const gmb_managed_window_t* w, int index);
@@ -1699,6 +1703,8 @@ void gmb_window_manager_minimize(gmb_window_manager_t* m, int id);
 void gmb_window_manager_restore(gmb_window_manager_t* m, int id);
 /* Ripristina solo se la finestra esiste ed e' minimizzata (1 fatto, 0 no-op). */
 int  gmb_window_manager_restore_if_minimized(gmb_window_manager_t* m, int id);
+/* Ripristina se minimizzata e in quel caso la rialza/focalizza (1 fatto, 0 no-op). */
+int  gmb_window_manager_restore_raised_if_minimized(gmb_window_manager_t* m, int id);
 /* Istanza statica del window manager (condivisa da WINDOW DEFINE/ACTION e dal
  * backend C99) — inizializzata lazy. */
 gmb_window_manager_t* gmb_window_manager_static(void);

@@ -134,6 +134,35 @@ public class PixelWindowCBackedTests
     }
 
     [Fact]
+    public void State_Map_And_Restore_Raised_Sul_C()
+    {
+        var wm = new GfxWindowManager();
+        var id1 = wm.AddWindow("st1", "A", 10, 10, 100, 80);
+        var id2 = wm.AddWindow("st2", "B", 30, 30, 100, 80);
+        Assert.True(id1 > 0 && id2 > 0);
+        try
+        {
+            var w = wm.Get(id1)!;
+            foreach (var st in new[] { GfxWindowState.SnappedLeft, GfxWindowState.SnappedRight,
+                GfxWindowState.Maximized, GfxWindowState.Tiled, GfxWindowState.Floating,
+                GfxWindowState.Minimized, GfxWindowState.Floating })
+            {
+                w.State = st;
+                Assert.Equal(st, wm.Get(id1)!.State);
+            }
+
+            wm.Raise(id1);
+            Assert.Equal(id1, wm.ActiveId);
+            wm.Minimize(id1);
+            Assert.Equal(GfxWindowState.Minimized, wm.Get(id1)!.State);
+            wm.Restore(id1);
+            Assert.Equal(GfxWindowState.Floating, wm.Get(id1)!.State);
+            Assert.Equal(id1, wm.ActiveId);
+        }
+        finally { wm.Close(id1); wm.Close(id2); }
+    }
+
+    [Fact]
     public void Desktop_Clamp_Sul_C()
     {
         var wm = new GfxWindowManager();
