@@ -59,11 +59,17 @@ internal static class MatrixNativeKernels
     private static extern IntPtr NativeToCsv(double[] data, int rows, int cols, [MarshalAs(UnmanagedType.LPUTF8Str)] string sep);
     [DllImport(Lib, EntryPoint = "gmb_mxf_to_json", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeToJson(double[] data, int rows, int cols);
-    [DllImport(Lib, EntryPoint = "gmb_mxf_load_csv", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int NativeLoadCsv([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string sep, out IntPtr data, out int rows, out int cols);
-    [DllImport(Lib, EntryPoint = "gmb_mxf_load_json", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int NativeLoadJson([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+    [DllImport(Lib, EntryPoint = "gmb_mxf_save_csv", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeSaveCsv([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
+        double[] data, int rows, int cols, [MarshalAs(UnmanagedType.LPUTF8Str)] string? sep);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_save_json", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeSaveJson([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
+        double[] data, int rows, int cols);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_load_csv_status", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeLoadCsvStatus([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? sep, out IntPtr data, out int rows, out int cols);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_load_json_status", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeLoadJsonStatus([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
         out IntPtr data, out int rows, out int cols);
     [DllImport(Lib, EntryPoint = "gmb_mxf_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void NativeSerFree(IntPtr p);
@@ -162,32 +168,40 @@ internal static class MatrixNativeKernels
         finally { NativeSerFree(p); }
     }
 
-    internal static bool TryLoadCsv(string path, string sep, out double[] flat, out int rows, out int cols)
+    internal static int SaveCsv(string? path, double[] flat, int rows, int cols, string? sep)
+        => NativeSaveCsv(path, flat, rows, cols, sep);
+
+    internal static int SaveJson(string? path, double[] flat, int rows, int cols)
+        => NativeSaveJson(path, flat, rows, cols);
+
+    internal static int LoadCsv(string? path, string? sep, out double[] flat, out int rows, out int cols)
     {
         flat = Array.Empty<double>(); rows = 0; cols = 0;
-        if (NativeLoadCsv(path, sep, out var p, out rows, out cols) == 0 || p == IntPtr.Zero) return false;
+        var rc = NativeLoadCsvStatus(path, sep, out var p, out rows, out cols);
+        if (rc != 0) return rc;
         try
         {
-            if (rows <= 0 || cols <= 0) return false;
+            if (p == IntPtr.Zero || rows <= 0 || cols <= 0) return 2;
             flat = new double[rows * cols];
             Marshal.Copy(p, flat, 0, flat.Length);
-            return true;
+            return 0;
         }
-        finally { NativeSerFree(p); }
+        finally { if (p != IntPtr.Zero) NativeSerFree(p); }
     }
 
-    internal static bool TryLoadJson(string path, out double[] flat, out int rows, out int cols)
+    internal static int LoadJson(string? path, out double[] flat, out int rows, out int cols)
     {
         flat = Array.Empty<double>(); rows = 0; cols = 0;
-        if (NativeLoadJson(path, out var p, out rows, out cols) == 0 || p == IntPtr.Zero) return false;
+        var rc = NativeLoadJsonStatus(path, out var p, out rows, out cols);
+        if (rc != 0) return rc;
         try
         {
-            if (rows <= 0 || cols <= 0) return false;
+            if (p == IntPtr.Zero || rows <= 0 || cols <= 0) return 2;
             flat = new double[rows * cols];
             Marshal.Copy(p, flat, 0, flat.Length);
-            return true;
+            return 0;
         }
-        finally { NativeSerFree(p); }
+        finally { if (p != IntPtr.Zero) NativeSerFree(p); }
     }
 
     /// <summary>

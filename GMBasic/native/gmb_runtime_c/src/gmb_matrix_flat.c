@@ -622,6 +622,65 @@ int gmb_mxf_load_json(const char* path, double** out, int* rows, int* cols)
     return 1;
 }
 
+static int mxf_path_blank(const char* path)
+{
+    if (!path) return 1;
+    while (*path == ' ' || *path == '\t' || *path == '\r' || *path == '\n') path++;
+    return *path == '\0' ? 1 : 0;
+}
+
+static int mxf_save_text(const char* path, char* text)
+{
+    if (mxf_path_blank(path)) { free(text); return 1; }
+    if (!text) return 2;
+    FILE* f = fopen(path, "wb");
+    if (!f) { free(text); return 2; }
+    size_t len = strlen(text);
+    int ok = (len == 0 || fwrite(text, 1, len, f) == len);
+    if (fclose(f) != 0) ok = 0;
+    free(text);
+    return ok ? 0 : 2;
+}
+
+int gmb_mxf_save_csv(const char* path, const double* data, int rows, int cols, const char* sep)
+{
+    if (mxf_path_blank(path)) return 1;
+    return mxf_save_text(path, gmb_mxf_to_csv(data, rows, cols, sep));
+}
+
+int gmb_mxf_save_json(const char* path, const double* data, int rows, int cols)
+{
+    if (mxf_path_blank(path)) return 1;
+    return mxf_save_text(path, gmb_mxf_to_json(data, rows, cols));
+}
+
+static int mxf_path_readable(const char* path)
+{
+    if (mxf_path_blank(path)) return 0;
+    FILE* f = fopen(path, "rb");
+    if (!f) return 0;
+    fclose(f);
+    return 1;
+}
+
+int gmb_mxf_load_csv_status(const char* path, const char* sep, double** out, int* rows, int* cols)
+{
+    if (out) *out = NULL;
+    if (rows) *rows = 0;
+    if (cols) *cols = 0;
+    if (!mxf_path_readable(path)) return 1;
+    return gmb_mxf_load_csv(path, sep, out, rows, cols) ? 0 : 2;
+}
+
+int gmb_mxf_load_json_status(const char* path, double** out, int* rows, int* cols)
+{
+    if (out) *out = NULL;
+    if (rows) *rows = 0;
+    if (cols) *cols = 0;
+    if (!mxf_path_readable(path)) return 1;
+    return gmb_mxf_load_json(path, out, rows, cols) ? 0 : 2;
+}
+
 void gmb_mxf_free(void* p) { free(p); }
 
 /* Ancora il link della dylib con gmb_matrix_extra.o (gmb_runtime è statica: un oggetto

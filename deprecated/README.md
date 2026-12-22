@@ -2371,3 +2371,15 @@ validazione esplicita). `CryptoUtils.CoreSupportedHashAlgorithms` legge l'elenco
 Originali già in `deprecated/commonlib/crypto/CryptoUtils.cs` e `CryptoNative.cs` (non
 sovrascritti). Verifica: `CryptoCBackedTests` 6/6 (elenco hash + generazione di tutti gli
 hash, default RSA e rifiuto esplicito di 0) + `AgentIdentityTests` 3/3; build standard verdi.
+
+## commonlib/numerics/ — I/O e status di SimdMatrix.Serialization nel runtime C
+
+`gmb_matrix_flat.c`: nuove `gmb_mxf_save_csv`/`gmb_mxf_save_json` (0 ok, 1 path
+vuoto/whitespace, 2 errore scrittura) e `gmb_mxf_load_csv_status`/`gmb_mxf_load_json_status`
+(0 ok, 1 file assente, 2 formato/lettura); `MatrixNativeKernels` espone `SaveCsv`/`SaveJson`
+e `LoadCsv`/`LoadJson` con status. `SimdMatrix.Serialization` rimuove `File.WriteAllText` e
+i pre-check `FileExists`, mappando gli status in `ArgumentException`/`FileNotFoundException`/
+`IOException`/`InvalidOperationException`. Originali già in
+`deprecated/commonlib/numerics/SimdMatrix.Serialization.cs` e `MatrixNativeKernels.cs` (non
+sovrascritti). Verifica: `SimdMatrixSerializationCBackedTests` 1/1 (round-trip, file assente
+CSV/JSON, path vuoto); build standard verdi.

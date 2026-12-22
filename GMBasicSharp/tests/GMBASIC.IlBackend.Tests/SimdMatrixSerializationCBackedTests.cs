@@ -30,6 +30,10 @@ public class SimdMatrixSerializationCBackedTests
             m.SaveJson(json);
             Assert.True(m.Equals(SimdMatrix.LoadJson(json)));
             Assert.Throws<InvalidOperationException>(() => SimdMatrix.LoadJson(Path.Combine(root, "m.csv")));
+            Assert.Throws<FileNotFoundException>(() => SimdMatrix.LoadCsv(Path.Combine(root, "missing.csv")));
+            Assert.Throws<FileNotFoundException>(() => SimdMatrix.LoadJson(Path.Combine(root, "missing.json")));
+            Assert.Throws<ArgumentException>(() => m.SaveCsv("   "));
+            Assert.Throws<ArgumentException>(() => m.SaveJson(""));
         }
         finally { Directory.Delete(root, true); }
     }

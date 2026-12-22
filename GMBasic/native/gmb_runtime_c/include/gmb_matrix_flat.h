@@ -61,6 +61,11 @@ char* gmb_mxf_to_csv(const double* data, int rows, int cols, const char* sep);
 char* gmb_mxf_to_json(const double* data, int rows, int cols);
 int   gmb_mxf_load_csv(const char* path, const char* sep, double** out, int* rows, int* cols);
 int   gmb_mxf_load_json(const char* path, double** out, int* rows, int* cols);
+/* Status espliciti CommonLib: save 0 ok,1 path vuoto,2 errore; load 0 ok,1 file assente,2 formato/lettura. */
+int   gmb_mxf_save_csv(const char* path, const double* data, int rows, int cols, const char* sep);
+int   gmb_mxf_save_json(const char* path, const double* data, int rows, int cols);
+int   gmb_mxf_load_csv_status(const char* path, const char* sep, double** out, int* rows, int* cols);
+int   gmb_mxf_load_json_status(const char* path, double** out, int* rows, int* cols);
 void  gmb_mxf_free(void* p);
 
 #ifdef __cplusplus
