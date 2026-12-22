@@ -411,6 +411,13 @@ public class NumericsCBackedTests
         AssertClose(2.0, slopes[1], 1e-12);
         AssertClose(2.0, slopes[2], 1e-12);
         AssertClose(2.0, slopes[3], 1e-12);
+        // Policy min-lunghezza/finestra nel C: x/y diversi → n=min; finestra invalida → zeri.
+        var slopesMin = CommonLib.Numerics.RollingRegression([1.0, 2.0, 3.0], [2.0, 4.0], 2);
+        Assert.Equal(2, slopesMin.Length);
+        AssertClose(0.0, slopesMin[0]);
+        AssertClose(2.0, slopesMin[1], 1e-12);
+        Assert.Equal([0.0, 0.0], CommonLib.Numerics.RollingRegression([1.0, 2.0], [2.0, 4.0], 5));
+        Assert.Empty(CommonLib.Numerics.RollingRegression([], [], 2));
 
         AssertClose(0.75, CommonLib.Numerics.MaxDrawdown([0.1, 0.2, 0.05, 0.3]));
         AssertClose(2.0, CommonLib.Numerics.MaxReturn([-1.0, 2.0, -0.5]));

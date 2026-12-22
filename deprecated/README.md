@@ -2383,3 +2383,13 @@ i pre-check `FileExists`, mappando gli status in `ArgumentException`/`FileNotFou
 `deprecated/commonlib/numerics/SimdMatrix.Serialization.cs` e `MatrixNativeKernels.cs` (non
 sovrascritti). Verifica: `SimdMatrixSerializationCBackedTests` 1/1 (round-trip, file assente
 CSV/JSON, path vuoto); build standard verdi.
+
+## commonlib/numerics/ — policy min-lunghezza/finestra di RollingRegression nel runtime C
+
+`gmb_analysis_flat.c`: nuova `gmb_anf_rolling_regression_alloc` (n = min delle lunghezze
+x/y; finestra invalida o n<=0 → vettore di zeri/vuoto; errore kernel → `*out_len=-1`).
+`AnalysisNative.RollingRegression` rimuove `Math.Min`, l'allocazione managed e le guardie
+finestra, copiando/liberando il buffer C. Originali già in
+`deprecated/commonlib/numerics/Advanced.cs` e `AnalysisNative.cs` (non sovrascritti).
+Verifica: `NumericsCBackedTests` 41/41 (x/y disuguali, finestra oltre n, serie vuota);
+build standard verdi.

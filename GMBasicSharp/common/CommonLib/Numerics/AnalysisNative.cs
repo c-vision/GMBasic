@@ -161,9 +161,9 @@ internal static class AnalysisNative
     [DllImport(Lib, EntryPoint = "gmb_anf_cholesky_solve", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeCholeskySolve(double[] a, double[] b, int n, [Out] double[] x);
 
-    [DllImport(Lib, EntryPoint = "gmb_anf_rolling_regression", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int NativeRollingRegression(double[] x, double[] y, int n, int window,
-        [Out] double[] outSlopes, int outCap);
+    [DllImport(Lib, EntryPoint = "gmb_anf_rolling_regression_alloc", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeRollingRegressionAlloc(double[] x, int nx, double[] y, int ny,
+        int window, out int outLen);
 
     [DllImport(Lib, EntryPoint = "gmb_anf_outliers", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeOutliers(double[] data, int n, double threshold,
@@ -379,13 +379,16 @@ internal static class AnalysisNative
 
     internal static double[] RollingRegression(double[] x, double[] y, int window)
     {
-        var n = Math.Min(x.Length, y.Length);
-        var slopes = new double[n];
-        if (n <= 0 || window < 1 || window > n) return slopes;
-        var got = NativeRollingRegression(x, y, n, window, slopes, n);
-        if (got != n - window + 1)
+        var p = NativeRollingRegressionAlloc(x, x.Length, y, y.Length, window, out var len);
+        if (len < 0)
+        {
+            if (p != IntPtr.Zero)
+            {
+                try { libc_free(p); } catch { /* piattaforma senza libc */ }
+            }
             throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto la rolling regression.");
-        return slopes;
+        }
+        return Take(p, len, "la rolling regression");
     }
 
     internal static double[] Outliers(double[] data, double threshold)

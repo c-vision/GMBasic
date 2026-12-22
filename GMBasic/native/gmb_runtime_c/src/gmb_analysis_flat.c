@@ -363,6 +363,21 @@ int gmb_anf_rolling_regression(const double* x, const double* y, int n, int wind
     return ok ? pairs : 0;
 }
 
+double* gmb_anf_rolling_regression_alloc(const double* x, int nx, const double* y, int ny,
+                                         int window, int* out_len) {
+    if (out_len) *out_len = 0;
+    if (!x || !y) { if (out_len) *out_len = -1; return NULL; }
+    int n = nx < ny ? nx : ny;
+    if (n <= 0) return NULL;
+    double* out = (double*)calloc((size_t)n, sizeof(double));
+    if (!out) { if (out_len) *out_len = -1; return NULL; }
+    if (window < 1 || window > n) { if (out_len) *out_len = n; return out; }
+    int got = gmb_anf_rolling_regression(x, y, n, window, out, n);
+    if (got != n - window + 1) { free(out); if (out_len) *out_len = -1; return NULL; }
+    if (out_len) *out_len = n;
+    return out;
+}
+
 int gmb_anf_outliers(const double* data, int n, double threshold, double* out_idx, int out_cap) {
     if (!data || !out_idx || n < 3 || out_cap < n) return 0;
     gmb_int_t k = 0;

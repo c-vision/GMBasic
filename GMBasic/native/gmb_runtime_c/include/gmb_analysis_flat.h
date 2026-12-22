@@ -137,6 +137,10 @@ int gmb_anf_cholesky_solve(const double* a, const double* b, int n, double* x);
 /* ── Utility Analysis/Advanced (Outliers/RollingRegression/KMeans/MaxDrawdown/CVaR) ─────── */
 int gmb_anf_rolling_regression(const double* x, const double* y, int n, int window,
                                double* out_slopes, int out_cap);
+/* Variante allocante con policy CommonLib: n = min(nx, ny); finestra invalida o n<=0 →
+ * vettore di zeri (len=n) / vuoto (len=0); errore kernel → NULL con *out_len=-1. */
+double* gmb_anf_rolling_regression_alloc(const double* x, int nx, const double* y, int ny,
+                                         int window, int* out_len);
 int gmb_anf_outliers(const double* data, int n, double threshold, double* out_idx, int out_cap);
 double gmb_anf_max_drawdown(const double* r, int n);
 double gmb_anf_conditional_var(const double* r, int n, double confidence);
