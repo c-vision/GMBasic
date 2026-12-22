@@ -113,8 +113,7 @@ public static class ProgramBundle
                     if (!string.IsNullOrEmpty(exePath))
                     {
                         var beside = exePath + ".brains.txt";
-                        try { File.Copy(index, beside, overwrite: true); written.Add(beside); }
-                        catch { /* eseguibile in sola lettura: resta <dir>/brains.txt */ }
+                        if (FileSystemUtilsNative.CopyFile(index, beside, true) == 0) written.Add(beside);
                     }
                 }
             }

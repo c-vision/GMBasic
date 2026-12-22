@@ -323,18 +323,19 @@ public static class LibsResolver
             }
             if (!ArchiveFetcher.VerifySha256(tmp, f.Sha256))
             {
-                try { File.Delete(tmp); } catch { }
+                FileSystemUtilsNative.DeleteFile(tmp);
                 throw new LibsResolutionException(
                     $"sha256 di '{name}' NON valido dopo il download (asset appena ripubblicato? la CDN può servire byte vecchi: riprova tra 1-2 minuti)");
             }
-            File.Move(tmp, dest, overwrite: true);
+            if (FileSystemUtilsNative.MoveFile(tmp, dest) != 0)
+                throw new IOException($"Impossibile spostare '{tmp}' in '{dest}'");
             EnsureLinkerAlias(dest);
             log?.Invoke($"[libs]   ✓ {name}");
             return 1;
         }
         catch
         {
-            try { if (FileSystemUtilsNative.FileExists(tmp)) File.Delete(tmp); } catch { }
+            FileSystemUtilsNative.DeleteFile(tmp);
             throw;
         }
     }
@@ -363,7 +364,8 @@ public static class LibsResolver
             var cand = Path.Combine(dir, fileName);
             if (!FileSystemUtilsNative.FileExists(cand)) cand = Path.Combine(dir, "tessdata", Path.GetFileName(fileName));
             if (!FileSystemUtilsNative.FileExists(cand)) continue;
-            File.Copy(cand, path, overwrite: true);
+            if (FileSystemUtilsNative.CopyFile(cand, path, true) != 0)
+                throw new IOException($"Impossibile copiare '{cand}' in '{path}'");
             log?.Invoke($"[libs] '{fileName}' importato dal checkout: {cand}");
             return path;
         }
@@ -409,7 +411,7 @@ public static class LibsResolver
                         $"sha256 dell'archivio '{Path.GetFileName(archive)}' NON valido dopo {attempts} tentativi " +
                         "(asset appena ripubblicato? la CDN può servire i byte vecchi: riprova tra 1-2 minuti)");
                 log?.Invoke($"[libs]   sha non corrispondente (CDN in aggiornamento) — riprovo tra 5s…");
-                try { File.Delete(archive); } catch { }
+                FileSystemUtilsNative.DeleteFile(archive);
                 await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
             }
         }
@@ -430,17 +432,18 @@ public static class LibsResolver
                     $"'{name}' non è dentro il bundle '{group}' ({Path.GetFileName(archive)}) — indice e asset divergono");
             if (files.TryGetValue(name, out var f) && !ArchiveFetcher.VerifySha256(tmp, f.Sha256))
             {
-                try { File.Delete(tmp); } catch { }
+                FileSystemUtilsNative.DeleteFile(tmp);
                 throw new LibsResolutionException($"sha256 di '{name}' NON valido dopo l'estrazione (bundle '{group}')");
             }
-            File.Move(tmp, dest, overwrite: true);
+            if (FileSystemUtilsNative.MoveFile(tmp, dest) != 0)
+                throw new IOException($"Impossibile spostare '{tmp}' in '{dest}'");
             EnsureLinkerAlias(dest);
             installed++;
             log?.Invoke($"[libs]   ✓ {name} ({Fmt(files.TryGetValue(name, out var z) ? z.Size : 0)})");
         }
 
         // l'archivio non serve più: la cache tiene i FILE (verificati), non i bundle
-        try { File.Delete(archive); } catch { /* lock transitorio: si riproverà */ }
+        FileSystemUtilsNative.DeleteFile(archive);
         return installed;
     }
 

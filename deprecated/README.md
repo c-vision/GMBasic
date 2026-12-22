@@ -2214,3 +2214,12 @@ l'esito di `gmb_window_manager_select`: usa il valore ritornato dal C (`-1` → 
 inesistente o su altro desktop; altrimenti id selezionato e evento solo se cambia il focus).
 Originale già in `deprecated/commonlib/tui/TuiWindowManager.cs`. Verifica:
 `TuiWindowManagerCBackedTests` 7/7; build standard verdi.
+
+## commonlib/bundle e libs/ — copia/move/delete file su `gmb_fsabi_*`
+
+`ProgramBundle.CopyNextTo` copia l'indice cervelli accanto all'eseguibile con
+`FileSystemUtilsNative.CopyFile` (`gmb_fsabi_copy_file`); `LibsResolver` usa
+`FileSystemUtilsNative.CopyFile/MoveFile/DeleteFile` per import checkout, `.part` → destinazione,
+pulizia `.part`/archivio e retry SHA. Rimossi `File.Copy/Move/Delete` managed. Originali già in
+`deprecated/commonlib/bundle/ProgramBundle.cs` e `libs/LibsResolver.cs`. Verifica:
+`LibsResolverCBackedTests` + `ProgramBundleCBackedTests` 7/7; build standard verdi.
