@@ -2456,3 +2456,14 @@ chiama `gmb_opt_resolve` via `gmb_runtime_core` e non orchestra più i tre passi
 (rimossi `gmb_opt_env` P/Invoke e `TrySettings`). Originale già in
 `deprecated/commonlib/providers/GmbEnv.cs` (non sovrascritto). Verifica:
 `GmbEnvCBackedTests` 2/2; build standard verdi.
+
+## commonlib/collections/ — policy TTL di Cache.Set nel runtime C
+
+`gmb_collections_flat.c` / `gmb_collections_flat.h`: nuova
+`gmb_colf_cache_set_ttl_ticks` che applica la policy TTL espressa in tick .NET
+(`has_ttl=0` → nessuna scadenza 0; `ticks <= 0` → scadenza immediata -1; altrimenti
+secondi). `CollectionsNative.CacheSetTtlTicks` sostituisce `CacheSet` e `Cache.Set`
+non converte più `TimeSpan` in secondi né applica il sentinella `-1` managed.
+Originali in `deprecated/commonlib/collections/Cache.cs` e `CollectionsNative.cs`
+(nuovo archivio pre-modifica). Verifica: `CollectionsCBackedTests` 13/13 (incluso TTL
+positivo che scade); build standard verdi.

@@ -298,6 +298,14 @@ public class CollectionsCBackedTests
         c.Dispose();
         c.Clear();
         Assert.Equal(0, c.Count);
+
+        var c2 = new CommonLib.Collections.Cache<string, int>(capacity: 2);
+        c2.Set("ttl", 7, TimeSpan.FromMilliseconds(30));
+        Assert.True(c2.TryGetValue("ttl", out var tv));
+        Assert.Equal(7, tv);
+        System.Threading.Thread.Sleep(80);
+        Assert.False(c2.TryGetValue("ttl", out _));
+        c2.Dispose();
     }
 
     [Fact]

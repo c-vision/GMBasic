@@ -120,6 +120,8 @@ int64_t gmb_colf_cache_create(int capacity);
 void    gmb_colf_cache_free(int64_t h);
 void    gmb_colf_cache_set_capacity(int64_t h, int capacity);
 void    gmb_colf_cache_set(int64_t h, const char* key, double val_token, double ttl_seconds);
+void    gmb_colf_cache_set_ttl_ticks(int64_t h, const char* key, double val_token,
+                                     int has_ttl, long long ttl_ticks);
 int     gmb_colf_cache_get(int64_t h, const char* key, double* out_val);
 int     gmb_colf_cache_contains(int64_t h, const char* key);
 int     gmb_colf_cache_remove(int64_t h, const char* key);

@@ -52,10 +52,8 @@ public class Cache<TKey, TValue> : IDisposable, IEnumerable<KeyValuePair<TKey, T
         var id = IdFor(key);
         var token = (double)_nextToken++;
         _values[token] = value;
-        var ttl = timeToLive.HasValue
-            ? (timeToLive.Value <= TimeSpan.Zero ? -1.0 : timeToLive.Value.TotalSeconds)
-            : 0.0;
-        CollectionsNative.CacheSet(_handle, id, token, ttl);
+        CollectionsNative.CacheSetTtlTicks(_handle, id, token,
+            timeToLive.HasValue ? 1 : 0, timeToLive?.Ticks ?? 0);
         if (_tokenById.TryGetValue(id, out var oldToken)) _values.Remove(oldToken);
         _tokenById[id] = token;
     }

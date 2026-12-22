@@ -379,6 +379,15 @@ void gmb_colf_cache_set(int64_t h, const char* key, double val_token, double ttl
 {
     gmb_coll_cache_set(h, key, gmb_make_val_double(val_token), ttl_seconds);
 }
+/* Policy CommonLib.Cache.Set: TTL espresso in tick .NET (100ns), 0/negativo = scadenza
+ * immediata (-1), assente = nessuna scadenza (0). */
+void gmb_colf_cache_set_ttl_ticks(int64_t h, const char* key, double val_token,
+                                  int has_ttl, long long ttl_ticks)
+{
+    double ttl = 0.0;
+    if (has_ttl) ttl = ttl_ticks <= 0 ? -1.0 : (double)ttl_ticks / 10000000.0;
+    gmb_coll_cache_set(h, key, gmb_make_val_double(val_token), ttl);
+}
 int gmb_colf_cache_get(int64_t h, const char* key, double* out_val)
 {
     return colf_to_double(gmb_coll_cache_get(h, key), out_val);

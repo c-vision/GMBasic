@@ -283,9 +283,9 @@ internal static class CollectionsNative
     [DllImport(Lib, EntryPoint = "gmb_colf_cache_set_capacity", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void CacheSetCapacity(long h, int capacity);
 
-    [DllImport(Lib, EntryPoint = "gmb_colf_cache_set", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern void CacheSet(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string key,
-        double valToken, double ttlSeconds);
+    [DllImport(Lib, EntryPoint = "gmb_colf_cache_set_ttl_ticks", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void CacheSetTtlTicks(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string key,
+        double valToken, int hasTtl, long ttlTicks);
 
     [DllImport(Lib, EntryPoint = "gmb_colf_cache_get", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int CacheGet(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string key,
