@@ -871,7 +871,6 @@ public class WindowManager
     public void RenderWm(ScreenBuffer buf, Theme theme, string header, string status)
     {
         ControlStyle.SetTheme(theme);
-        if (!string.IsNullOrEmpty(status)) SetStatusBar(status);
-        CommonLib.Consoles.Tui.ClipperWmNative.RenderNamed(_c, buf.Handle, theme.Name, header);
+        CommonLib.Consoles.Tui.ClipperWmNative.RenderNamed(_c, buf.Handle, theme.Name, header, status);
     }
 }

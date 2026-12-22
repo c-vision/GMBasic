@@ -998,6 +998,13 @@ void gmb_window_manager_render_named(gmb_window_manager_t* m, gmb_screen_buffer_
     gmb_window_manager_render(m, buf, &th, header);
 }
 
+void gmb_window_manager_render_named_opts(gmb_window_manager_t* m, gmb_screen_buffer_t* buf,
+                                          const char* theme_name, const char* header, const char* status)
+{
+    if (status && *status) gmb_window_manager_set_statusbar(m, status);
+    gmb_window_manager_render_named(m, buf, theme_name, header);
+}
+
 /* ============================================================================
  * Modello di CONTENUTO della finestra (parità ManagedWindow.cs): Lines/ScrollOffset/
  * Cursor + SayAt/BoxAt/AppendLine/SetLines/ScrollTo/ScrollBy/Snapshot/RestoreFrom.

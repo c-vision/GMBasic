@@ -18,6 +18,7 @@ public static class ClipperWmNative
         int z, int state, int minimized, int border, int focused, int desktop, int closable);
     [DllImport(Lib)] public static extern void gmb_window_manager_set_statusbar(IntPtr m, IntPtr text);
     [DllImport(Lib)] public static extern void gmb_window_manager_render_named(IntPtr m, IntPtr buf, IntPtr theme, IntPtr header);
+    [DllImport(Lib)] public static extern void gmb_window_manager_render_named_opts(IntPtr m, IntPtr buf, IntPtr theme, IntPtr header, IntPtr status);
     [DllImport(Lib)] public static extern void gmb_window_manager_send_to_cell(IntPtr m, int id, int rows, int cols, int row, int col, int gap);
     [DllImport(Lib)] public static extern void gmb_window_manager_tile_all(IntPtr m, int rows, int cols, int gap);
     [DllImport(Lib)] public static extern void gmb_window_manager_window_rect(IntPtr m, int id, int[] out4);
@@ -117,10 +118,10 @@ public static class ClipperWmNative
         try { gmb_window_manager_set_statusbar(m, t); } finally { Free(t); }
     }
 
-    public static void RenderNamed(IntPtr m, IntPtr buf, string? theme, string? header)
+    public static void RenderNamed(IntPtr m, IntPtr buf, string? theme, string? header, string? status)
     {
-        var tn = A(theme); var th = A(header);
-        try { gmb_window_manager_render_named(m, buf, tn, th); } finally { Free(tn); Free(th); }
+        var tn = A(theme); var th = A(header); var ts = A(status);
+        try { gmb_window_manager_render_named_opts(m, buf, tn, th, ts); } finally { Free(tn); Free(th); Free(ts); }
     }
 
     // ── Accesso generico alla finestra C (ManagedWindow C# = proxy, nessun modello duplicato) ──

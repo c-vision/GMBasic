@@ -165,6 +165,25 @@ public class TuiWindowManagerCBackedTests
     }
 
     [Fact]
+    public void RenderWm_Status_Policy_Sul_C()
+    {
+        using var buf = new ScreenBuffer(20, 8);
+        var wm = new WindowManager(new ScreenRect(0, 0, 20, 8));
+        var id = wm.AddWindow("R", new ScreenRect(1, 1, 10, 4));
+        Assert.True(id > 0);
+        try
+        {
+            wm.SetStatusBar("");
+            Assert.False(wm.HasStatusText);
+            wm.RenderWm(buf, Theme.TurboVision(), "", "nuovo");
+            Assert.True(wm.HasStatusText);
+            wm.RenderWm(buf, Theme.TurboVision(), "", "");
+            Assert.True(wm.HasStatusText);
+        }
+        finally { wm.Close(id); }
+    }
+
+    [Fact]
     public void PageScroll_PgUp_PgDn_Sul_C()
     {
         var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));

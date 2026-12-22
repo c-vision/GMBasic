@@ -2130,3 +2130,12 @@ managed: `gmb_screen_render_ansi_frame_alloc` (`gmb_screen_buffer.c`, lib `gmb_s
 tenta fino a 8 volte e ritorna la stringa NUL-terminata (free via `gmb_screen_ansi_free`); qui
 resta solo la decodifica UTF-8. Originale già in `deprecated/commonlib/tui/ConsoleRenderer.cs`.
 Verifica: `ConsoleRendererCBackedTests` 2/2; build standard verdi.
+
+## commonlib/tui/ — policy statusbar in RenderWm nel runtime C
+
+`TuiWindowManager.RenderWm` non applica più `if (!string.IsNullOrEmpty(status)) SetStatusBar`
+in managed: `gmb_window_manager_render_named_opts` (`gmb_tui_windowmanager.c`) aggiorna la
+statusbar solo se `status` è non null/vuoto e poi renderizza; `ClipperWmNative.RenderNamed`
+passa theme/header/status. Restano `ControlStyle.SetTheme` e API pubblica. Originale già in
+`deprecated/commonlib/tui/TuiWindowManager.cs`/`ClipperWmNative.cs`. Verifica:
+`TuiWindowManagerCBackedTests` 7/7; build standard verdi.
