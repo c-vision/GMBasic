@@ -66,7 +66,7 @@ public static class ArchiveFetcher
                 ? ".tar.gz" : Path.GetExtension(new Uri(url).AbsolutePath);
             var archivePath = Path.Combine(tmp, "archive" + suffix);
             await DownloadAsync(http, url, archivePath, progress, ct).ConfigureAwait(false);
-            var bytes = new FileInfo(archivePath).Length;
+            var bytes = FileSystemUtilsNative.FileSize(archivePath);
             if (!VerifySha256(archivePath, sha256))
                 return (false, "sha256 non combacia dopo il download (archivio corrotto o URL cambiato)", bytes);
             Extract(archivePath, destDir);

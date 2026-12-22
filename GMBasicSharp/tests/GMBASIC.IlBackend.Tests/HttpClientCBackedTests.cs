@@ -119,6 +119,14 @@ public class HttpClientCBackedTests
         Assert.Equal(server.BaseUrl + "/hello", res.Url);
         Assert.Equal("", res.ErrorMessage);
 
+        var savePath = Path.Combine(Path.GetTempPath(), "gmb_http_save_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            res.SaveToFile(savePath);
+            Assert.Equal("ok:", File.ReadAllText(savePath));
+        }
+        finally { try { File.Delete(savePath); } catch { } }
+
         var redir = await helper.PerformRequestAsync(server.BaseUrl + "/redirect",
             new CommonLib.Http.HttpOptions { Method = "GET" });
         Assert.Equal(200, redir.StatusCode);

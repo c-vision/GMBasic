@@ -47,7 +47,8 @@ public sealed class FetchResult
     /// <param name="path">Il percorso del file di destinazione.</param>
     public void SaveToFile(string path)
     {
-        System.IO.File.WriteAllBytes(path, BodyBytes ?? System.Array.Empty<byte>());
+        var rc = FileSystemUtilsNative.WriteIfChanged(path, BodyBytes ?? System.Array.Empty<byte>());
+        if (rc < 0) throw new System.IO.IOException($"Impossibile scrivere il file: {path}");
     }
 }
 

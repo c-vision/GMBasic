@@ -194,7 +194,8 @@ public static class LibsResolver
         var man = JsonSerializer.Deserialize<LibsManifest>(json)
                   ?? throw new LibsResolutionException($"indice non valido: {ManifestUrl}");
         EnsureDir(CacheRoot);
-        File.WriteAllText(cached, json);
+        if (FileSystemUtilsNative.WriteIfChanged(cached, System.Text.Encoding.UTF8.GetBytes(json)) < 0)
+            throw new IOException($"Impossibile scrivere il manifest in cache: {cached}");
         return man;
     }
 

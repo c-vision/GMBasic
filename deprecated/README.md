@@ -2232,3 +2232,14 @@ pulizia `.part`/archivio e retry SHA. Rimossi `File.Copy/Move/Delete` managed. O
 `Directory.CreateDirectory`/`Directory.Delete` managed. Originale già in
 `deprecated/commonlib/http/ArchiveFetcher.cs`. Verifica: `ArchiveFetcherCBackedTests` 4/4;
 build standard verdi.
+
+## commonlib/http e libs/ — scrittura file e dimensione archivio su `gmb_fsabi_*`
+
+`FetchResult.SaveToFile` (`HttpClientHelper`) scrive il corpo con
+`FileSystemUtilsNative.WriteIfChanged` (`gmb_fsabi_write_if_changed`) invece di
+`File.WriteAllBytes`; `ArchiveFetcher.FetchArchiveAsync` legge i byte scaricati con
+`FileSystemUtilsNative.FileSize` (`gmb_fsabi_file_size`) invece di `FileInfo.Length`;
+`LibsResolver` salva il manifest in cache con `WriteIfChanged`. Originali già in
+`deprecated/commonlib/http/HttpClientHelper.cs`, `ArchiveFetcher.cs` e
+`libs/LibsResolver.cs`. Verifica: `HttpClientCBackedTests` + `ArchiveFetcherCBackedTests` +
+`LibsResolverCBackedTests` 11/11; build standard verdi.
