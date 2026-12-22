@@ -33,5 +33,11 @@ public class ScreenConfigCBackedTests
         Assert.Equal((char)218, map['╔']);
         Assert.Equal((char)197, map['╬']);
         Assert.Equal((char)223, map['▀']);
+
+        var smallFrom = new uint[5];
+        var smallTo = new uint[5];
+        Assert.Equal(5, NativeScreenConfig.gmb_screen_c64_petscii_pairs(smallFrom, smallTo, smallFrom.Length));
+        Assert.Equal(0x2554u, smallFrom[0]);
+        Assert.Equal(218u, smallTo[0]);
     }
 }

@@ -304,5 +304,5 @@ int gmb_screen_c64_petscii_pairs(unsigned int* out_from, unsigned int* out_to, i
         if (out_from) out_from[i] = k_from[i];
         if (out_to) out_to[i] = k_to[i];
     }
-    return n;
+    return m;
 }

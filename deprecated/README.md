@@ -2139,3 +2139,10 @@ statusbar solo se `status` è non null/vuoto e poi renderizza; `ClipperWmNative.
 passa theme/header/status. Restano `ControlStyle.SetTheme` e API pubblica. Originale già in
 `deprecated/commonlib/tui/TuiWindowManager.cs`/`ClipperWmNative.cs`. Verifica:
 `TuiWindowManagerCBackedTests` 7/7; build standard verdi.
+
+## commonlib/screens/ — conteggio coppie PETSCII C64 nel runtime C
+
+`gmb_screen_c64_petscii_pairs` (`gmb_screen_config.c`) ritorna il numero di coppie effettivamente
+scritte (`<= cap`) invece del totale fisso; `ScreenConfig.GetC64PetsciiRemapping` rimuove il
+`Math.Min(...)` managed. Originale già in `deprecated/commonlib/screens/ScreenConfig.cs`.
+Verifica: `ScreenConfigCBackedTests` 1/1; build standard verdi.

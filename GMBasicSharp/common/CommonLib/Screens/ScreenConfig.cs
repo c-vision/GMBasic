@@ -251,7 +251,7 @@ public sealed record ScreenConfig
     {
         var from = new uint[64];
         var to = new uint[64];
-        var count = Math.Min(NativeScreenConfig.gmb_screen_c64_petscii_pairs(from, to, from.Length), from.Length);
+        var count = NativeScreenConfig.gmb_screen_c64_petscii_pairs(from, to, from.Length);
         var map = new Dictionary<char, char>(count);
         for (var i = 0; i < count; i++) map[(char)from[i]] = (char)to[i];
         return map;

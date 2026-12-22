@@ -54,7 +54,8 @@ int gmb_screen_palette_named_list(char out[][32], int cap);
 void gmb_screen_config_apply(const gmb_screen_config_t* cfg);
 
 /* Heuristiche ScreenConfig: font monospaziato legacy (Monaco/AndaleMono/CourierNewPS) e
- * mappa box-drawing Unicode -> PETSCII C64 (coppie from/to, ritorna il numero totale). */
+ * mappa box-drawing Unicode -> PETSCII C64 (coppie from/to, ritorna il numero di coppie
+ * scritto, <= cap). */
 int gmb_screen_font_is_legacy_mono(const char* font_family);
 /* Flag config ottimale REPL per font mono: bit0-1 font_hinting, bit2 use_logical_size_scaling,
  * bit3 use_native_resolution_rendering (parità GetOptimalConfigForMonospaceRepl). */
