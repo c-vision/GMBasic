@@ -13,25 +13,30 @@ public static class GmbEnv
     private const string LibName = "gmb_ai_llm";
 
     // `gmb_opt_env` è esportato da libgmb_ai_llm (link -u). La lib MLX non lo espone.
-    [DllImport(LibName, CharSet = CharSet.Ansi)]
-    private static extern IntPtr gmb_opt_env(string name);
+    // Lettura risolta dal runtime C (`gmb_opt_resolve`): registro opzioni → ambiente →
+    // sezione `engine` dei settings → ambiente (stessa sequenza, una sola fonte C).
+    private const string RuntimeLibName = "gmb_runtime_core";
+
+    [DllImport(RuntimeLibName, EntryPoint = "gmb_opt_resolve", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int gmb_opt_resolve([MarshalAs(UnmanagedType.LPUTF8Str)] string? name,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? baseDir, byte[] outBuf, int cap);
 
     public static string? Get(string name)
     {
         try
         {
-            var p = gmb_opt_env(name ?? "");
-            if (p != IntPtr.Zero)
+            var buf = new byte[4096];
+            if (gmb_opt_resolve(name ?? "", AppContext.BaseDirectory, buf, buf.Length) != 0)
             {
-                var v = Marshal.PtrToStringUTF8(p);
-                if (v != null) return v;
+                var n = Array.IndexOf(buf, (byte)0);
+                if (n < 0) n = buf.Length;
+                return System.Text.Encoding.UTF8.GetString(buf, 0, n);
             }
         }
         catch
         {
-            /* lib non caricata: fallback settings/env */
+            /* lib non caricata: fallback ambiente */
         }
-        if (TrySettings(name, out var s)) return s;
         return Environment.GetEnvironmentVariable(name);
     }
 
@@ -82,25 +87,4 @@ public static class GmbEnv
      * (dir eseguibile) → app (CWD) → system (CWD) → system (dir eseguibile). Ordine di
      * precedenza, chiave vuota, ricerca e sentinella vivono nel runtime C
      * (`gmb_opt_settings_lookup`): qui solo il buffer. */
-    private const string RuntimeLibName = "gmb_runtime_core";
-
-    [DllImport(RuntimeLibName, EntryPoint = "gmb_opt_settings_lookup", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int gmb_opt_settings_lookup([MarshalAs(UnmanagedType.LPUTF8Str)] string? name,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string? baseDir, byte[] outBuf, int cap);
-
-    private static bool TrySettings(string name, out string value)
-    {
-        value = "";
-        try
-        {
-            var buf = new byte[4096];
-            if (gmb_opt_settings_lookup(name, AppContext.BaseDirectory, buf, buf.Length) == 0)
-                return false;
-            var n = Array.IndexOf(buf, (byte)0);
-            if (n < 0) n = buf.Length;
-            value = System.Text.Encoding.UTF8.GetString(buf, 0, n);
-            return true;
-        }
-        catch { return false; }
-    }
 }

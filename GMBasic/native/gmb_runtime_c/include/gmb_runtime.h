@@ -2737,6 +2737,10 @@ int gmb_opt_set_persist(const char* name, const char* value);
  * system.settings.json (CWD), base/system.settings.json. Ritorna 1 se la chiave esiste
  * (valore in out, anche vuoto), 0 se assente o name vuoto/null. */
 int gmb_opt_settings_lookup(const char* name, const char* base_dir, char* out, int cap);
+/* Risoluzione completa CommonLib.GmbEnv.Get: registro/env (gmb_opt_env) -> settings
+ * `engine` (gmb_opt_settings_lookup) -> env. Ritorna 1 se trovato (valore in out, anche
+ * vuoto), 0 se assente/null. */
+int gmb_opt_resolve(const char* name, const char* base_dir, char* out, int cap);
 char* gmb_ai_info(const char* name);
 int gmb_ai_set_default(const char* name);
 const char* gmb_ai_get_default(const char* role);

@@ -424,3 +424,15 @@ int gmb_opt_settings_lookup(const char* name, const char* base_dir, char* out, i
     }
     return 0;
 }
+
+int gmb_opt_resolve(const char* name, const char* base_dir, char* out, int cap)
+{
+    if (out && cap > 0) out[0] = '\0';
+    if (!name || !out || cap <= 0) return 0;
+    const char* v = gmb_opt_env(name);
+    if (v) { snprintf(out, (size_t)cap, "%s", v); return 1; }
+    if (gmb_opt_settings_lookup(name, base_dir, out, cap)) return 1;
+    const char* env = getenv(name);
+    if (env) { snprintf(out, (size_t)cap, "%s", env); return 1; }
+    return 0;
+}

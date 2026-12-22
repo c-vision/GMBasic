@@ -2446,3 +2446,13 @@ CLOCK_REALTIME/FILETIME). `BspRuntime.UseCEngine` delega la policy di preferenza
 `BspRuntime.CacheStore` non passa più `DateTime.UtcNow.Ticks` a `SourceTicks`. Originali
 già in `deprecated/commonlib/http/BspRuntime.cs` e `BspRuntimeNative.cs` (non sovrascritti).
 Verifica: `BspRuntimeCBackedTests` 4/4; build standard verdi.
+
+## commonlib/providers/ — risoluzione completa di GmbEnv.Get nel runtime C
+
+`gmb_opts.c`: nuova `gmb_opt_resolve(name, base_dir, out, cap)` che combina in C la
+già presente `gmb_opt_env` (registro/ambiente), `gmb_opt_settings_lookup` (sezione
+`engine`) e il fallback ambiente, restituendo 1 anche per valore vuoto. `GmbEnv.Get`
+chiama `gmb_opt_resolve` via `gmb_runtime_core` e non orchestra più i tre passi managed
+(rimossi `gmb_opt_env` P/Invoke e `TrySettings`). Originale già in
+`deprecated/commonlib/providers/GmbEnv.cs` (non sovrascritto). Verifica:
+`GmbEnvCBackedTests` 2/2; build standard verdi.
