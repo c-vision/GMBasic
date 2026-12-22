@@ -2321,3 +2321,17 @@ managed l'API pubblica, `ArgumentNullException.ThrowIfNull` sugli oggetti `Crypt
 la mappatura degli status nelle eccezioni .NET. Originali già in
 `deprecated/commonlib/crypto/CryptoUtils.cs` e `CryptoNative.cs` (non sovrascritti).
 Verifica: `CryptoCBackedTests` 6/6 + `AgentIdentityTests` 3/3; build standard verdi.
+
+## commonlib/compression/ — tabella algoritmi e status ZIP nel runtime C
+
+`gmb_compress.c`: tabella unica algoritmi (usata da `gmb_compress_algo_code` e dalla nuova
+`gmb_compress_supported_algorithms`), più status espliciti per le guardie/errori ZIP:
+`gmb_compress_zip_create_status` (0 ok, 1 destinazione vuota, 2 errore),
+`gmb_compress_zip_extract_status` (0 ok, 1 destinazione vuota, 2 archivio assente,
+3 estrazione fallita) e `gmb_compress_zip_list_status` (0 ok, 1 archivio assente,
+2 lettura fallita). `CompressionUtils.SupportedAlgorithms` legge la tabella C e
+`CreateZip`/`ExtractZip`/`ListZip` rimuovono i pre-check managed `PathBlank`/`FileExists`
+e mappano gli status nelle eccezioni .NET. Originali già in
+`deprecated/commonlib/compression/CompressionUtils.cs` e `NativeCompress.cs` (non
+sovrascritti). Verifica: `CompressionCBackedTests` 2/2 (elenco algoritmi + ListZip
+archivio assente); build standard verdi.

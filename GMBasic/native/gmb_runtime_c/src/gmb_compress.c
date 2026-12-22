@@ -1045,6 +1045,44 @@ unsigned char* gmb_compress_named(const char* algo, const unsigned char* data, s
     return gmb_compress_by_name(algo, data, len, out_len);
 }
 
+/* Tabella UNICA algoritmo: usata dal code lookup e dall'elenco pubblico
+ * SupportedAlgorithms (ordine storico preservato). LZMA è alias di XZ ma non elencato. */
+typedef struct {
+    const char* upper;
+    const char* canonical;
+    int code;
+} gmb_compress_algo_entry_t;
+
+static const gmb_compress_algo_entry_t gmb_compress_algos[] = {
+    { "GZIP",   "gzip",    0 },
+    { "DEFLATE","deflate", 2 },
+    { "BROTLI", "brotli",  4 },
+    { "ZLIB",   "zlib",    1 },
+    { "BZIP2",  "bzip2",   3 },
+    { "ZSTD",   "zstd",    5 },
+    { "LZ4",    "lz4",     6 },
+    { "XZ",     "xz",      7 },
+};
+
+int gmb_compress_supported_algorithms(char* out, size_t cap)
+{
+    if (!out || cap == 0) return -1;
+    out[0] = '\0';
+    size_t pos = 0;
+    for (size_t i = 0; i < sizeof(gmb_compress_algos) / sizeof(gmb_compress_algos[0]); i++)
+    {
+        const char* name = gmb_compress_algos[i].upper;
+        size_t len = strlen(name);
+        size_t need = pos + (pos ? 1 : 0) + len + 1;
+        if (need > cap) { out[0] = '\0'; return -1; }
+        if (pos) out[pos++] = ',';
+        memcpy(out + pos, name, len);
+        pos += len;
+        out[pos] = '\0';
+    }
+    return 0;
+}
+
 int gmb_compress_algo_code(const char* algo, char* canonical, size_t cap)
 {
     if (canonical && cap) canonical[0] = '\0';
@@ -1064,15 +1102,40 @@ int gmb_compress_algo_code(const char* algo, char* canonical, size_t cap)
     up[len] = '\0';
     const char* name = NULL;
     int code = -1;
-    if (strcmp(up, "GZIP") == 0) { code = 0; name = "gzip"; }
-    else if (strcmp(up, "ZLIB") == 0) { code = 1; name = "zlib"; }
-    else if (strcmp(up, "DEFLATE") == 0) { code = 2; name = "deflate"; }
-    else if (strcmp(up, "BZIP2") == 0) { code = 3; name = "bzip2"; }
-    else if (strcmp(up, "BROTLI") == 0) { code = 4; name = "brotli"; }
-    else if (strcmp(up, "ZSTD") == 0) { code = 5; name = "zstd"; }
-    else if (strcmp(up, "LZ4") == 0) { code = 6; name = "lz4"; }
-    else if (strcmp(up, "XZ") == 0 || strcmp(up, "LZMA") == 0) { code = 7; name = "xz"; }
+    for (size_t i = 0; i < sizeof(gmb_compress_algos) / sizeof(gmb_compress_algos[0]); i++)
+    {
+        if (strcmp(up, gmb_compress_algos[i].upper) == 0)
+        {
+            code = gmb_compress_algos[i].code;
+            name = gmb_compress_algos[i].canonical;
+            break;
+        }
+    }
+    if (code < 0 && strcmp(up, "LZMA") == 0) { code = 7; name = "xz"; }
     if (code < 0) return -1;
     if (canonical && cap) snprintf(canonical, cap, "%s", name);
     return code;
+}
+
+int gmb_compress_zip_create_status(const char* dest, char* const* sources, int nsources)
+{
+    if (gmb_compress_path_blank(dest) != 0) return 1;
+    return gmb_zip_create(dest, sources, nsources) == 0 ? 0 : 2;
+}
+
+int gmb_compress_zip_extract_status(const char* zip, const char* outdir)
+{
+    struct stat st;
+    if (!zip || stat(zip, &st) != 0) return 2;
+    if (gmb_compress_path_blank(outdir) != 0) return 1;
+    return gmb_unzip_files(zip, outdir) == 0 ? 0 : 3;
+}
+
+int gmb_compress_zip_list_status(const char* archive, char*** outNames, int* outCount)
+{
+    if (outNames) *outNames = NULL;
+    if (outCount) *outCount = 0;
+    struct stat st;
+    if (!archive || stat(archive, &st) != 0) return 1;
+    return gmb_zip_list(archive, outNames, outCount) == 0 ? 0 : 2;
 }

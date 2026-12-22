@@ -53,21 +53,28 @@ public static class NativeCompress
     [DllImport(Lib, EntryPoint = "gmb_compress_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void CompressFree(IntPtr p);
 
-    [DllImport(Lib, EntryPoint = "gmb_compress_path_blank", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int PathBlankNative([MarshalAs(UnmanagedType.LPUTF8Str)] string? path);
+    [DllImport(Lib, EntryPoint = "gmb_compress_supported_algorithms", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int SupportedAlgorithmsNative([Out] byte[] outBuf, nuint cap);
 
-    internal static bool PathBlank(string? path) => PathBlankNative(path) != 0;
+    internal static string SupportedAlgorithms()
+    {
+        var buf = new byte[128];
+        if (SupportedAlgorithmsNative(buf, (nuint)buf.Length) != 0) return "";
+        var n = Array.IndexOf(buf, (byte)0);
+        if (n < 0) n = buf.Length;
+        return System.Text.Encoding.ASCII.GetString(buf, 0, n);
+    }
 
-    [DllImport(Lib, EntryPoint = "gmb_zip_create", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int ZipCreateNative([MarshalAs(UnmanagedType.LPUTF8Str)] string dest,
+    [DllImport(Lib, EntryPoint = "gmb_compress_zip_create_status", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ZipCreateStatusNative([MarshalAs(UnmanagedType.LPUTF8Str)] string dest,
         IntPtr[] sources, int count);
 
-    [DllImport(Lib, EntryPoint = "gmb_unzip_files", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int UnzipFilesNative([MarshalAs(UnmanagedType.LPUTF8Str)] string zip,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string outDir);
+    [DllImport(Lib, EntryPoint = "gmb_compress_zip_extract_status", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ZipExtractStatusNative([MarshalAs(UnmanagedType.LPUTF8Str)] string zip,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string destDir);
 
-    [DllImport(Lib, EntryPoint = "gmb_zip_list", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int ZipListNative([MarshalAs(UnmanagedType.LPUTF8Str)] string archive,
+    [DllImport(Lib, EntryPoint = "gmb_compress_zip_list_status", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ZipListStatusNative([MarshalAs(UnmanagedType.LPUTF8Str)] string archive,
         out IntPtr names, out int count);
 
     [DllImport(Lib, EntryPoint = "gmb_zip_list_free", CallingConvention = CallingConvention.Cdecl)]
@@ -140,14 +147,14 @@ public static class NativeCompress
         finally { CompressFree(p); }
     }
 
-    internal static bool ZipCreate(string dest, string[] sources)
+    internal static int ZipCreateStatus(string dest, string[] sources)
     {
         var ptrs = new IntPtr[sources.Length];
         try
         {
             for (var i = 0; i < sources.Length; i++)
                 ptrs[i] = Marshal.StringToCoTaskMemUTF8(sources[i] ?? "");
-            return ZipCreateNative(dest, ptrs, ptrs.Length) == 0;
+            return ZipCreateStatusNative(dest, ptrs, ptrs.Length);
         }
         finally
         {
@@ -155,12 +162,14 @@ public static class NativeCompress
         }
     }
 
-    internal static bool ZipExtract(string zip, string destDir)
-        => UnzipFilesNative(zip, destDir) == 0;
+    internal static int ZipExtractStatus(string zip, string destDir)
+        => ZipExtractStatusNative(zip, destDir);
 
-    internal static string[]? ZipList(string zip)
+    internal static int ZipListStatus(string zip, out string[]? names)
     {
-        if (ZipListNative(zip, out var namesPtr, out var count) != 0) return null;
+        names = null;
+        var rc = ZipListStatusNative(zip, out var namesPtr, out var count);
+        if (rc != 0) return rc;
         try
         {
             var result = new string[count];
@@ -169,7 +178,8 @@ public static class NativeCompress
                 var p = Marshal.ReadIntPtr(namesPtr, i * IntPtr.Size);
                 result[i] = p == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(p) ?? "";
             }
-            return result;
+            names = result;
+            return 0;
         }
         finally { ZipListFreeNative(namesPtr, count); }
     }

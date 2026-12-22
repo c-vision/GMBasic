@@ -6,8 +6,8 @@ namespace CommonLib;
 
 public static class CompressionUtils
 {
-    /// <summary>Elenco degli algoritmi supportati (separato da virgole).</summary>
-    public const string SupportedAlgorithms = "GZIP,DEFLATE,BROTLI,ZLIB,BZIP2,ZSTD,LZ4,XZ";
+    /// <summary>Elenco degli algoritmi supportati (separato da virgole, tabella C).</summary>
+    public static string SupportedAlgorithms => NativeCompress.SupportedAlgorithms();
 
     private static string CanonicalAlgo(string? algorithm)
     {
@@ -75,28 +75,32 @@ public static class CompressionUtils
     /// <summary>Crea un archivio ZIP dai percorsi indicati (file o cartelle).</summary>
     public static bool CreateZip(string zipPath, IEnumerable<string> files)
     {
-        if (NativeCompress.PathBlank(zipPath)) throw new ArgumentException("Percorso ZIP mancante.");
-        if (!NativeCompress.ZipCreate(zipPath, files.ToArray()))
-            throw new IOException($"Creazione ZIP fallita: {zipPath}");
+        switch (NativeCompress.ZipCreateStatus(zipPath, files.ToArray()))
+        {
+            case 1: throw new ArgumentException("Percorso ZIP mancante.");
+            case 2: throw new IOException($"Creazione ZIP fallita: {zipPath}");
+        }
         return true;
     }
 
     /// <summary>Estrae un archivio ZIP in una cartella di destinazione.</summary>
     public static bool ExtractZip(string zipPath, string destDir)
     {
-        if (!FileSystemUtilsNative.FileExists(zipPath)) throw new FileNotFoundException($"Archivio ZIP non trovato: {zipPath}");
-        if (NativeCompress.PathBlank(destDir)) throw new ArgumentException("Cartella di destinazione mancante.");
-        if (!NativeCompress.ZipExtract(zipPath, destDir))
-            throw new IOException($"Estrazione ZIP fallita: {zipPath}");
+        switch (NativeCompress.ZipExtractStatus(zipPath, destDir))
+        {
+            case 1: throw new ArgumentException("Cartella di destinazione mancante.");
+            case 2: throw new FileNotFoundException($"Archivio ZIP non trovato: {zipPath}", zipPath);
+            case 3: throw new IOException($"Estrazione ZIP fallita: {zipPath}");
+        }
         return true;
     }
 
     /// <summary>Elenca le voci di un archivio ZIP (una per riga).</summary>
     public static string ListZip(string zipPath)
     {
-        if (!FileSystemUtilsNative.FileExists(zipPath)) throw new FileNotFoundException($"Archivio ZIP non trovato: {zipPath}");
-        var names = NativeCompress.ZipList(zipPath)
-            ?? throw new IOException($"Lettura ZIP fallita: {zipPath}");
+        var status = NativeCompress.ZipListStatus(zipPath, out var names);
+        if (status == 1) throw new FileNotFoundException($"Archivio ZIP non trovato: {zipPath}", zipPath);
+        if (status != 0 || names is null) throw new IOException($"Lettura ZIP fallita: {zipPath}");
         return string.Join("\n", names);
     }
 }

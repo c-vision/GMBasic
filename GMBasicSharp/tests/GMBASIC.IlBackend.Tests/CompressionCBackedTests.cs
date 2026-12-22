@@ -31,6 +31,7 @@ public class CompressionCBackedTests
         Assert.Equal(payload, CommonLib.CompressionUtils.Bunzip2(CommonLib.CompressionUtils.Bzip2(payload)));
         Assert.Throws<ArgumentException>(() => CommonLib.CompressionUtils.Compress(payload, "NOPE"));
         Assert.Throws<ArgumentException>(() => CommonLib.CompressionUtils.CompressString("x", "NOPE"));
+        Assert.Equal("GZIP,DEFLATE,BROTLI,ZLIB,BZIP2,ZSTD,LZ4,XZ", CommonLib.CompressionUtils.SupportedAlgorithms);
         var lzma = CommonLib.CompressionUtils.Compress(payload, "  lzma ");
         Assert.Equal(payload, CommonLib.CompressionUtils.Decompress(lzma, "XZ"));
     }
@@ -63,6 +64,8 @@ public class CompressionCBackedTests
 
             Assert.Throws<FileNotFoundException>(() =>
                 CommonLib.CompressionUtils.ExtractZip(Path.Combine(dir, "missing.zip"), outDir));
+            Assert.Throws<FileNotFoundException>(() =>
+                CommonLib.CompressionUtils.ListZip(Path.Combine(dir, "missing.zip")));
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }

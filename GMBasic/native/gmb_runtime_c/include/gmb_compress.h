@@ -61,9 +61,20 @@ int gmb_zip_foreach_mem(const unsigned char* data, size_t len,
  * (0 gzip,1 zlib,2 deflate,3 bzip2,4 brotli,5 zstd,6 lz4,7 xz) e il nome canonico in
  * `canonical`, oppure -1 se sconosciuto. */
 int gmb_compress_algo_code(const char* algo, char* canonical, size_t cap);
+/* Elenco canonico degli algoritmi supportati, separato da virgole (stessa tabella di
+ * gmb_compress_algo_code): 0 ok, -1 buffer insufficiente. */
+int gmb_compress_supported_algorithms(char* out, size_t cap);
 unsigned char* gmb_compress_named(const char* algo, const unsigned char* data, size_t len, size_t* out_len);
 /* 1 se path è null o solo whitespace (validazione destinazioni ZIP lato C). */
 int gmb_compress_path_blank(const char* path);
+
+/* Status espliciti per CommonLib.CompressionUtils (policy guardie/errore nel runtime C):
+ * - zip_create: 0 ok, 1 destinazione vuota, 2 errore;
+ * - unzip: 0 ok, 1 destinazione vuota, 2 archivio assente, 3 estrazione fallita;
+ * - zip_list: 0 ok, 1 archivio assente, 2 lettura fallita. */
+int gmb_compress_zip_create_status(const char* dest, char* const* sources, int nsources);
+int gmb_compress_zip_extract_status(const char* zip, const char* outdir);
+int gmb_compress_zip_list_status(const char* archive, char*** outNames, int* outCount);
 
 #ifdef __cplusplus
 }
