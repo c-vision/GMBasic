@@ -44,6 +44,9 @@ int   gmb_crypto_chacha20poly1305_decrypt_checked(const unsigned char* key, size
  * e ritorna la lunghezza del digest, 0 se algoritmo sconosciuto o buffer insufficiente. */
 int   gmb_crypto_hash_named(const char* algorithm, const unsigned char* data, size_t len,
                             unsigned char* out, size_t out_cap);
+/* Hash di un file: 0 ok, 1 algoritmo sconosciuto, 2 file assente, 3 errore lettura. */
+int   gmb_crypto_hash_file_named(const char* algorithm, const char* path,
+                                 unsigned char* out, size_t out_cap, int* out_len);
 int   gmb_crypto_hmac_named(const char* algorithm,
                             const unsigned char* key, size_t key_len,
                             const unsigned char* msg, size_t msg_len,

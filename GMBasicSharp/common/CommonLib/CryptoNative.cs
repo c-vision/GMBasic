@@ -54,6 +54,14 @@ internal static class CryptoNative
     internal static int HashNamed(string? algorithm, byte[] data, nuint len, byte[] output, nuint outCap)
         => p_hash_named(algorithm, data, len, output, outCap);
 
+    [DllImport(Lib, EntryPoint = "gmb_crypto_hash_file_named", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_hash_file_named([MarshalAs(UnmanagedType.LPUTF8Str)] string? algorithm,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
+        byte[] output, nuint outCap, out int outLen);
+
+    internal static int HashFileNamed(string? algorithm, string? path, byte[] output, nuint outCap, out int outLen)
+        => p_hash_file_named(algorithm, path, output, outCap, out outLen);
+
     internal static int HmacNamed(string? algorithm, byte[] key, nuint keyLen, byte[] msg, nuint msgLen,
         byte[] output, nuint outCap)
         => p_hmac_named(algorithm, key, keyLen, msg, msgLen, output, outCap);

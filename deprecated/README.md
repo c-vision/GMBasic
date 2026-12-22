@@ -2251,3 +2251,12 @@ tramite `FileSystemUtilsNative.WriteIfChanged` (`gmb_fsabi_write_if_changed`), m
 negativo in `IOException` e mantenendo il catch con messaggio `[AI Image: scrittura fallita]`.
 Originale già in `deprecated/commonlib/media/ImageUtils.cs`. Verifica: `MediaCBackedTests` 2/2;
 build standard verdi.
+
+## commonlib/crypto/ — hash di file nel runtime C
+
+`CryptoUtils.CoreHashFile` non legge più il file con `File.ReadAllBytes` in managed: nuova
+`gmb_crypto_hash_file_named` (`gmb_crypto_abi.c`, `gmb_runtime_core`) legge il file in C e delega
+a `gmb_crypto_hash_named`; status 0 ok, 1 algoritmo sconosciuto, 2 file assente, 3 errore lettura,
+mappati in `ArgumentException`/`FileNotFoundException`/`IOException`. Originali già in
+`deprecated/commonlib/crypto/CryptoUtils.cs` e `CryptoNative.cs`. Verifica:
+`CryptoCBackedTests` 6/6; build standard verdi.

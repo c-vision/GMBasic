@@ -51,6 +51,28 @@ public class CryptoCBackedTests
     }
 
     [Fact]
+    public void Hash_File_Sul_C()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "gmb_crypto_file_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            File.WriteAllText(path, "hello");
+            Assert.Equal("5d41402abc4b2a76b9719d911017c592",
+                Convert.ToHexString(CryptoUtils.CoreHashFile("MD5", path)).ToLowerInvariant());
+            Assert.Equal("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+                Convert.ToHexString(CryptoUtils.CoreHashFile("SHA256", path)).ToLowerInvariant());
+
+            File.WriteAllText(path, "");
+            Assert.Equal("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                Convert.ToHexString(CryptoUtils.CoreHashFile("SHA256", path)).ToLowerInvariant());
+
+            Assert.Throws<ArgumentException>(() => CryptoUtils.CoreHashFile("NOPE", path));
+            Assert.Throws<FileNotFoundException>(() => CryptoUtils.CoreHashFile("SHA256", path + ".missing"));
+        }
+        finally { try { File.Delete(path); } catch { } }
+    }
+
+    [Fact]
     public void Aes_Password_Encoding_Random()
     {
         var plain = Encoding.UTF8.GetBytes("contenuto segreto");

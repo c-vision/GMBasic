@@ -2,6 +2,8 @@
  * gmb_crypto_abi.c — helper piatti per CommonLib.CryptoNative.cs.
  * ============================================================================ */
 #include "gmb_crypto_abi.h"
+#include "gmb_fs_abi.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -94,6 +96,30 @@ int gmb_crypto_hash_named(const char* algorithm, const unsigned char* data, size
     if (crypto_abi_ieq(algorithm, "SHA224")) { if (out_cap < 28) return 0; gmb_sha224(data, len, out); return 28; }
     if (crypto_abi_ieq(algorithm, "SHA3-256")) { if (out_cap < 32) return 0; gmb_sha3_256(data, len, out); return 32; }
     if (crypto_abi_ieq(algorithm, "SHA3-512")) { if (out_cap < 64) return 0; gmb_sha3_512(data, len, out); return 64; }
+    return 0;
+}
+
+int gmb_crypto_hash_file_named(const char* algorithm, const char* path,
+                               unsigned char* out, size_t out_cap, int* out_len)
+{
+    if (out_len) *out_len = 0;
+    if (!algorithm || !path || !out) return 3;
+    if (!gmb_fsabi_file_exists(path)) return 2;
+    FILE* f = fopen(path, "rb");
+    if (!f) return 3;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return 3; }
+    long sz = ftell(f);
+    if (sz < 0) { fclose(f); return 3; }
+    if (fseek(f, 0, SEEK_SET) != 0) { fclose(f); return 3; }
+    unsigned char* buf = (unsigned char*)malloc(sz > 0 ? (size_t)sz : 1);
+    if (!buf) { fclose(f); return 3; }
+    size_t got = sz > 0 ? fread(buf, 1, (size_t)sz, f) : 0;
+    fclose(f);
+    if (got != (size_t)sz) { free(buf); return 3; }
+    int n = gmb_crypto_hash_named(algorithm, buf, (size_t)sz, out, out_cap);
+    free(buf);
+    if (n <= 0) return 1;
+    if (out_len) *out_len = n;
     return 0;
 }
 

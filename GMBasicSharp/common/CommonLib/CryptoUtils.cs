@@ -35,8 +35,19 @@ public static class CryptoUtils
 
     public static byte[] CoreHashFile(string algorithmName, string filePath)
     {
-        try { return CoreHashData(algorithmName, File.ReadAllBytes(filePath)); }
-        catch (ArgumentException) { throw new ArgumentException($"Unsupported hash algorithm: {algorithmName}", nameof(algorithmName)); }
+        var outBuf = new byte[64];
+        var rc = CryptoNative.HashFileNamed(algorithmName, filePath, outBuf,
+            (nuint)outBuf.Length, out var n);
+        if (rc == 1)
+            throw new ArgumentException($"Unsupported hash algorithm: {algorithmName}", nameof(algorithmName));
+        if (rc == 2)
+            throw new FileNotFoundException($"Could not find file '{filePath}'.", filePath);
+        if (rc != 0 || n <= 0 || n > outBuf.Length)
+            throw new IOException($"Could not read file '{filePath}'.");
+        if (n == outBuf.Length) return outBuf;
+        var result = new byte[n];
+        Array.Copy(outBuf, result, n);
+        return result;
     }
 
     public static string[] CoreSupportedHashAlgorithms() =>
