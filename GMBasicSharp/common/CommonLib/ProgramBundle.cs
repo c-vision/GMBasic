@@ -146,8 +146,8 @@ public static class ProgramBundle
         try
         {
             var n = 0;
-            n += CopyDeclared(ReadStringArray(appPath, "skills"), GmbiPaths.SkillsDir, outputDir, "skills", written, log);
-            n += CopyDeclared(ReadStringArray(appPath, "plugins"), GmbiPaths.PluginsDir, outputDir, "plugins", written, log);
+            n += CopyDeclared(ReadDeclaredNames(appPath, "skills"), GmbiPaths.SkillsDir, outputDir, "skills", written, log);
+            n += CopyDeclared(ReadDeclaredNames(appPath, "plugins"), GmbiPaths.PluginsDir, outputDir, "plugins", written, log);
             if (n > 0) log?.Invoke($"[bundle] skills/plugins dichiarati: {n} file");
         }
         catch (Exception ex) { log?.Invoke($"[bundle] skills/plugins non copiati: {ex.Message}"); }
@@ -202,7 +202,6 @@ public static class ProgramBundle
         var n = 0;
         foreach (var name in names)
         {
-            if (string.IsNullOrWhiteSpace(name)) continue;
             var src = Path.Combine(srcRoot, name);
             if (!FileSystemUtilsNative.DirExists(src))
             {
@@ -251,16 +250,19 @@ public static class ProgramBundle
             if (ptr != IntPtr.Zero) ProgramBundleNative.FreeStrings(ptr, count > 0 ? count : 0);
             return [];
         }
-        try
+        try { return DecodeNativeStrings(ptr, count); }
+        finally { ProgramBundleNative.FreeStrings(ptr, count); }
+    }
+
+    private static string[] ReadDeclaredNames(string? appPath, string key)
+    {
+        if (ProgramBundleNative.BundleDeclaredNames(appPath, key, out var ptr, out var count) == 0
+            || ptr == IntPtr.Zero || count <= 0)
         {
-            var result = new string[count];
-            for (var i = 0; i < count; i++)
-            {
-                var p = Marshal.ReadIntPtr(ptr, i * IntPtr.Size);
-                result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
-            }
-            return result;
+            if (ptr != IntPtr.Zero) ProgramBundleNative.FreeStrings(ptr, count > 0 ? count : 0);
+            return [];
         }
+        try { return DecodeNativeStrings(ptr, count); }
         finally { ProgramBundleNative.FreeStrings(ptr, count); }
     }
 
@@ -272,17 +274,19 @@ public static class ProgramBundle
             if (ptr != IntPtr.Zero) ProgramBundleNative.FreeStrings(ptr, count > 0 ? count : 0);
             return ["providers.json"];
         }
-        try
-        {
-            var result = new string[count];
-            for (var i = 0; i < count; i++)
-            {
-                var p = Marshal.ReadIntPtr(ptr, i * IntPtr.Size);
-                result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
-            }
-            return result;
-        }
+        try { return DecodeNativeStrings(ptr, count); }
         finally { ProgramBundleNative.FreeStrings(ptr, count); }
+    }
+
+    private static string[] DecodeNativeStrings(IntPtr ptr, int count)
+    {
+        var result = new string[count];
+        for (var i = 0; i < count; i++)
+        {
+            var p = Marshal.ReadIntPtr(ptr, i * IntPtr.Size);
+            result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+        }
+        return result;
     }
 
     private static bool SamePath(string a, string b)

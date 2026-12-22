@@ -2741,6 +2741,9 @@ int gmb_opt_settings_lookup(const char* name, const char* base_dir, char* out, i
  * `engine` (gmb_opt_settings_lookup) -> env. Ritorna 1 se trovato (valore in out, anche
  * vuoto), 0 se assente/null. */
 int gmb_opt_resolve(const char* name, const char* base_dir, char* out, int cap);
+/* Seconda parte di GmbEnv.Get dopo gmb_opt_env del registro engine (libgmb_ai_llm):
+ * settings `engine` (gmb_opt_settings_lookup) → fallback ambiente. Ritorna 1 se trovato. */
+int gmb_opt_resolve_after_env(const char* name, const char* base_dir, char* out, int cap);
 char* gmb_ai_info(const char* name);
 int gmb_ai_set_default(const char* name);
 const char* gmb_ai_get_default(const char* role);

@@ -401,6 +401,37 @@ int gmb_settingsabi_read_string_array(const char* path, const char* key,
     return ok;
 }
 
+/* Voci non blank di una lista di stringhe dell'app (chiave `key`): ordine preservato. */
+int gmb_settingsabi_bundle_declared_names(const char* app_path, const char* key,
+                                          char*** out_items, int* out_count)
+{
+    if (out_items) *out_items = NULL;
+    if (out_count) *out_count = 0;
+    if (!out_items || !out_count || !key) return 0;
+    char** raw = NULL;
+    int nr = 0;
+    if (app_path && *app_path)
+        gmb_settingsabi_read_string_array(app_path, key, &raw, &nr);
+    int n = 0;
+    for (int i = 0; i < nr; i++)
+        if (!sap_all_space(raw[i] ? raw[i] : "")) n++;
+    char** res = n > 0 ? (char**)calloc((size_t)n, sizeof(char*)) : NULL;
+    if (n > 0 && !res) { gmb_settingsabi_free_strings(raw, nr); return 0; }
+    int k = 0;
+    for (int i = 0; i < nr; i++)
+    {
+        const char* name = raw[i] ? raw[i] : "";
+        if (sap_all_space(name)) continue;
+        res[k] = strdup(name);
+        if (!res[k]) { gmb_settingsabi_free_strings(raw, nr); gmb_settingsabi_free_strings(res, k); return 0; }
+        k++;
+    }
+    gmb_settingsabi_free_strings(raw, nr);
+    *out_items = res;
+    *out_count = k;
+    return 1;
+}
+
 /* Elenco config del bundle (ProgramBundle): SEMPRE "providers.json" in testa, poi la chiave
  * "config" dell'app (voci non blank, deduplicate, ordine preservato). Output heap con
  * free_strings; ritorna 1 se prodotto. */
@@ -411,8 +442,7 @@ int gmb_settingsabi_bundle_config_names(const char* app_path, char*** out_items,
     if (!out_items || !out_count) return 0;
     char** declared = NULL;
     int nd = 0;
-    if (app_path)
-        gmb_settingsabi_read_string_array(app_path, "config", &declared, &nd);
+    gmb_settingsabi_bundle_declared_names(app_path, "config", &declared, &nd);
     char** res = (char**)calloc((size_t)nd + 1, sizeof(char*));
     if (!res) { gmb_settingsabi_free_strings(declared, nd); return 0; }
     int n = 0;
@@ -422,7 +452,6 @@ int gmb_settingsabi_bundle_config_names(const char* app_path, char*** out_items,
     for (int i = 0; i < nd; i++)
     {
         const char* name = declared[i] ? declared[i] : "";
-        if (sap_all_space(name)) continue;
         int dup = 0;
         for (int j = 0; j < n; j++)
             if (strcmp(res[j], name) == 0) { dup = 1; break; }

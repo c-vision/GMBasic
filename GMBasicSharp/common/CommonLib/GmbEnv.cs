@@ -13,20 +13,36 @@ public static class GmbEnv
     private const string LibName = "gmb_ai_llm";
 
     // `gmb_opt_env` è esportato da libgmb_ai_llm (link -u). La lib MLX non lo espone.
-    // Lettura risolta dal runtime C (`gmb_opt_resolve`): registro opzioni → ambiente →
-    // sezione `engine` dei settings → ambiente (stessa sequenza, una sola fonte C).
+    // Lettura dal registro engine/ambiente (gmb_opt_env); in mancanza, il runtime C risolve
+    // settings `engine` + ambiente (`gmb_opt_resolve_after_env`). La lib MLX non lo espone.
+    [DllImport(LibName, CharSet = CharSet.Ansi)]
+    private static extern IntPtr gmb_opt_env(string name);
+
     private const string RuntimeLibName = "gmb_runtime_core";
 
-    [DllImport(RuntimeLibName, EntryPoint = "gmb_opt_resolve", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int gmb_opt_resolve([MarshalAs(UnmanagedType.LPUTF8Str)] string? name,
+    [DllImport(RuntimeLibName, EntryPoint = "gmb_opt_resolve_after_env", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int gmb_opt_resolve_after_env([MarshalAs(UnmanagedType.LPUTF8Str)] string? name,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? baseDir, byte[] outBuf, int cap);
 
     public static string? Get(string name)
     {
         try
         {
+            var p = gmb_opt_env(name ?? "");
+            if (p != IntPtr.Zero)
+            {
+                var v = Marshal.PtrToStringUTF8(p);
+                if (v != null) return v;
+            }
+        }
+        catch
+        {
+            /* lib non caricata: fallback settings/env */
+        }
+        try
+        {
             var buf = new byte[4096];
-            if (gmb_opt_resolve(name ?? "", AppContext.BaseDirectory, buf, buf.Length) != 0)
+            if (gmb_opt_resolve_after_env(name ?? "", AppContext.BaseDirectory, buf, buf.Length) != 0)
             {
                 var n = Array.IndexOf(buf, (byte)0);
                 if (n < 0) n = buf.Length;

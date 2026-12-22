@@ -28,6 +28,14 @@ public class GmbEnvCBackedTests
     }
 
     [Fact]
+    public void Registry_Option_Visible_In_Get()
+    {
+        var key = "GMB_TEST_REG_" + Guid.NewGuid().ToString("N");
+        Assert.True(GmbEnv.SetRegistry(key, "regval"));
+        Assert.Equal("regval", GmbEnv.Get(key));
+    }
+
+    [Fact]
     public void Get_Reads_System_Settings_Fallback_From_Base_Dir()
     {
         var sysSettings = Path.Combine(AppContext.BaseDirectory, "system.settings.json");

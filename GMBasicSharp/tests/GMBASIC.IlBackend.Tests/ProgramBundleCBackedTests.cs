@@ -213,9 +213,10 @@ public class ProgramBundleCBackedTests
         try
         {
             var app = Path.Combine(root, "app.settings.json");
-            File.WriteAllText(app, """{"config":["a.json","   ","providers.json","a.json","b.json"]}""");
+            File.WriteAllText(app, """{"config":["a.json","   ","providers.json","a.json","b.json"],"skills":["board","   ","board","web"]}""");
             var type = typeof(ProgramBundle).Assembly.GetType("CommonLib.ProgramBundleNative")!;
             var names = type.GetMethod("BundleConfigNames", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+            var declared = type.GetMethod("BundleDeclaredNames", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
             var free = type.GetMethod("FreeStrings", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
 
             var args = new object?[] { app, null, 0 };
@@ -233,6 +234,22 @@ public class ProgramBundleCBackedTests
             }
             finally { free.Invoke(null, new object?[] { ptr, count }); }
             Assert.Equal(["providers.json", "a.json", "b.json"], result);
+
+            var dargs = new object?[] { app, "skills", null, 0 };
+            Assert.Equal(1, (int)declared.Invoke(null, dargs)!);
+            var dptr = (IntPtr)dargs[2]!;
+            var dcount = (int)dargs[3]!;
+            var dresult = new string[dcount];
+            try
+            {
+                for (var i = 0; i < dcount; i++)
+                {
+                    var p = System.Runtime.InteropServices.Marshal.ReadIntPtr(dptr, i * IntPtr.Size);
+                    dresult[i] = System.Runtime.InteropServices.Marshal.PtrToStringUTF8(p) ?? "";
+                }
+            }
+            finally { free.Invoke(null, new object?[] { dptr, dcount }); }
+            Assert.Equal(["board", "board", "web"], dresult);
 
             var noApp = new object?[] { Path.Combine(root, "missing.json"), null, 0 };
             Assert.Equal(1, (int)names.Invoke(null, noApp)!);

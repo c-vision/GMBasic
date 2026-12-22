@@ -38,4 +38,8 @@ internal static class ProgramBundleNative
     [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_config_names", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int BundleConfigNames([MarshalAs(UnmanagedType.LPUTF8Str)] string? appPath,
         out IntPtr items, out int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_declared_names", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int BundleDeclaredNames([MarshalAs(UnmanagedType.LPUTF8Str)] string? appPath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? key, out IntPtr items, out int count);
 }

@@ -2500,3 +2500,23 @@ vecchio rect/stato Floating e il controllo `Draggable/State` dello StartDrag. Or
 in `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs` (non sovrascritti).
 Verifica: `TuiWindowManagerCBackedTests` 10/10 (nuovo test move/resize/stato/StartDrag);
 build standard verdi.
+
+## commonlib/bundle/ — filtro voci non blank skills/plugins di ProgramBundle nel runtime C
+
+`gmb_settings_abi.c`: nuova `gmb_settingsabi_bundle_declared_names(app_path, key, ...)`
+che legge la lista dall'app e restituisce solo le voci non blank (ordine preservato,
+nessuna deduplica); `gmb_settingsabi_bundle_config_names` ora riusa questa base. In
+`ProgramBundle` skills/plugins passano da `ReadDeclaredNames`/`BundleDeclaredNames` e
+`CopyDeclared` non contiene più `string.IsNullOrWhiteSpace`; decodifica dei buffer C
+unificata in `DecodeNativeStrings`. Originali già in `deprecated/commonlib/bundle/ProgramBundle.cs`
+e `ProgramBundleNative.cs` (non sovrascritti). Verifica: `ProgramBundleCBackedTests` 6/6
+(incluso helper dichiarati con spazi filtrati); build standard verdi.
+
+## commonlib/providers/ — correzione GmbEnv.Get (registro engine separato)
+
+`libgmb_ai_llm` ha una copia propria del registro opzioni (`gmb_opt_set/env`): `GmbEnv.Get`
+legge prima `gmb_opt_env` da `gmb_ai_llm` (come `SetRegistry`) e solo se assente usa
+`gmb_opt_resolve_after_env` in `gmb_runtime_core` (settings `engine` → ambiente).
+`gmb_opt_resolve` resta disponibile in C ma non è più il percorso di `GmbEnv.Get`.
+Aggiunto test `Registry_Option_Visible_In_Get` in `GmbEnvCBackedTests` (3/3); build
+standard verdi.
