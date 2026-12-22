@@ -134,6 +134,12 @@ void* gmb_http_session_store_new(long long timeout_ms)
     return s;
 }
 
+/* Variante con default CommonLib.BspSessionManager: timeout assente -> 30 minuti. */
+void* gmb_http_session_store_new_with_default(long long timeout_ms, int has_timeout)
+{
+    return gmb_http_session_store_new(has_timeout ? timeout_ms : 30LL * 60LL * 1000LL);
+}
+
 void gmb_http_session_store_free(void* h)
 {
     hs_store_t* s = (hs_store_t*)h;

@@ -12,6 +12,8 @@ extern "C" {
 #endif
 
 void* gmb_http_session_store_new(long long timeout_ms);
+/* Come sopra con policy CommonLib: timeout assente -> 30 minuti (1800000 ms). */
+void* gmb_http_session_store_new_with_default(long long timeout_ms, int has_timeout);
 void  gmb_http_session_store_free(void* h);
 int   gmb_http_session_store_count(void* h);
 int   gmb_http_session_store_get(void* h, const char* session_id);

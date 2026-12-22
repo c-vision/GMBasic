@@ -21,8 +21,8 @@ internal static class SessionStoreNative
         catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
     }
 
-    [DllImport(Lib, EntryPoint = "gmb_http_session_store_new", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern IntPtr New(long timeoutMs);
+    [DllImport(Lib, EntryPoint = "gmb_http_session_store_new_with_default", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr NewWithDefault(long timeoutMs, int hasTimeout);
 
     [DllImport(Lib, EntryPoint = "gmb_http_session_store_free", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Free(IntPtr store);

@@ -33,7 +33,6 @@ public interface ISessionPersistence
 public sealed class BspSessionManager : IDisposable
 {
     private readonly ConcurrentDictionary<string, SessionEntry> _sessions = new();
-    private readonly TimeSpan _timeout;
     private readonly Timer _cleanupTimer;
     private readonly ISessionPersistence? _persistence;
     private readonly Timer? _persistTimer;
@@ -43,9 +42,10 @@ public sealed class BspSessionManager : IDisposable
 
     public BspSessionManager(TimeSpan? timeout = null, ISessionPersistence? persistence = null)
     {
-        _timeout = timeout ?? TimeSpan.FromMinutes(30);
         _persistence = persistence;
-        _store = SessionStoreNative.New((long)_timeout.TotalMilliseconds);
+        _store = SessionStoreNative.NewWithDefault(
+            timeout.HasValue ? (long)timeout.Value.TotalMilliseconds : 0,
+            timeout.HasValue ? 1 : 0);
         if (_store == IntPtr.Zero)
             throw new InvalidOperationException("Session store: allocazione C fallita");
         _cleanupTimer = new Timer(CleanupExpired, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));

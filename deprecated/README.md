@@ -2478,3 +2478,12 @@ valore dalla mappa token→T. In `gmb_collections.c` `cache_now_epoch` usa ora
 `time(NULL)` intero, rendendo stabile la scadenza TTL in `Cache.Set`. Originali in
 `deprecated/commonlib/collections/CircularQueue.cs` e `CollectionsNative.cs`. Verifica:
 `CollectionsCBackedTests` 13/13 (inclusi eviction ring e TTL); build standard verdi.
+
+## commonlib/http/ — timeout di default di BspSessionManager nel runtime C
+
+`gmb_http_session.c`: nuova `gmb_http_session_store_new_with_default(timeout_ms, has_timeout)`
+che applica il default CommonLib (timeout assente → 30 minuti = 1800000 ms).
+`SessionStoreNative.NewWithDefault` sostituisce `New`; `BspSessionManager` rimuove il campo
+`_timeout` e il default `TimeSpan.FromMinutes(30)` managed. Originali già in
+`deprecated/commonlib/http/BspSessionManager.cs` e `SessionStoreNative.cs` (non
+sovrascritti). Verifica: `SessionStoreCBackedTests` 3/3; build standard verdi.
