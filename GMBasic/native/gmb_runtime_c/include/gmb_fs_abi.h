@@ -31,6 +31,8 @@ long long gmb_fsabi_file_size(const char* path);
 int       gmb_fsabi_file_exists(const char* path);
 int       gmb_fsabi_dir_exists(const char* path);
 int       gmb_fsabi_create_empty_file(const char* path);
+/* Crea la directory e i genitori (mkdir -p). Ritorna 1 ok, 0 errore/argomento vuoto. */
+int       gmb_fsabi_mkdir_p(const char* path);
 int       gmb_fsabi_same_path(const char* a, const char* b);
 int       gmb_fsabi_write_if_changed(const char* dst, const char* content, size_t len);
 int       gmb_fsabi_copy_if_newer(const char* src, const char* dst);

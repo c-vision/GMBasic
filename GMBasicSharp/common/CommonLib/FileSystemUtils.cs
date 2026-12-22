@@ -139,8 +139,8 @@ public static class FileSystemUtils
         var basePath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData,
             Environment.SpecialFolderOption.Create);
         var appPath = Path.Combine(basePath, appName);
-        if (!FileSystemUtilsNative.DirExists(appPath))
-            Directory.CreateDirectory(appPath);
+        if (!FileSystemUtilsNative.MkdirP(appPath))
+            throw new IOException($"Impossibile creare la cartella dati utente: {appPath}");
         return appPath;
     }
     
@@ -276,7 +276,10 @@ public static class FileSystemUtils
     /// <returns>A <see cref="DirectoryInfo"/> for the created or existing directory, or <c>null</c> if the file has no directory.</returns>
     public static DirectoryInfo? CoreCreateDirectoryFromFileInfo(FileInfo fileInfo)
     {
-        return fileInfo.Directory == null ? null : Directory.CreateDirectory(fileInfo.Directory.FullName);
+        if (fileInfo.Directory == null) return null;
+        if (!FileSystemUtilsNative.MkdirP(fileInfo.Directory.FullName))
+            throw new IOException($"Impossibile creare la directory: {fileInfo.Directory.FullName}");
+        return fileInfo.Directory;
     }
 
     /// <summary>
@@ -669,7 +672,12 @@ public static class FileSystemUtils
     /// </summary>
     /// <param name="directoryPath">The path of the directory to create.</param>
     /// <returns>A <see cref="DirectoryInfo"/> representing the created or existing directory.</returns>
-    public static DirectoryInfo CoreCreateDirectory(string directoryPath) => Directory.CreateDirectory(directoryPath);
+    public static DirectoryInfo CoreCreateDirectory(string directoryPath)
+    {
+        if (!FileSystemUtilsNative.MkdirP(directoryPath))
+            throw new IOException($"Impossibile creare la directory: {directoryPath}");
+        return new DirectoryInfo(directoryPath);
+    }
 
     /// <summary>
     /// Creates an empty file at the specified path, creating parent directories as needed.

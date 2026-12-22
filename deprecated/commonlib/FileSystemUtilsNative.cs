@@ -1,0 +1,145 @@
+// FILE: CommonLib.FileSystemUtilsNative.cs
+// Bridge P/Invoke a gmb_fsabi_* del runtime C condiviso (`gmb_fs_abi.c`).
+
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace CommonLib;
+
+internal static class FileSystemUtilsNative
+{
+    private const string Lib = "gmb_runtime_core";
+
+    static FileSystemUtilsNative()
+    {
+        try
+        {
+            NativeLibrary.SetDllImportResolver(typeof(FileSystemUtilsNative).Assembly,
+                (name, _, _) => GmbBoot.ResolveDllImport(name));
+        }
+        catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
+    }
+
+    private static string Utf8(byte[] buf)
+    {
+        var len = Array.IndexOf(buf, (byte)0);
+        if (len < 0) len = buf.Length;
+        return Encoding.UTF8.GetString(buf, 0, len);
+    }
+
+    private static string Read(Func<byte[], nuint, int> call, int size = 4096)
+    {
+        var buf = new byte[size];
+        call(buf, (nuint)buf.Length);
+        return Utf8(buf);
+    }
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_normalize", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_normalize([MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte[] buf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_resolve_file", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_resolve_file([MarshalAs(UnmanagedType.LPUTF8Str)] string fileName,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string defaultDir,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string searchJoined, byte[] buf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_cwd", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_cwd(byte[] buf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_set_cwd", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_set_cwd([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_project_path", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_project_path([MarshalAs(UnmanagedType.LPUTF8Str)] string appPath, byte[] buf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_source_project_root", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_source_project_root([MarshalAs(UnmanagedType.LPUTF8Str)] string startDir, byte[] buf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_delete_dir", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_delete_dir([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int recursive);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_move_dir", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_move_dir([MarshalAs(UnmanagedType.LPUTF8Str)] string src, [MarshalAs(UnmanagedType.LPUTF8Str)] string dst);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_copy_dir", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_copy_dir([MarshalAs(UnmanagedType.LPUTF8Str)] string src,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string dst, int copySubdirs, int overwrite);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_dir_size", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long p_dir_size([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int recursive);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_delete_file", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_delete_file([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_move_file", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_move_file([MarshalAs(UnmanagedType.LPUTF8Str)] string src, [MarshalAs(UnmanagedType.LPUTF8Str)] string dst);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_copy_file", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_copy_file([MarshalAs(UnmanagedType.LPUTF8Str)] string src,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string dst, int overwrite);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_count_lines", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_count_lines([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_file_size", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long p_file_size([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_file_exists", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_file_exists([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_dir_exists", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_dir_exists([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_create_empty_file", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_create_empty_file([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+
+    internal static string Normalize(string path) => Read((b, c) => p_normalize(path ?? "", b, c));
+    internal static string ResolveFile(string fileName, string defaultDir, string searchJoined)
+        => Read((b, c) => p_resolve_file(fileName, defaultDir, searchJoined, b, c));
+    internal static string Cwd() => Read((b, c) => p_cwd(b, c));
+    internal static bool SetCwd(string path) => p_set_cwd(path) != 0;
+    internal static string ProjectPath(string appPath) => Read((b, c) => p_project_path(appPath, b, c));
+    internal static string SourceProjectRoot(string startDir) => Read((b, c) => p_source_project_root(startDir, b, c));
+    internal static int DeleteDir(string path, bool recursive) => p_delete_dir(path, recursive ? 1 : 0);
+    internal static int MoveDir(string src, string dst) => p_move_dir(src, dst);
+    internal static int CopyDir(string src, string dst, bool copySubDirs, bool overwrite)
+        => p_copy_dir(src, dst, copySubDirs ? 1 : 0, overwrite ? 1 : 0);
+    internal static long DirSize(string path, bool recursive) => p_dir_size(path, recursive ? 1 : 0);
+    internal static int DeleteFile(string path) => p_delete_file(path);
+    internal static int MoveFile(string src, string dst) => p_move_file(src, dst);
+    internal static int CopyFile(string src, string dst, bool overwrite) => p_copy_file(src, dst, overwrite ? 1 : 0);
+    internal static int CountLines(string path) => p_count_lines(path);
+    internal static long FileSize(string path) => p_file_size(path);
+    internal static bool FileExists(string path) => p_file_exists(path) != 0;
+    internal static bool DirExists(string path) => p_dir_exists(path) != 0;
+    internal static int CreateEmptyFile(string path) => p_create_empty_file(path);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_same_path", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_same_path([MarshalAs(UnmanagedType.LPUTF8Str)] string a, [MarshalAs(UnmanagedType.LPUTF8Str)] string b);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_write_if_changed", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_write_if_changed([MarshalAs(UnmanagedType.LPUTF8Str)] string dst, byte[] content, nuint len);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_copy_if_newer", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_copy_if_newer([MarshalAs(UnmanagedType.LPUTF8Str)] string src, [MarshalAs(UnmanagedType.LPUTF8Str)] string dst);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_copy_tree_newer", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_copy_tree_newer([MarshalAs(UnmanagedType.LPUTF8Str)] string src, [MarshalAs(UnmanagedType.LPUTF8Str)] string dst);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_copy_top_files_newer", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_copy_top_files_newer([MarshalAs(UnmanagedType.LPUTF8Str)] string src, [MarshalAs(UnmanagedType.LPUTF8Str)] string dst);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_fsabi_free(IntPtr p);
+    internal static bool SamePath(string a, string b) => p_same_path(a, b) != 0;
+    internal static int WriteIfChanged(string dst, byte[] content) => p_write_if_changed(dst, content, (nuint)content.Length);
+    internal static int CopyIfNewer(string src, string dst) => p_copy_if_newer(src, dst);
+    internal static string? CopyTreeNewer(string src, string dst)
+    {
+        var p = p_copy_tree_newer(src, dst);
+        if (p == IntPtr.Zero) return null;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { p_fsabi_free(p); }
+    }
+    internal static string? CopyTopFilesNewer(string src, string dst)
+    {
+        var p = p_copy_top_files_newer(src, dst);
+        if (p == IntPtr.Zero) return null;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { p_fsabi_free(p); }
+    }
+}

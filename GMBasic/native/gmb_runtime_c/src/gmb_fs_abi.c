@@ -433,6 +433,12 @@ int gmb_fsabi_create_empty_file(const char* path)
     return 0;
 }
 
+int gmb_fsabi_mkdir_p(const char* path)
+{
+    if (!path || !*path) return 0;
+    return gmb_fs_mkdir_p(path) ? 1 : 0;
+}
+
 int gmb_fsabi_same_path(const char* a, const char* b)
 {
     if (!a || !b) return 0;

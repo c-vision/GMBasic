@@ -73,6 +73,13 @@ public class FileSystemUtilsCBackedTests
                 FileSystemUtils.CoreDirectoryCopy(src, dst2, copySubDirs: true, overwrite: false));
             FileSystemUtils.CoreDirectoryCopy(src, dst2, copySubDirs: true, overwrite: true);
 
+            var di = FileSystemUtils.CoreCreateDirectory(Path.Combine(root, "x", "y", "z"));
+            Assert.True(Directory.Exists(Path.Combine(root, "x", "y", "z")));
+            Assert.Equal(Path.Combine(root, "x", "y", "z"), di.FullName);
+            var di2 = FileSystemUtils.CoreCreateDirectoryFromFileInfo(new FileInfo(Path.Combine(root, "a", "f.txt")));
+            Assert.NotNull(di2);
+            Assert.True(Directory.Exists(Path.Combine(root, "a")));
+
             Assert.Equal(4, FileSystemUtils.CoreDirectorySize(new DirectoryInfo(src), false));
             Assert.Equal(10, FileSystemUtils.CoreDirectorySize(new DirectoryInfo(src), true));
 

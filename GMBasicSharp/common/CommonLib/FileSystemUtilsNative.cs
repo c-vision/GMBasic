@@ -90,6 +90,9 @@ internal static class FileSystemUtilsNative
     [DllImport(Lib, EntryPoint = "gmb_fsabi_dir_exists", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_dir_exists([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
 
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_mkdir_p", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_mkdir_p([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+
     [DllImport(Lib, EntryPoint = "gmb_fsabi_create_empty_file", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_create_empty_file([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
 
@@ -112,6 +115,7 @@ internal static class FileSystemUtilsNative
     internal static long FileSize(string path) => p_file_size(path);
     internal static bool FileExists(string path) => p_file_exists(path) != 0;
     internal static bool DirExists(string path) => p_dir_exists(path) != 0;
+    internal static bool MkdirP(string path) => p_mkdir_p(path) != 0;
     internal static int CreateEmptyFile(string path) => p_create_empty_file(path);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_same_path", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_same_path([MarshalAs(UnmanagedType.LPUTF8Str)] string a, [MarshalAs(UnmanagedType.LPUTF8Str)] string b);

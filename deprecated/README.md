@@ -2181,3 +2181,12 @@ l'esistenza del file tramite `gmb_fsabi_file_exists` e ritornano lo status (0 ok
 assente, 1 errore). Originale già in `deprecated/commonlib/io/FileReadWriteUtils.cs`; nuovo
 archivio `io/FileReadWriteNative.cs`. Verifica: `FileReadWriteCBackedTests` 4/4; build standard
 verdi.
+
+## commonlib/fs/ — mkdir -p condiviso nel runtime C
+
+Nuova `gmb_fsabi_mkdir_p` (`gmb_fs_abi.c`, `gmb_runtime_core`) con wrapper
+`FileSystemUtilsNative.MkdirP`: `FileSystemUtils.CoreCreateDirectory`/`CoreCreateDirectoryFromFileInfo`/
+`CoreUserDataPath` e `ProgramBundle.CopyNextTo` (cartella output) non usano più
+`Directory.CreateDirectory` managed. Originali già in `deprecated/commonlib/FileSystemUtils.cs`,
+`deprecated/commonlib/bundle/ProgramBundle.cs`; nuovo archivio `FileSystemUtilsNative.cs`.
+Verifica: `FileSystemUtilsCBackedTests` + `ProgramBundleCBackedTests` 8/8; build standard verdi.
