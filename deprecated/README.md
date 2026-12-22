@@ -2198,3 +2198,11 @@ della cache (`CacheRoot`, directory della libreria, `.downloads`, cache RID ed e
 da `EnsureDir` su `FileSystemUtilsNative.MkdirP` (`gmb_fsabi_mkdir_p`). Originale già in
 `deprecated/commonlib/libs/LibsResolver.cs`. Verifica: `LibsResolverCBackedTests` 2/2; build
 standard verdi.
+
+## commonlib/tui/ — lunghezza tecnica ANSI clampata nel runtime C
+
+Le funzioni `gmb_ansi_fgrgb/bgrgb/fg256/bg256/moveto` (`gmb_screen_buffer.c`) ritornano la
+lunghezza effettivamente scritta (`< out_cap`), non il valore `snprintf` che può superare il
+buffer; `Ansi.Take` rimuove `Math.Min(n, buf.Length)` managed ed usa direttamente `n` (contratto
+C). Originale già in `deprecated/commonlib/tui/Ansi.cs`. Verifica:
+`TuiPrimitivesCBackedTests` + `ConsoleRendererCBackedTests` 23/23; build standard verdi.

@@ -44,31 +44,36 @@ bool gmb_cell_eq(gmb_screen_cell_t a, gmb_screen_cell_t b)
 size_t gmb_ansi_fgrgb(uint8_t r, uint8_t g, uint8_t b, char* out, size_t out_cap)
 {
     int n = snprintf(out, out_cap, "\x1b[38;2;%u;%u;%um", (unsigned)r, (unsigned)g, (unsigned)b);
-    return n < 0 ? 0 : (size_t)n;
+    if (n < 0) return 0;
+    return (size_t)n >= out_cap ? (out_cap ? out_cap - 1 : 0) : (size_t)n;
 }
 
 size_t gmb_ansi_bgrgb(uint8_t r, uint8_t g, uint8_t b, char* out, size_t out_cap)
 {
     int n = snprintf(out, out_cap, "\x1b[48;2;%u;%u;%um", (unsigned)r, (unsigned)g, (unsigned)b);
-    return n < 0 ? 0 : (size_t)n;
+    if (n < 0) return 0;
+    return (size_t)n >= out_cap ? (out_cap ? out_cap - 1 : 0) : (size_t)n;
 }
 
 size_t gmb_ansi_fg256(int idx, char* out, size_t out_cap)
 {
     int n = snprintf(out, out_cap, "\x1b[38;5;%dm", idx);
-    return n < 0 ? 0 : (size_t)n;
+    if (n < 0) return 0;
+    return (size_t)n >= out_cap ? (out_cap ? out_cap - 1 : 0) : (size_t)n;
 }
 
 size_t gmb_ansi_bg256(int idx, char* out, size_t out_cap)
 {
     int n = snprintf(out, out_cap, "\x1b[48;5;%dm", idx);
-    return n < 0 ? 0 : (size_t)n;
+    if (n < 0) return 0;
+    return (size_t)n >= out_cap ? (out_cap ? out_cap - 1 : 0) : (size_t)n;
 }
 
 size_t gmb_ansi_moveto(int col, int row, char* out, size_t out_cap)
 {
     int n = snprintf(out, out_cap, "\x1b[%d;%dH", row, col);
-    return n < 0 ? 0 : (size_t)n;
+    if (n < 0) return 0;
+    return (size_t)n >= out_cap ? (out_cap ? out_cap - 1 : 0) : (size_t)n;
 }
 
 /* ============================================================================

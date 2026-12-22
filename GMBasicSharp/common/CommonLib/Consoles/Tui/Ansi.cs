@@ -59,7 +59,7 @@ public static class Ansi
     private static string Take(byte[] buf, nuint n)
     {
         if (n == 0) return string.Empty;
-        return Encoding.ASCII.GetString(buf, 0, (int)Math.Min(n, (nuint)buf.Length));
+        return Encoding.ASCII.GetString(buf, 0, (int)n);
     }
 
     /// <summary>Foreground SGR for a 24-bit RGB color (kernel C `gmb_ansi_fgrgb`).</summary>
