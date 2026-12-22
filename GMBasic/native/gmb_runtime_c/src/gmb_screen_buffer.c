@@ -444,6 +444,34 @@ size_t gmb_screen_render_ansi_frame(const gmb_screen_buffer_t* b, int term_w, in
     return wbuf.len;
 }
 
+char* gmb_screen_render_ansi_frame_alloc(const gmb_screen_buffer_t* b, int term_w, int term_h,
+                                         size_t* out_len)
+{
+    if (out_len) *out_len = 0;
+    if (!b) return NULL;
+    size_t tw = term_w > 0 ? (size_t)term_w : 0;
+    size_t th = term_h > 0 ? (size_t)term_h : 1;
+    size_t cap = tw * th * 24 + 1024;
+    if (cap < 4096) cap = 4096;
+    for (int attempt = 0; attempt < 8; attempt++)
+    {
+        char* out = (char*)malloc(cap + 1);
+        if (!out) return NULL;
+        size_t n = gmb_screen_render_ansi_frame(b, term_w, term_h, out, cap);
+        if (n > 0)
+        {
+            out[n] = '\0';
+            if (out_len) *out_len = n;
+            return out;
+        }
+        free(out);
+        cap *= 2;
+    }
+    return NULL;
+}
+
+void gmb_screen_ansi_free(char* p) { free(p); }
+
 /* ============================================================================
  * GridLayout — suddivisione rettangolare (specchio GridLayout.cs, puro).
  * ============================================================================ */

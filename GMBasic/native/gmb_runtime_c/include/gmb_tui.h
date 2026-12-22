@@ -227,6 +227,12 @@ void gmb_screen_set_cell(gmb_screen_buffer_t* b, int x, int y, int ch, int attrs
  * a term_w, pulizia righe sotto e reset finale. Ritorna len (0 se cap insufficiente). */
 size_t gmb_screen_render_ansi_frame(const gmb_screen_buffer_t* b, int term_w, int term_h,
                                     char* out, size_t out_cap);
+/* Come sopra ma con allocazione e crescita del buffer nel runtime C (cap iniziale
+ * max(4096, term_w*max(1,term_h)*24+1024), fino a 8 tentativi). Ritorna stringa malloc
+ * (NUL-terminata; liberare con gmb_screen_ansi_free) e lunghezza in out_len, o NULL. */
+char* gmb_screen_render_ansi_frame_alloc(const gmb_screen_buffer_t* b, int term_w, int term_h,
+                                         size_t* out_len);
+void gmb_screen_ansi_free(char* p);
 
 /* ---------------------------------------------------------------------------
  * ConsoleRenderer — rende un ScreenBuffer in una stringa ANSI (headless).

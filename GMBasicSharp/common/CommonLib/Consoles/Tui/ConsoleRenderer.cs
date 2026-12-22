@@ -4,7 +4,6 @@
 // lib `gmb_screen`); qui restano selezione console attiva, IConsole.Put/Present e scrittura.
 using System;
 using System.Runtime.InteropServices;
-using System.Text;
 using CommonLib.Screens;
 
 namespace CommonLib.Consoles.Tui;
@@ -23,21 +22,19 @@ public static class ConsoleRenderer
         catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
     }
 
-    [DllImport(Lib, EntryPoint = "gmb_screen_render_ansi_frame", CallingConvention = CallingConvention.Cdecl)]
-    private static extern nuint RenderAnsiFrameNative(IntPtr buffer, int termW, int termH, byte[] outBuf, nuint cap);
+    [DllImport(Lib, EntryPoint = "gmb_screen_render_ansi_frame_alloc", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr RenderAnsiFrameAllocNative(IntPtr buffer, int termW, int termH, out nuint outLen);
+
+    [DllImport(Lib, EntryPoint = "gmb_screen_ansi_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void AnsiFreeNative(IntPtr p);
 
     /// <summary>Frame ANSI completo per la Console diretta (home, righe, SGR, padding, reset).</summary>
     public static string RenderAnsiFrame(ScreenBuffer buf, int termW, int termH)
     {
-        var cap = Math.Max(4096, termW * Math.Max(1, termH) * 24 + 1024);
-        for (var attempt = 0; attempt < 8; attempt++)
-        {
-            var outBuf = new byte[cap];
-            var len = RenderAnsiFrameNative(buf.Handle, termW, termH, outBuf, (nuint)outBuf.Length);
-            if (len > 0) return Encoding.UTF8.GetString(outBuf, 0, (int)len);
-            cap *= 2;
-        }
-        return string.Empty;
+        var p = RenderAnsiFrameAllocNative(buf.Handle, termW, termH, out _);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { AnsiFreeNative(p); }
     }
 
     public static void Write(ScreenBuffer buf)
