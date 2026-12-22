@@ -44,6 +44,31 @@ int   gmb_crypto_chacha20poly1305_decrypt_checked(const unsigned char* key, size
  * e ritorna la lunghezza del digest, 0 se algoritmo sconosciuto o buffer insufficiente. */
 int   gmb_crypto_hash_named(const char* algorithm, const unsigned char* data, size_t len,
                             unsigned char* out, size_t out_cap);
+/* Policy CommonLib su CryptoKey (is_private/kind forniti dal wrapper host):
+ * - export PEM: includi la privata se richiesto o se la chiave è già pubblica, altrimenti
+ *   esporta la pubblica dalla privata (1 ok, 0 errore);
+ * - algoritmo firma per kind (1=ECDSA -> SHA256withECDSA, altrimenti SHA256withRSA);
+ * - sign/verify/RSA-OAEP con guardie di ruolo e tipo chiave restituiscono status espliciti
+ *   (vedi commenti sotto), senza duplicare la policy nel managed. */
+int   gmb_crypto_export_pem_checked(const char* pem, int is_private, int include_private,
+                                    char** out_pem);
+int   gmb_crypto_sigalg_for_kind(int kind, char* out, size_t cap);
+/* 0 ok, 1 chiave non privata (serve privata), 2 firma fallita. */
+int   gmb_crypto_sign_pem_checked(const char* private_pem, int is_private, const char* algorithm,
+                                  const unsigned char* data, size_t len,
+                                  unsigned char** out_sig, size_t* out_len);
+/* 1 firmato valido, 0 non valido/errore, 2 chiave privata fornita (serve pubblica). */
+int   gmb_crypto_verify_pem_checked(const char* public_pem, int is_private, const char* algorithm,
+                                    const unsigned char* data, size_t len,
+                                    const unsigned char* sig, size_t sig_len);
+/* 0 ok, 1 chiave non pubblica (serve pubblica), 2 chiave non RSA, 3 cifratura fallita. */
+int   gmb_crypto_rsa_oaep_encrypt_pem_checked(const char* public_pem, int is_private, int kind,
+                                              const unsigned char* data, size_t len,
+                                              unsigned char** out, size_t* out_len);
+/* 0 ok, 1 chiave non privata (serve privata), 2 chiave non RSA, 3 decifratura fallita. */
+int   gmb_crypto_rsa_oaep_decrypt_pem_checked(const char* private_pem, int is_private, int kind,
+                                              const unsigned char* data, size_t len,
+                                              unsigned char** out, size_t* out_len);
 /* Hash di un file: 0 ok, 1 algoritmo sconosciuto, 2 file assente, 3 errore lettura. */
 int   gmb_crypto_hash_file_named(const char* algorithm, const char* path,
                                  unsigned char* out, size_t out_cap, int* out_len);

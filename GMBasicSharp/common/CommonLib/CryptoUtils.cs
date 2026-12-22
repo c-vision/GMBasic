@@ -162,8 +162,8 @@ public static class CryptoUtils
     public static string ExportKeyToPem(CryptoKey key, bool includePrivate = false)
     {
         ArgumentNullException.ThrowIfNull(key);
-        if (includePrivate || !key.IsPrivate) return key.Pem;
-        if (CryptoNative.PublicPem(key.Pem, out var ptr) == 0 || ptr == IntPtr.Zero)
+        if (CryptoNative.ExportPemChecked(key.Pem, key.IsPrivate, includePrivate, out var ptr) == 0
+            || ptr == IntPtr.Zero)
             throw new CryptographicException("Export PEM della chiave pubblica fallito.");
         return TakeString(ptr);
     }
@@ -182,16 +182,22 @@ public static class CryptoUtils
     public static string GetSignatureAlgorithm(CryptoKey key)
     {
         ArgumentNullException.ThrowIfNull(key);
-        return key.Kind == 1 ? "SHA256withECDSA" : "SHA256withRSA";
+        var buf = new byte[32];
+        if (CryptoNative.SigAlgForKind(key.Kind, buf, (nuint)buf.Length) == 0)
+            return "SHA256withRSA";
+        var n = Array.IndexOf(buf, (byte)0);
+        if (n < 0) n = buf.Length;
+        return Encoding.UTF8.GetString(buf, 0, n);
     }
 
     public static byte[] SignData(byte[] data, CryptoKey privateKey, string algorithm)
     {
         ArgumentNullException.ThrowIfNull(privateKey);
-        if (!privateKey.IsPrivate)
+        var rc = CryptoNative.SignPemChecked(privateKey.Pem, privateKey.IsPrivate, algorithm,
+            data, (nuint)data.Length, out var sigPtr, out var sigLen);
+        if (rc == 1)
             throw new ArgumentException("A private key is required for signing.", nameof(privateKey));
-        if (CryptoNative.SignPem(privateKey.Pem, algorithm, data, (nuint)data.Length,
-                out var sigPtr, out var sigLen) == 0 || sigPtr == IntPtr.Zero)
+        if (rc != 0 || sigPtr == IntPtr.Zero)
             throw new CryptographicException("Signing failed.");
         return CryptoNative.TakeBytes(sigPtr, sigLen);
     }
@@ -199,21 +205,23 @@ public static class CryptoUtils
     public static bool VerifySignature(byte[] data, byte[] signature, CryptoKey publicKey, string algorithm)
     {
         ArgumentNullException.ThrowIfNull(publicKey);
-        if (publicKey.IsPrivate)
+        var rc = CryptoNative.VerifyPemChecked(publicKey.Pem, publicKey.IsPrivate, algorithm,
+            data, (nuint)data.Length, signature, (nuint)signature.Length);
+        if (rc == 2)
             throw new ArgumentException("A public key is required for verification.", nameof(publicKey));
-        return CryptoNative.VerifyPem(publicKey.Pem, algorithm, data, (nuint)data.Length,
-            signature, (nuint)signature.Length) != 0;
+        return rc == 1;
     }
 
     public static byte[] EncryptAsymmetric(byte[] data, CryptoKey publicKey)
     {
         ArgumentNullException.ThrowIfNull(publicKey);
-        if (publicKey.IsPrivate)
+        var rc = CryptoNative.RsaOaepEncryptChecked(publicKey.Pem, publicKey.IsPrivate, publicKey.Kind,
+            data, (nuint)data.Length, out var ptr, out var len);
+        if (rc == 1)
             throw new ArgumentException("A public key is required for encryption.", nameof(publicKey));
-        if (publicKey.Kind != 2)
+        if (rc == 2)
             throw new ArgumentException("Asymmetric encryption is only supported for RSA keys.", nameof(publicKey));
-        if (CryptoNative.RsaOaepEncrypt(publicKey.Pem, data, (nuint)data.Length,
-                out var ptr, out var len) == 0 || ptr == IntPtr.Zero)
+        if (rc != 0 || ptr == IntPtr.Zero)
             throw new CryptographicException("Asymmetric encryption failed.");
         return CryptoNative.TakeBytes(ptr, len);
     }
@@ -221,12 +229,13 @@ public static class CryptoUtils
     public static byte[] DecryptAsymmetric(byte[] encryptedData, CryptoKey privateKey)
     {
         ArgumentNullException.ThrowIfNull(privateKey);
-        if (!privateKey.IsPrivate)
+        var rc = CryptoNative.RsaOaepDecryptChecked(privateKey.Pem, privateKey.IsPrivate, privateKey.Kind,
+            encryptedData, (nuint)encryptedData.Length, out var ptr, out var len);
+        if (rc == 1)
             throw new ArgumentException("A private key is required for decryption.", nameof(privateKey));
-        if (privateKey.Kind != 2)
+        if (rc == 2)
             throw new ArgumentException("Asymmetric decryption is only supported for RSA keys.", nameof(privateKey));
-        if (CryptoNative.RsaOaepDecrypt(privateKey.Pem, encryptedData, (nuint)encryptedData.Length,
-                out var ptr, out var len) == 0 || ptr == IntPtr.Zero)
+        if (rc != 0 || ptr == IntPtr.Zero)
             throw new CryptographicException("Asymmetric decryption failed.");
         return CryptoNative.TakeBytes(ptr, len);
     }

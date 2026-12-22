@@ -165,6 +165,76 @@ int gmb_crypto_keygen_named(const char* algorithm, int key_size, const char* cur
     return 0;
 }
 
+int gmb_crypto_export_pem_checked(const char* pem, int is_private, int include_private,
+                                  char** out_pem)
+{
+    if (out_pem) *out_pem = NULL;
+    if (!pem || !out_pem) return 0;
+    if (include_private || !is_private) {
+        size_t n = strlen(pem);
+        char* copy = (char*)malloc(n + 1);
+        if (!copy) return 0;
+        memcpy(copy, pem, n + 1);
+        *out_pem = copy;
+        return 1;
+    }
+    return gmb_crypto_public_pem(pem, out_pem);
+}
+
+int gmb_crypto_sigalg_for_kind(int kind, char* out, size_t cap)
+{
+    if (out && cap) out[0] = '\0';
+    if (!out || !cap) return 0;
+    const char* alg = kind == 1 ? "SHA256withECDSA" : "SHA256withRSA";
+    size_t n = strlen(alg);
+    if (n + 1 > cap) return 0;
+    memcpy(out, alg, n + 1);
+    return 1;
+}
+
+int gmb_crypto_sign_pem_checked(const char* private_pem, int is_private, const char* algorithm,
+                                const unsigned char* data, size_t len,
+                                unsigned char** out_sig, size_t* out_len)
+{
+    if (out_sig) *out_sig = NULL;
+    if (out_len) *out_len = 0;
+    if (!is_private) return 1;
+    if (!out_sig || !out_len) return 2;
+    return gmb_crypto_sign_pem(private_pem, algorithm, data, len, out_sig, out_len) ? 0 : 2;
+}
+
+int gmb_crypto_verify_pem_checked(const char* public_pem, int is_private, const char* algorithm,
+                                  const unsigned char* data, size_t len,
+                                  const unsigned char* sig, size_t sig_len)
+{
+    if (is_private) return 2;
+    return gmb_crypto_verify_pem(public_pem, algorithm, data, len, sig, sig_len) ? 1 : 0;
+}
+
+int gmb_crypto_rsa_oaep_encrypt_pem_checked(const char* public_pem, int is_private, int kind,
+                                            const unsigned char* data, size_t len,
+                                            unsigned char** out, size_t* out_len)
+{
+    if (out) *out = NULL;
+    if (out_len) *out_len = 0;
+    if (is_private) return 1;
+    if (kind != 2) return 2;
+    if (!out || !out_len) return 3;
+    return gmb_crypto_rsa_oaep_encrypt_pem(public_pem, data, len, out, out_len) ? 0 : 3;
+}
+
+int gmb_crypto_rsa_oaep_decrypt_pem_checked(const char* private_pem, int is_private, int kind,
+                                            const unsigned char* data, size_t len,
+                                            unsigned char** out, size_t* out_len)
+{
+    if (out) *out = NULL;
+    if (out_len) *out_len = 0;
+    if (!is_private) return 1;
+    if (kind != 2) return 2;
+    if (!out || !out_len) return 3;
+    return gmb_crypto_rsa_oaep_decrypt_pem(private_pem, data, len, out, out_len) ? 0 : 3;
+}
+
 int gmb_crypto_chacha20_checked(const unsigned char* key, size_t key_len,
                                 const unsigned char* nonce, size_t nonce_len,
                                 const unsigned char* data, size_t len, unsigned char* out)

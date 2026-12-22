@@ -2307,3 +2307,17 @@ il ramo `_rootsOverride` e quello normale via C; rimosse `LookupIn`/`IsBrainDir`
 Originale in `deprecated/commonlib/io/NativeBrains.cs` (archivio preesistente, non sovrascritto).
 Verifica: `BrainRegistryTests` 6/6, `BrainVaultTests` 5/5, `NativeBrains_E_NativeFixtures_Guardie_Sul_C`
 1/1; build standard verdi.
+
+## commonlib/crypto/ — policy ruoli/tipo chiave di CryptoUtils nel runtime C
+
+Nuove funzioni in `gmb_crypto_abi.c` (esposte da `gmb_runtime_core`):
+`gmb_crypto_export_pem_checked` (copia la PEM o esporta la pubblica dalla privata),
+`gmb_crypto_sigalg_for_kind` (ECDSA→SHA256withECDSA, altrimenti RSA) e le varianti
+`gmb_crypto_sign_pem_checked`, `gmb_crypto_verify_pem_checked`,
+`gmb_crypto_rsa_oaep_encrypt_pem_checked`, `gmb_crypto_rsa_oaep_decrypt_pem_checked` con
+guardie di ruolo (privata/pubblica), tipo RSA e status espliciti. `CryptoUtils` rimuove i
+pre-check managed `IsPrivate`/`Kind` e delega la policy via `CryptoNative`; restano in
+managed l'API pubblica, `ArgumentNullException.ThrowIfNull` sugli oggetti `CryptoKey` e
+la mappatura degli status nelle eccezioni .NET. Originali già in
+`deprecated/commonlib/crypto/CryptoUtils.cs` e `CryptoNative.cs` (non sovrascritti).
+Verifica: `CryptoCBackedTests` 6/6 + `AgentIdentityTests` 3/3; build standard verdi.

@@ -140,6 +140,7 @@ public class CryptoCBackedTests
         var ecPubPem = CryptoUtils.ExportKeyToPem(ecPriv, includePrivate: false);
         Assert.Contains("PRIVATE KEY", ecPrivPem);
         Assert.Contains("PUBLIC KEY", ecPubPem);
+        Assert.Contains("PUBLIC KEY", CryptoUtils.ExportKeyToPem(ecPub));
         var ecPriv2 = CryptoUtils.ImportKeyFromPem(ecPrivPem).First(k => k.IsPrivate);
         var ecPub2 = CryptoUtils.ImportKeyFromPem(ecPubPem).First(k => !k.IsPrivate);
         Assert.Equal("SHA256withECDSA", CryptoUtils.GetSignatureAlgorithm(ecPriv2));
@@ -156,6 +157,8 @@ public class CryptoCBackedTests
         var ecSig = CryptoUtils.SignData(msg, ecPriv2, "SHA256withECDSA");
         Assert.True(CryptoUtils.VerifySignature(msg, ecSig, ecPub2, "SHA256withECDSA"));
         Assert.False(CryptoUtils.VerifySignature(Encoding.UTF8.GetBytes("tampered"), ecSig, ecPub2, "SHA256withECDSA"));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.SignData(msg, ecPub2, "SHA256withECDSA"));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.VerifySignature(msg, ecSig, ecPriv2, "SHA256withECDSA"));
 
         var (rsaPriv, rsaPub) = CryptoUtils.GenerateKeyPair("RSA", 2048);
         Assert.Equal("SHA256withRSA", CryptoUtils.GetSignatureAlgorithm(rsaPub));
@@ -165,6 +168,9 @@ public class CryptoCBackedTests
         var enc = CryptoUtils.EncryptAsymmetric(big, rsaPub);
         Assert.Equal(big, CryptoUtils.DecryptAsymmetric(enc, rsaPriv));
         Assert.Throws<ArgumentException>(() => CryptoUtils.EncryptAsymmetric(msg, ecPub));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.EncryptAsymmetric(msg, rsaPriv));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.DecryptAsymmetric(enc, rsaPub));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.DecryptAsymmetric(enc, ecPriv));
         Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("ECDSA", null, "curva_inesistente_xyz"));
         Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("RSA", 1024));
     }
