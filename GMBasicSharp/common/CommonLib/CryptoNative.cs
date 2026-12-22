@@ -47,6 +47,19 @@ internal static class CryptoNative
     private static extern int p_hash_named([MarshalAs(UnmanagedType.LPUTF8Str)] string? algorithm,
         byte[] data, nuint len, [Out] byte[] output, nuint outCap);
 
+    [DllImport(Lib, EntryPoint = "gmb_crypto_supported_hashes", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_supported_hashes([Out] byte[] outBuf, nuint cap);
+
+    internal static string[] SupportedHashes()
+    {
+        var buf = new byte[256];
+        if (p_supported_hashes(buf, (nuint)buf.Length) != 0) return Array.Empty<string>();
+        var n = Array.IndexOf(buf, (byte)0);
+        if (n < 0) n = buf.Length;
+        return System.Text.Encoding.ASCII.GetString(buf, 0, n)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries);
+    }
+
     [DllImport(Lib, EntryPoint = "gmb_crypto_hmac_named", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_hmac_named([MarshalAs(UnmanagedType.LPUTF8Str)] string? algorithm,
         byte[] key, nuint keyLen, byte[] msg, nuint msgLen, [Out] byte[] output, nuint outCap);
@@ -134,14 +147,15 @@ internal static class CryptoNative
         out IntPtr outPtr, out nuint outLen)
         => p_aes_decrypt_checked(data, len, password, out outPtr, out outLen);
 
-    [DllImport(Lib, EntryPoint = "gmb_crypto_keygen_named", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int p_keygen_named([MarshalAs(UnmanagedType.LPUTF8Str)] string? algorithm,
-        int keySize, [MarshalAs(UnmanagedType.LPUTF8Str)] string? curve,
+    [DllImport(Lib, EntryPoint = "gmb_crypto_keygen_with_default", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_keygen_with_default([MarshalAs(UnmanagedType.LPUTF8Str)] string? algorithm,
+        int keySize, int hasKeySize, [MarshalAs(UnmanagedType.LPUTF8Str)] string? curve,
         out int kind, out IntPtr outPrivate, out IntPtr outPublic);
 
-    internal static int KeygenNamed(string? algorithm, int keySize, string? curve,
+    internal static int KeygenWithDefault(string? algorithm, int? keySize, string? curve,
         out int kind, out IntPtr outPrivate, out IntPtr outPublic)
-        => p_keygen_named(algorithm, keySize, curve, out kind, out outPrivate, out outPublic);
+        => p_keygen_with_default(algorithm, keySize ?? 0, keySize.HasValue ? 1 : 0, curve,
+            out kind, out outPrivate, out outPublic);
 
     [DllImport(Lib, EntryPoint = "gmb_password_hash", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr PasswordHash([MarshalAs(UnmanagedType.LPUTF8Str)] string? password);

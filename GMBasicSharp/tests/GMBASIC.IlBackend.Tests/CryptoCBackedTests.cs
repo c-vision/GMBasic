@@ -48,6 +48,12 @@ public class CryptoCBackedTests
         Assert.Equal(16, CryptoUtils.CoreHmac("md5", kMd5, hi).Length);
         Assert.Throws<ArgumentException>(() => CryptoUtils.CoreHashData("NOPE", hello));
         Assert.Throws<ArgumentException>(() => CryptoUtils.CoreHmac("NOPE", key, msg));
+
+        var supported = CryptoUtils.CoreSupportedHashAlgorithms();
+        Assert.Equal(["MD5", "SHA1", "SHA224", "SHA256", "SHA384", "SHA512",
+            "SHA3-256", "SHA3-512", "RIPEMD160", "KECCAK256", "BLAKE2B-256"], supported);
+        foreach (var alg in supported)
+            Assert.NotEmpty(CryptoUtils.CoreHashData(alg, hello));
     }
 
     [Fact]
@@ -153,7 +159,11 @@ public class CryptoCBackedTests
         Assert.Throws<ArgumentException>(() => CryptoUtils.ImportKeyFromPem("   "));
         Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("DSA"));
         Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("RSA", 1024));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("RSA", 0));
         Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("ECDSA", null, "curva-non-esiste"));
+        var (rsaDefaultPriv, rsaDefaultPub) = CryptoUtils.GenerateKeyPair("RSA");
+        Assert.True(rsaDefaultPriv.IsPrivate);
+        Assert.False(rsaDefaultPub.IsPrivate);
         var ecSig = CryptoUtils.SignData(msg, ecPriv2, "SHA256withECDSA");
         Assert.True(CryptoUtils.VerifySignature(msg, ecSig, ecPub2, "SHA256withECDSA"));
         Assert.False(CryptoUtils.VerifySignature(Encoding.UTF8.GetBytes("tampered"), ecSig, ecPub2, "SHA256withECDSA"));

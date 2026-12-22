@@ -2360,3 +2360,14 @@ duplicato e copia/libera il buffer C. Originali già in `deprecated/commonlib/nu
 e `IntegrateNative.cs` (non sovrascritti). Verifica: `NumericsCBackedTests` 41/41 +
 `SciPyIntegrateInterpFftTests` 9/9 (inclusi intervallo NaN/degenere e ODE steps=0/t0==t1);
 build standard verdi.
+
+## commonlib/crypto/ — tabella hash e default keygen nel runtime C
+
+`gmb_crypto_abi.c`: tabella unica hash (usata da `gmb_crypto_hash_named` e dalla nuova
+`gmb_crypto_supported_hashes`, ordine storico preservato) e nuova
+`gmb_crypto_keygen_with_default` (se `has_key_size == 0` usa 2048, altrimenti mantiene la
+validazione esplicita). `CryptoUtils.CoreSupportedHashAlgorithms` legge l'elenco dal C e
+`GenerateKeyPair` delega il default `keySize ?? 2048` al C, rimuovendo il default managed.
+Originali già in `deprecated/commonlib/crypto/CryptoUtils.cs` e `CryptoNative.cs` (non
+sovrascritti). Verifica: `CryptoCBackedTests` 6/6 (elenco hash + generazione di tutti gli
+hash, default RSA e rifiuto esplicito di 0) + `AgentIdentityTests` 3/3; build standard verdi.

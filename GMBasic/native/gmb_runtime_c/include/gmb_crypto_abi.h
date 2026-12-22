@@ -44,6 +44,9 @@ int   gmb_crypto_chacha20poly1305_decrypt_checked(const unsigned char* key, size
  * e ritorna la lunghezza del digest, 0 se algoritmo sconosciuto o buffer insufficiente. */
 int   gmb_crypto_hash_named(const char* algorithm, const unsigned char* data, size_t len,
                             unsigned char* out, size_t out_cap);
+/* Elenco canonico degli hash supportati separato da virgole (stessa tabella di
+ * gmb_crypto_hash_named): 0 ok, -1 buffer insufficiente. */
+int   gmb_crypto_supported_hashes(char* out, size_t cap);
 /* Policy CommonLib su CryptoKey (is_private/kind forniti dal wrapper host):
  * - export PEM: includi la privata se richiesto o se la chiave è già pubblica, altrimenti
  *   esporta la pubblica dalla privata (1 ok, 0 errore);
@@ -85,6 +88,10 @@ int   gmb_crypto_aes_decrypt_checked(const unsigned char* enc, size_t len, const
  * 4/5 generazione fallita (RSA/ECDSA). out_kind: 1=ECDSA, 2=RSA. */
 int   gmb_crypto_keygen_named(const char* algorithm, int key_size, const char* curve_name,
                               int* out_kind, char** out_private, char** out_public);
+/* Variante con default CommonLib: se has_key_size == 0 usa 2048 (RSA). */
+int   gmb_crypto_keygen_with_default(const char* algorithm, int key_size, int has_key_size,
+                                     const char* curve_name, int* out_kind,
+                                     char** out_private, char** out_public);
 
 /* Hash/HMAC aggiunti per CommonLib.CryptoUtils (BouncyCastle rimosso da hash/HMAC). */
 void  gmb_sha224(const unsigned char* data, size_t len, unsigned char* out28);

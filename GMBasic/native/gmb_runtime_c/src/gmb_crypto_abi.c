@@ -81,21 +81,58 @@ static int crypto_abi_ieq(const char* a, const char* b)
     return *a == *b;
 }
 
+typedef struct {
+    const char* name;
+    void (*hash)(const unsigned char*, size_t, unsigned char*);
+    size_t out_size;
+} gmb_crypto_hash_entry_t;
+
+/* Tabella UNICA degli hash supportati (ordine storico di CoreSupportedHashAlgorithms); usata
+ * sia dalla selezione per nome sia dall'elenco pubblico. */
+static const gmb_crypto_hash_entry_t gmb_crypto_hashes[] = {
+    { "MD5",         gmb_md5,        16 },
+    { "SHA1",        gmb_sha1,       20 },
+    { "SHA224",      gmb_sha224,     28 },
+    { "SHA256",      gmb_sha256,     32 },
+    { "SHA384",      gmb_sha384,     48 },
+    { "SHA512",      gmb_sha512,     64 },
+    { "SHA3-256",    gmb_sha3_256,   32 },
+    { "SHA3-512",    gmb_sha3_512,   64 },
+    { "RIPEMD160",   gmb_ripemd160,  20 },
+    { "KECCAK256",   gmb_keccak256,  32 },
+    { "BLAKE2B-256", gmb_blake2b256, 32 },
+};
+
+int gmb_crypto_supported_hashes(char* out, size_t cap)
+{
+    if (!out || cap == 0) return -1;
+    out[0] = '\0';
+    size_t pos = 0;
+    for (size_t i = 0; i < sizeof(gmb_crypto_hashes) / sizeof(gmb_crypto_hashes[0]); i++)
+    {
+        const char* name = gmb_crypto_hashes[i].name;
+        size_t len = strlen(name);
+        size_t need = pos + (pos ? 1 : 0) + len + 1;
+        if (need > cap) { out[0] = '\0'; return -1; }
+        if (pos) out[pos++] = ',';
+        memcpy(out + pos, name, len);
+        pos += len;
+        out[pos] = '\0';
+    }
+    return 0;
+}
+
 int gmb_crypto_hash_named(const char* algorithm, const unsigned char* data, size_t len,
                           unsigned char* out, size_t out_cap)
 {
     if (!algorithm || !out) return 0;
-    if (crypto_abi_ieq(algorithm, "MD5")) { if (out_cap < 16) return 0; gmb_md5(data, len, out); return 16; }
-    if (crypto_abi_ieq(algorithm, "SHA1")) { if (out_cap < 20) return 0; gmb_sha1(data, len, out); return 20; }
-    if (crypto_abi_ieq(algorithm, "SHA256")) { if (out_cap < 32) return 0; gmb_sha256(data, len, out); return 32; }
-    if (crypto_abi_ieq(algorithm, "SHA512")) { if (out_cap < 64) return 0; gmb_sha512(data, len, out); return 64; }
-    if (crypto_abi_ieq(algorithm, "SHA384")) { if (out_cap < 48) return 0; gmb_sha384(data, len, out); return 48; }
-    if (crypto_abi_ieq(algorithm, "RIPEMD160")) { if (out_cap < 20) return 0; gmb_ripemd160(data, len, out); return 20; }
-    if (crypto_abi_ieq(algorithm, "KECCAK256")) { if (out_cap < 32) return 0; gmb_keccak256(data, len, out); return 32; }
-    if (crypto_abi_ieq(algorithm, "BLAKE2B-256")) { if (out_cap < 32) return 0; gmb_blake2b256(data, len, out); return 32; }
-    if (crypto_abi_ieq(algorithm, "SHA224")) { if (out_cap < 28) return 0; gmb_sha224(data, len, out); return 28; }
-    if (crypto_abi_ieq(algorithm, "SHA3-256")) { if (out_cap < 32) return 0; gmb_sha3_256(data, len, out); return 32; }
-    if (crypto_abi_ieq(algorithm, "SHA3-512")) { if (out_cap < 64) return 0; gmb_sha3_512(data, len, out); return 64; }
+    for (size_t i = 0; i < sizeof(gmb_crypto_hashes) / sizeof(gmb_crypto_hashes[0]); i++)
+    {
+        if (!crypto_abi_ieq(algorithm, gmb_crypto_hashes[i].name)) continue;
+        if (out_cap < gmb_crypto_hashes[i].out_size) return 0;
+        gmb_crypto_hashes[i].hash(data, len, out);
+        return (int)gmb_crypto_hashes[i].out_size;
+    }
     return 0;
 }
 
@@ -163,6 +200,14 @@ int gmb_crypto_keygen_named(const char* algorithm, int key_size, const char* cur
     if (!ok) return is_rsa ? 4 : 5;
     if (out_kind) *out_kind = is_ec ? 1 : 2;
     return 0;
+}
+
+int gmb_crypto_keygen_with_default(const char* algorithm, int key_size, int has_key_size,
+                                   const char* curve_name, int* out_kind,
+                                   char** out_private, char** out_public)
+{
+    return gmb_crypto_keygen_named(algorithm, has_key_size ? key_size : 2048, curve_name,
+                                   out_kind, out_private, out_public);
 }
 
 int gmb_crypto_export_pem_checked(const char* pem, int is_private, int include_private,

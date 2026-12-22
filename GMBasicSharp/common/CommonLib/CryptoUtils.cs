@@ -50,11 +50,7 @@ public static class CryptoUtils
         return result;
     }
 
-    public static string[] CoreSupportedHashAlgorithms() =>
-    [
-        "MD5", "SHA1", "SHA224", "SHA256", "SHA384", "SHA512",
-        "SHA3-256", "SHA3-512", "RIPEMD160", "KECCAK256", "BLAKE2B-256"
-    ];
+    public static string[] CoreSupportedHashAlgorithms() => CryptoNative.SupportedHashes();
 
     public static byte[] CoreHmac(string algorithmName, byte[] key, byte[] data)
     {
@@ -144,7 +140,7 @@ public static class CryptoUtils
     public static (CryptoKey privateKey, CryptoKey publicKey) GenerateKeyPair(
         string algorithm, int? keySize = null, string? curveName = null)
     {
-        var rc = CryptoNative.KeygenNamed(algorithm, keySize ?? 2048, curveName,
+        var rc = CryptoNative.KeygenWithDefault(algorithm, keySize, curveName,
             out var kind, out var privPtr, out var pubPtr);
         if (rc == 1) throw new ArgumentException("Unsupported key algorithm. Use 'RSA' or 'ECDSA'.");
         if (rc == 2) throw new ArgumentException("RSA key size must be at least 2048 bits.");
