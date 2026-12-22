@@ -36,7 +36,9 @@ public static class ImageUtils
         error = "";
         try
         {
-            File.WriteAllBytes(path, EncodePng(rgba, w, h));
+            var png = EncodePng(rgba, w, h);
+            if (FileSystemUtilsNative.WriteIfChanged(path, png) < 0)
+                throw new System.IO.IOException($"Impossibile scrivere il file: {path}");
             return true;
         }
         catch (Exception ex) { error = $"[AI Image: scrittura fallita: {ex.Message}]"; return false; }

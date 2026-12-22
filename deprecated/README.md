@@ -2243,3 +2243,11 @@ build standard verdi.
 `deprecated/commonlib/http/HttpClientHelper.cs`, `ArchiveFetcher.cs` e
 `libs/LibsResolver.cs`. Verifica: `HttpClientCBackedTests` + `ArchiveFetcherCBackedTests` +
 `LibsResolverCBackedTests` 11/11; build standard verdi.
+
+## commonlib/media/ — scrittura PNG di ImageUtils su `gmb_fsabi_write_if_changed`
+
+`ImageUtils.TryWritePng` non usa più `File.WriteAllBytes` in managed: scrive il buffer PNG
+tramite `FileSystemUtilsNative.WriteIfChanged` (`gmb_fsabi_write_if_changed`), mappando l'esito
+negativo in `IOException` e mantenendo il catch con messaggio `[AI Image: scrittura fallita]`.
+Originale già in `deprecated/commonlib/media/ImageUtils.cs`. Verifica: `MediaCBackedTests` 2/2;
+build standard verdi.
