@@ -486,11 +486,11 @@ public class WindowManager
     {
         if (id is int nid)
         {
-            if (Get(nid) is null) return null;
             var wasFocused = Focused;
-            CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_select(_c, nid);
-            if (wasFocused != nid) OnWindowFocused(Args(nid));
-            return nid;
+            var selected = CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_select(_c, nid);
+            if (selected < 0) return null;
+            if (wasFocused != selected) OnWindowFocused(Args(selected));
+            return selected;
         }
         CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_clear_focus(_c);
         return null;

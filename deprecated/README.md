@@ -2206,3 +2206,11 @@ lunghezza effettivamente scritta (`< out_cap`), non il valore `snprintf` che pu�
 buffer; `Ansi.Take` rimuove `Math.Min(n, buf.Length)` managed ed usa direttamente `n` (contratto
 C). Originale già in `deprecated/commonlib/tui/Ansi.cs`. Verifica:
 `TuiPrimitivesCBackedTests` + `ConsoleRendererCBackedTests` 23/23; build standard verdi.
+
+## commonlib/tui/ — selezione finestra decide il C
+
+`WindowManager.Select(int?)` non pre-controlla più `Get(nid) is null` in managed né ignora
+l'esito di `gmb_window_manager_select`: usa il valore ritornato dal C (`-1` → null, finestra
+inesistente o su altro desktop; altrimenti id selezionato e evento solo se cambia il focus).
+Originale già in `deprecated/commonlib/tui/TuiWindowManager.cs`. Verifica:
+`TuiWindowManagerCBackedTests` 7/7; build standard verdi.
