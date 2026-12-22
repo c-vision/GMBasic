@@ -2520,3 +2520,14 @@ legge prima `gmb_opt_env` da `gmb_ai_llm` (come `SetRegistry`) e solo se assente
 `gmb_opt_resolve` resta disponibile in C ma non è più il percorso di `GmbEnv.Get`.
 Aggiunto test `Registry_Option_Visible_In_Get` in `GmbEnvCBackedTests` (3/3); build
 standard verdi.
+
+## commonlib/tui/ — orchestrazione UpdateDrag/UpdateResize di TuiWindowManager nel runtime C
+
+`gmb_tui_windowmanager.c`: nuove `gmb_window_manager_update_drag_tui` e
+`gmb_window_manager_update_resize_tui` che verificano drag/resize attivo, leggono il rect
+prima/dopo, aggiornano (resize riporta lo stato a FLOATING) e restituiscono `id` e flag
+`changed`; `TuiWindowManager.UpdateDrag`/`UpdateResize` rimuovono i pre-check managed
+`IsDragging`/`is_resizing`/`resize_id`, lettura vecchio rect e assegnazione `State`.
+Originali già in `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`
+(non sovrascritti). Verifica: `TuiWindowManagerCBackedTests` 11/11 (nuovo test update drag/
+resize); build standard verdi.

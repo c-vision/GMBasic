@@ -1739,6 +1739,10 @@ void gmb_window_manager_start_drag(gmb_window_manager_t* m, int id, int x, int y
 /* Avvia il drag solo se la finestra esiste, è draggable e FLOATING (1 avviato, 0 no). */
 int  gmb_window_manager_start_drag_checked(gmb_window_manager_t* m, int id, int x, int y);
 bool gmb_window_manager_update_drag(gmb_window_manager_t* m, int x, int y);
+/* Variante CommonLib.TuiWindowManager: 1 se drag attivo e aggiornato; out_id = finestra,
+ * out_changed = 1 se il rect è cambiato. */
+int  gmb_window_manager_update_drag_tui(gmb_window_manager_t* m, int x, int y,
+                                        int* out_id, int* out_changed);
 int  gmb_window_manager_end_drag(gmb_window_manager_t* m);
 int  gmb_window_manager_window_at_titlebar(gmb_window_manager_t* m, int x, int y);
 bool gmb_window_manager_start_resize(gmb_window_manager_t* m, int id, int x, int y, const char* edges);
@@ -1746,6 +1750,9 @@ bool gmb_window_manager_start_resize(gmb_window_manager_t* m, int id, int x, int
 int  gmb_window_manager_start_resize_checked(gmb_window_manager_t* m, int id, int x, int y,
                                              const char* edges, int require_resizable);
 bool gmb_window_manager_update_resize(gmb_window_manager_t* m, int x, int y);
+/* Variante CommonLib.TuiWindowManager: come sopra e stato riportato a FLOATING. */
+int  gmb_window_manager_update_resize_tui(gmb_window_manager_t* m, int x, int y,
+                                          int* out_id, int* out_changed);
 void gmb_window_manager_end_resize(gmb_window_manager_t* m);
 void gmb_window_manager_control_action(gmb_window_manager_t* m, int id, int ctrl);
 int  gmb_window_manager_focus_next(gmb_window_manager_t* m, int forward);

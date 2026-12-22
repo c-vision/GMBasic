@@ -611,13 +611,9 @@ public class WindowManager
 
     public bool UpdateDrag(int x, int y)
     {
-        if (!IsDragging) return false;
-        var dragging = CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_drag_id(_c);
-        if (dragging < 0) return false;
-        var old = Get(dragging)?.Rect ?? default;
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_update_drag(_c, x, y);
-        var now = Get(dragging)?.Rect ?? default;
-        if (now.X != old.X || now.Y != old.Y) OnWindowMoved(Args(dragging));
+        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_update_drag_tui(
+                _c, x, y, out var id, out var changed) == 0) return false;
+        if (changed != 0) OnWindowMoved(Args(id));
         return true;
     }
 
@@ -639,16 +635,9 @@ public class WindowManager
 
     public bool UpdateResize(int x, int y)
     {
-        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_is_resizing(_c) == 0) return false;
-        var id = CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_resize_id(_c);
-        if (id < 0) return false;
-        var old = Get(id)?.Rect ?? default;
-        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_update_resize(_c, x, y) == 0) return false;
-        var w = Get(id);
-        if (w is not null) w.State = WindowState.Floating;
-        var now = w?.Rect ?? default;
-        if (now.X != old.X || now.Y != old.Y || now.W != old.W || now.H != old.H)
-            OnWindowResized(Args(id));
+        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_update_resize_tui(
+                _c, x, y, out var id, out var changed) == 0) return false;
+        if (changed != 0) OnWindowResized(Args(id));
         return true;
     }
 

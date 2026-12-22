@@ -89,10 +89,10 @@ public static class ClipperWmNative
     [DllImport(Lib)] public static extern void gmb_window_manager_unminimize(IntPtr m, int id);
     [DllImport(Lib)] public static extern void gmb_window_manager_maximize_toggle(IntPtr m, int id);
     [DllImport(Lib)] public static extern int gmb_window_manager_start_drag_checked(IntPtr m, int id, int x, int y);
-    [DllImport(Lib)] public static extern int gmb_window_manager_update_drag(IntPtr m, int x, int y);
+    [DllImport(Lib)] public static extern int gmb_window_manager_update_drag_tui(IntPtr m, int x, int y, out int id, out int changed);
     [DllImport(Lib)] public static extern int gmb_window_manager_end_drag(IntPtr m);
     [DllImport(Lib)] public static extern int gmb_window_manager_start_resize(IntPtr m, int id, int x, int y, IntPtr edges);
-    [DllImport(Lib)] public static extern int gmb_window_manager_update_resize(IntPtr m, int x, int y);
+    [DllImport(Lib)] public static extern int gmb_window_manager_update_resize_tui(IntPtr m, int x, int y, out int id, out int changed);
     [DllImport(Lib)] public static extern void gmb_window_manager_end_resize(IntPtr m);
     [DllImport(Lib)] public static extern void gmb_window_manager_snap_zone(IntPtr m, int id, int zone);
     [DllImport(Lib)] public static extern int gmb_window_manager_window_at_titlebar(IntPtr m, int x, int y);

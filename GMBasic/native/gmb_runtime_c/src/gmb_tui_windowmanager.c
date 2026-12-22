@@ -496,6 +496,24 @@ bool gmb_window_manager_update_drag(gmb_window_manager_t* m, int x, int y)
     return true;
 }
 
+int gmb_window_manager_update_drag_tui(gmb_window_manager_t* m, int x, int y,
+                                       int* out_id, int* out_changed)
+{
+    if (out_id) *out_id = -1;
+    if (out_changed) *out_changed = 0;
+    if (!m || m->drag_id < 0) return 0;
+    int id = m->drag_id;
+    gmb_managed_window_t* w = gmb_window_manager_get(m, id);
+    if (!w) return 0;
+    int ox = w->rect.x, oy = w->rect.y;
+    if (!gmb_window_manager_update_drag(m, x, y)) return 0;
+    w = gmb_window_manager_get(m, id);
+    if (!w) return 0;
+    if (out_id) *out_id = id;
+    if (out_changed) *out_changed = (w->rect.x != ox || w->rect.y != oy) ? 1 : 0;
+    return 1;
+}
+
 int gmb_window_manager_start_drag_checked(gmb_window_manager_t* m, int id, int x, int y)
 {
     gmb_managed_window_t* w = gmb_window_manager_get(m, id);
@@ -571,6 +589,25 @@ bool gmb_window_manager_update_resize(gmb_window_manager_t* m, int x, int y)
     w->rect.x = rx; w->rect.y = ry; w->rect.w = rw; w->rect.h = rh;
     gmb_window_fire(w->id, "RESIZE");
     return true;
+}
+
+int gmb_window_manager_update_resize_tui(gmb_window_manager_t* m, int x, int y,
+                                         int* out_id, int* out_changed)
+{
+    if (out_id) *out_id = -1;
+    if (out_changed) *out_changed = 0;
+    if (!m || m->resize_id < 0) return 0;
+    int id = m->resize_id;
+    gmb_managed_window_t* w = gmb_window_manager_get(m, id);
+    if (!w) return 0;
+    int ox = w->rect.x, oy = w->rect.y, ow = w->rect.w, oh = w->rect.h;
+    if (!gmb_window_manager_update_resize(m, x, y)) return 0;
+    w = gmb_window_manager_get(m, id);
+    if (!w) return 0;
+    w->state = GMB_WSTATE_FLOATING;
+    if (out_id) *out_id = id;
+    if (out_changed) *out_changed = (w->rect.x != ox || w->rect.y != oy || w->rect.w != ow || w->rect.h != oh) ? 1 : 0;
+    return 1;
 }
 void gmb_window_manager_end_resize(gmb_window_manager_t* m)
 {

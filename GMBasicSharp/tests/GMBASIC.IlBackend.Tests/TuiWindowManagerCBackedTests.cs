@@ -268,6 +268,36 @@ public class TuiWindowManagerCBackedTests
     }
 
     [Fact]
+    public void Drag_And_Resize_Update_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id = wm.AddWindow("DragRes", new ScreenRect(5, 5, 20, 10));
+        Assert.True(id > 0);
+        try
+        {
+            var w = wm.Get(id)!;
+            Assert.False(wm.UpdateDrag(1, 1));
+            Assert.False(wm.UpdateResize(1, 1));
+
+            wm.StartDrag(id, 5, 5);
+            Assert.True(wm.IsDragging);
+            Assert.True(wm.UpdateDrag(8, 7));
+            Assert.Equal(new ScreenRect(8, 7, 20, 10), wm.Get(id)!.Rect);
+            wm.EndDrag();
+            Assert.False(wm.UpdateDrag(9, 9));
+
+            Assert.True(wm.StartResize(id, 20, 10, "e"));
+            w.State = WindowState.SnappedLeft;
+            Assert.True(wm.UpdateResize(25, 10));
+            Assert.Equal(25, wm.Get(id)!.Rect.W);
+            Assert.Equal(WindowState.Floating, wm.Get(id)!.State);
+            wm.EndResize();
+            Assert.False(wm.UpdateResize(30, 10));
+        }
+        finally { wm.Close(id); }
+    }
+
+    [Fact]
     public void Restore_If_Minimized_Sul_C()
     {
         var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
