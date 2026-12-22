@@ -2415,3 +2415,13 @@ leggendo/aggiornando lo stato C. Originali in `deprecated/commonlib/tui/TuiContr
 e `ControlStyleNative.cs` (nuovo archivio pre-modifica). Verifica:
 `ControlStyleCBackedTests` 3/3 (inclusi get/set proprietà ed Explicit); build standard
 verdi.
+
+## commonlib/bundle/ — elenco config del bundle ProgramBundle nel runtime C
+
+`gmb_settings_abi.c`: nuova `gmb_settingsabi_bundle_config_names` (SEMPRE `providers.json`
+in testa, poi voci non blank e deduplicate di `config` dall'app, ordine preservato).
+`ProgramBundleNative` la espone e `ProgramBundle.CopyNextTo` rimuove la lista managed
+`providers.json` + `IsNullOrWhiteSpace`/`Contains` sul config dichiarato. Originali in
+`deprecated/commonlib/bundle/ProgramBundle.cs` e `ProgramBundleNative.cs` (nuovo archivio
+pre-modifica). Verifica: `ProgramBundleCBackedTests` 6/6 (incluso dedup/spazi/providers e
+file assente); build standard verdi.

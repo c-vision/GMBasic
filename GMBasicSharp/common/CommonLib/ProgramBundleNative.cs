@@ -34,4 +34,8 @@ internal static class ProgramBundleNative
 
     [DllImport(Lib, EntryPoint = "gmb_settingsabi_free_strings", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void FreeStrings(IntPtr items, int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_config_names", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int BundleConfigNames([MarshalAs(UnmanagedType.LPUTF8Str)] string? appPath,
+        out IntPtr items, out int count);
 }

@@ -401,6 +401,47 @@ int gmb_settingsabi_read_string_array(const char* path, const char* key,
     return ok;
 }
 
+/* Elenco config del bundle (ProgramBundle): SEMPRE "providers.json" in testa, poi la chiave
+ * "config" dell'app (voci non blank, deduplicate, ordine preservato). Output heap con
+ * free_strings; ritorna 1 se prodotto. */
+int gmb_settingsabi_bundle_config_names(const char* app_path, char*** out_items, int* out_count)
+{
+    if (out_items) *out_items = NULL;
+    if (out_count) *out_count = 0;
+    if (!out_items || !out_count) return 0;
+    char** declared = NULL;
+    int nd = 0;
+    if (app_path)
+        gmb_settingsabi_read_string_array(app_path, "config", &declared, &nd);
+    char** res = (char**)calloc((size_t)nd + 1, sizeof(char*));
+    if (!res) { gmb_settingsabi_free_strings(declared, nd); return 0; }
+    int n = 0;
+    res[n] = strdup("providers.json");
+    if (!res[n]) { gmb_settingsabi_free_strings(declared, nd); free(res); return 0; }
+    n = 1;
+    for (int i = 0; i < nd; i++)
+    {
+        const char* name = declared[i] ? declared[i] : "";
+        if (sap_all_space(name)) continue;
+        int dup = 0;
+        for (int j = 0; j < n; j++)
+            if (strcmp(res[j], name) == 0) { dup = 1; break; }
+        if (dup) continue;
+        char* copy = strdup(name);
+        if (!copy)
+        {
+            gmb_settingsabi_free_strings(declared, nd);
+            gmb_settingsabi_free_strings(res, n);
+            return 0;
+        }
+        res[n++] = copy;
+    }
+    gmb_settingsabi_free_strings(declared, nd);
+    *out_items = res;
+    *out_count = n;
+    return 1;
+}
+
 /* ── CompilerSettings.Apply (merge override per chiave dei settings compiler) ───────────── */
 static char* sac_trim_dup(const char* s)
 {

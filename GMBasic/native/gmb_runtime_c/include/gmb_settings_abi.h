@@ -39,6 +39,9 @@ int gmb_settingsabi_resolve_palette(const char* name, int has_inline,
 int  gmb_settingsabi_read_string_array(const char* path, const char* key,
                                        char*** out_items, int* out_count);
 void gmb_settingsabi_free_strings(char** items, int count);
+/* Elenco config del bundle: "providers.json" in testa + voci non blank/deduplicate di
+ * `config` dall'app (ordine preservato). Output heap con free_strings, ritorna 1 se ok. */
+int  gmb_settingsabi_bundle_config_names(const char* app_path, char*** out_items, int* out_count);
 
 /* Deduplica una lista di stringhe preservando l'ordine di prima occorrenza
  * (SettingsLoader.Merge delle liste). Output heap liberato con free_strings. */

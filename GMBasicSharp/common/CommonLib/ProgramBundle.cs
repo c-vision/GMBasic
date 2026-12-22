@@ -165,12 +165,7 @@ public static class ProgramBundle
         {
             var cfgDst = Path.Combine(outputDir, "config");
             var appCfgSrc = appPath is not null ? Path.Combine(Path.GetDirectoryName(appPath) ?? "", "config") : null;
-            var wanted = new List<string> { "providers.json" };
-            foreach (var name in ReadStringArray(appPath, "config"))
-            {
-                if (!string.IsNullOrWhiteSpace(name) && !wanted.Contains(name))
-                    wanted.Add(name);
-            }
+            var wanted = ReadConfigNames(appPath);
             foreach (var name in wanted)
             {
                 string? src = null;
@@ -255,6 +250,27 @@ public static class ProgramBundle
         {
             if (ptr != IntPtr.Zero) ProgramBundleNative.FreeStrings(ptr, count > 0 ? count : 0);
             return [];
+        }
+        try
+        {
+            var result = new string[count];
+            for (var i = 0; i < count; i++)
+            {
+                var p = Marshal.ReadIntPtr(ptr, i * IntPtr.Size);
+                result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+            }
+            return result;
+        }
+        finally { ProgramBundleNative.FreeStrings(ptr, count); }
+    }
+
+    private static string[] ReadConfigNames(string? appPath)
+    {
+        if (ProgramBundleNative.BundleConfigNames(appPath, out var ptr, out var count) == 0
+            || ptr == IntPtr.Zero || count <= 0)
+        {
+            if (ptr != IntPtr.Zero) ProgramBundleNative.FreeStrings(ptr, count > 0 ? count : 0);
+            return ["providers.json"];
         }
         try
         {

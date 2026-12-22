@@ -204,4 +204,41 @@ public class ProgramBundleCBackedTests
         }
         finally { Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public void BundleConfigNames_Providers_Dedup_Spazi_Sul_C()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gmb_bundle_cfg_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var app = Path.Combine(root, "app.settings.json");
+            File.WriteAllText(app, """{"config":["a.json","   ","providers.json","a.json","b.json"]}""");
+            var type = typeof(ProgramBundle).Assembly.GetType("CommonLib.ProgramBundleNative")!;
+            var names = type.GetMethod("BundleConfigNames", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+            var free = type.GetMethod("FreeStrings", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+
+            var args = new object?[] { app, null, 0 };
+            Assert.Equal(1, (int)names.Invoke(null, args)!);
+            var ptr = (IntPtr)args[1]!;
+            var count = (int)args[2]!;
+            var result = new string[count];
+            try
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    var p = System.Runtime.InteropServices.Marshal.ReadIntPtr(ptr, i * IntPtr.Size);
+                    result[i] = System.Runtime.InteropServices.Marshal.PtrToStringUTF8(p) ?? "";
+                }
+            }
+            finally { free.Invoke(null, new object?[] { ptr, count }); }
+            Assert.Equal(["providers.json", "a.json", "b.json"], result);
+
+            var noApp = new object?[] { Path.Combine(root, "missing.json"), null, 0 };
+            Assert.Equal(1, (int)names.Invoke(null, noApp)!);
+            Assert.Equal(1, (int)noApp[2]!);
+            free.Invoke(null, new object?[] { (IntPtr)noApp[1]!, (int)noApp[2]! });
+        }
+        finally { Directory.Delete(root, true); }
+    }
 }
