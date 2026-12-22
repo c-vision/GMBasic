@@ -389,6 +389,21 @@ int gmb_zip_create(const char* dest, char* const* sources, int nsources) {
     name_arr = (const char**)calloc((size_t)count, sizeof(const char*));
     if (!lfh_pos_arr || !sz_arr || !crc_arr || !name_arr) goto cleanup;
 
+    /* Crea la cartella padre del file ZIP (prima stava nel chiamante C#). */
+    {
+        char dbuf[2048];
+        snprintf(dbuf, sizeof dbuf, "%s", dest);
+        char* slash = strrchr(dbuf, '/');
+#if defined(_WIN32) || defined(_WIN64)
+        char* bslash = strrchr(dbuf, '\\');
+        if (bslash && (!slash || bslash > slash)) slash = bslash;
+#endif
+        if (slash && slash != dbuf)
+        {
+            *slash = '\0';
+            gmb_file_mkdir(gmb_string_alloc(dbuf));
+        }
+    }
     z = fopen(dest, "wb");
     if (!z) goto cleanup;
 
@@ -883,6 +898,7 @@ int gmb_zip_entry_safe(const char* name, char* out, size_t cap)
 
 int gmb_unzip_files(const char* zip, const char* outdir)
 {
+    if (outdir && *outdir) gmb_file_mkdir(gmb_string_alloc(outdir));
     FILE* f = fopen(zip, "rb");
     if (!f) return -1;
     int ok = 0;

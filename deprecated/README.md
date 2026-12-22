@@ -2146,3 +2146,11 @@ passa theme/header/status. Restano `ControlStyle.SetTheme` e API pubblica. Origi
 scritte (`<= cap`) invece del totale fisso; `ScreenConfig.GetC64PetsciiRemapping` rimuove il
 `Math.Min(...)` managed. Originale già in `deprecated/commonlib/screens/ScreenConfig.cs`.
 Verifica: `ScreenConfigCBackedTests` 1/1; build standard verdi.
+
+## commonlib/compression/ — creazione cartelle ZIP nel runtime C
+
+`CompressionUtils.CreateZip`/`ExtractZip` non creano più le cartelle destinazione in managed:
+`gmb_zip_create` (`gmb_compress.c`) crea la cartella padre del file ZIP e `gmb_unzip_files` crea
+`outdir` (mkdir -p) prima di estrarre. Originale già in
+`deprecated/commonlib/compression/CompressionUtils.cs`.
+Verifica: `CompressionCBackedTests` 2/2; build standard verdi.

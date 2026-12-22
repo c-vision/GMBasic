@@ -76,8 +76,6 @@ public static class CompressionUtils
     public static bool CreateZip(string zipPath, IEnumerable<string> files)
     {
         if (NativeCompress.PathBlank(zipPath)) throw new ArgumentException("Percorso ZIP mancante.");
-        var dir = Path.GetDirectoryName(Path.GetFullPath(zipPath));
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         if (!NativeCompress.ZipCreate(zipPath, files.ToArray()))
             throw new IOException($"Creazione ZIP fallita: {zipPath}");
         return true;
@@ -88,7 +86,6 @@ public static class CompressionUtils
     {
         if (!FileSystemUtilsNative.FileExists(zipPath)) throw new FileNotFoundException($"Archivio ZIP non trovato: {zipPath}");
         if (NativeCompress.PathBlank(destDir)) throw new ArgumentException("Cartella di destinazione mancante.");
-        Directory.CreateDirectory(destDir);
         if (!NativeCompress.ZipExtract(zipPath, destDir))
             throw new IOException($"Estrazione ZIP fallita: {zipPath}");
         return true;
