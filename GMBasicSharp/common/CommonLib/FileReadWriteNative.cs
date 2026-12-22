@@ -22,15 +22,15 @@ internal static class FileReadWriteNative
         catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
     }
 
-    [DllImport(Lib, EntryPoint = "gmb_ini_read_value", CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(Lib, EntryPoint = "gmb_ini_abi_read_value_status", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr ReadValue([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? section,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? key,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string? defaultValue);
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? defaultValue, out int status);
 
-    [DllImport(Lib, EntryPoint = "gmb_ini_read_section", CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(Lib, EntryPoint = "gmb_ini_abi_read_section_status", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr ReadSection([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string? section, out int count);
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? section, out int count, out int status);
 
     [DllImport(Lib, EntryPoint = "gmb_ini_write_value", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void WriteValue([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
@@ -38,9 +38,9 @@ internal static class FileReadWriteNative
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? key,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? value);
 
-    [DllImport(Lib, EntryPoint = "gmb_ini_abi_section_object_json", CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(Lib, EntryPoint = "gmb_ini_abi_section_object_json_status", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int SectionObjectJson([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string? section, out IntPtr json);
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? section, out IntPtr json, out int status);
 
     [DllImport(Lib, EntryPoint = "gmb_ini_abi_write_section", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int WriteSection([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,

@@ -2170,3 +2170,14 @@ Verifica: `EnvFileCBackedTests` 1/1 (include path annidato); build standard verd
 `gmb_bsp_shared_set_concurrent_pages` tratta vuoto come reset. Originali già in
 `deprecated/commonlib/bundle/ProgramBundle.cs`; nuovo archivio `http/BspC.cs`. Verifica:
 `ProgramBundleCBackedTests` + `BspRuntimeCBackedTests` 9/9; build standard verdi.
+
+## commonlib/io/ — status file mancante di FileReadWriteUtils nel runtime C
+
+`FileReadWriteUtils.ReadValue/ReadSection/ReadSectionObject` non controllano più
+`FileSystemUtilsNative.FileExists` in managed per impostare `FileError=2`: nuove varianti
+`gmb_ini_abi_read_value_status`, `gmb_ini_abi_read_section_status` e
+`gmb_ini_abi_section_object_json_status` (`gmb_ini_abi.c`, `gmb_runtime_core`) verificano
+l'esistenza del file tramite `gmb_fsabi_file_exists` e ritornano lo status (0 ok, 2 file
+assente, 1 errore). Originale già in `deprecated/commonlib/io/FileReadWriteUtils.cs`; nuovo
+archivio `io/FileReadWriteNative.cs`. Verifica: `FileReadWriteCBackedTests` 4/4; build standard
+verdi.

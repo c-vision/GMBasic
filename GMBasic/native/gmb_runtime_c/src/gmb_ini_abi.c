@@ -4,10 +4,48 @@
  * write_section di gmb_file.c (fonte unica condivisa con VM/C e C99Native).
  * ============================================================================ */
 #include "gmb_ini_abi.h"
+#include "gmb_fs_abi.h"
 #include <stdlib.h>
 #include <string.h>
 
 void gmb_ini_free(void* p) { free(p); }
+
+char* gmb_ini_abi_read_value_status(const char* path, const char* section, const char* key,
+                                    const char* def, int* out_status)
+{
+    if (out_status) *out_status = 0;
+    if (!gmb_fsabi_file_exists(path)) {
+        if (out_status) *out_status = 2;
+        return strdup(def ? def : "");
+    }
+    return gmb_ini_read_value(path, section, key, def);
+}
+
+char** gmb_ini_abi_read_section_status(const char* path, const char* section,
+                                       int* out_count, int* out_status)
+{
+    if (out_count) *out_count = 0;
+    if (out_status) *out_status = 0;
+    if (!gmb_fsabi_file_exists(path)) {
+        if (out_status) *out_status = 2;
+        return NULL;
+    }
+    return gmb_ini_read_section(path, section, out_count);
+}
+
+int gmb_ini_abi_section_object_json_status(const char* path, const char* section,
+                                           char** out_json, int* out_status)
+{
+    if (out_json) *out_json = NULL;
+    if (out_status) *out_status = 0;
+    if (!gmb_fsabi_file_exists(path)) {
+        if (out_status) *out_status = 2;
+        return -1;
+    }
+    int rc = gmb_ini_abi_section_object_json(path, section, out_json);
+    if (rc != 0 && out_status) *out_status = 1;
+    return rc;
+}
 
 void gmb_ini_free_section(char** lines, int count) {
     if (!lines) return;
