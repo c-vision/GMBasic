@@ -158,10 +158,7 @@ public static partial class Numerics
 
     // ── Linear Regression ──
     public static (double slope, double intercept, double rSquared) LinearRegression(double[] x, double[] y)
-    {
-        int n = Math.Min(x.Length, y.Length);
-        return AnalysisNative.LinearRegression(x, y, n);
-    }
+        => AnalysisNative.LinearRegression(x, y);
 
     // ── Rolling Regression ──
     public static double[] RollingRegression(double[] x, double[] y, int window)

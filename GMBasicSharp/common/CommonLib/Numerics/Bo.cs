@@ -25,14 +25,8 @@ public static partial class Numerics
         => BoBoostNative.GamblerDuration(i, N, p);
 
     public static double AteIpw(double[] t, double[] y, double[] ps)
-    {
-        var n = Math.Min(t.Length, Math.Min(y.Length, ps.Length));
-        return BoBoostNative.AteIpw(t, y, ps, n);
-    }
+        => BoBoostNative.AteIpw(t, t.Length, y, y.Length, ps, ps.Length);
 
     public static double AteMatching(double[] t, double[] y, double[] ps)
-    {
-        var n = Math.Min(t.Length, Math.Min(y.Length, ps.Length));
-        return BoBoostNative.AteMatching(t, y, ps, n);
-    }
+        => BoBoostNative.AteMatching(t, t.Length, y, y.Length, ps, ps.Length);
 }

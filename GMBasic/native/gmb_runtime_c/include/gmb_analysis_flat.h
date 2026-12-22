@@ -20,6 +20,9 @@ extern "C" {
 double  gmb_anf_euclidean_distance_squared(const double* a, const double* b, int n);
 void    gmb_anf_linear_regression(const double* x, const double* y, int n,
                                   double* slope, double* intercept, double* r2);
+/* Stessa regressione ma con policy commonlength in C: n = min(nx, ny). */
+void    gmb_anf_linear_regression_min(const double* x, int nx, const double* y, int ny,
+                                      double* slope, double* intercept, double* r2);
 double* gmb_anf_yule_walker(const double* acf, int n, int p, gmb_int_t* out_len);
 double* gmb_anf_ma_coefficients(const double* residuals, int n, int q, gmb_int_t* out_len);
 double  gmb_anf_min_semivariance(const double* returns, int n, double threshold);
@@ -81,6 +84,11 @@ double gmb_anf_gambler_prob(double i, double n, double p);
 double gmb_anf_gambler_duration(double i, double n, double p);
 double gmb_anf_ate_ipw(const double* t, const double* y, const double* ps, int n);
 double gmb_anf_ate_matching(const double* t, const double* y, const double* ps, int n);
+/* Varianti con policy min-lunghezza nel C (n = min delle 3 lunghezze). */
+double gmb_anf_ate_ipw_min(const double* t, int nt, const double* y, int ny,
+                           const double* ps, int np);
+double gmb_anf_ate_matching_min(const double* t, int nt, const double* y, int ny,
+                                const double* ps, int np);
 
 /* ── Gradient boosting (CommonLib.Numerics.Boost) ────────────────────────────────────────── */
 double* gmb_anf_boost_fit(const double* X, int n, int p, const double* y,
@@ -99,6 +107,11 @@ double gmb_anf_sim_binomial(double n, double p);
 
 /* ── TPE / ParticleFilter / BoNext (CommonLib.Numerics.Simulation/Bo) ────────────────────── */
 typedef double (*gmb_anf_tpe_fn_t)(const double* x, void* ctx);
+/* Guardie di dominio usate dal managed prima di allocare/callback (1 = parametri validi):
+ * tpe: delegate presente, d>=1, hi abbastanza lungo, n_iter>=1, n_init>=2;
+ * particle filter: T>=1, N>=2. */
+int gmb_anf_sim_tpe_ready(int has_f, int d, int hi_len, int n_iter, int n_init);
+int gmb_anf_sim_particle_filter_ready(int t, int n_particles);
 int gmb_anf_sim_tpe(gmb_anf_tpe_fn_t f, void* ctx, const double* lo, const double* hi, int d,
                     int n_iter, int n_init, double seed, double* out, int out_cap);
 int gmb_anf_sim_particle_filter(const double* obs, int T, double a, double q, double r,

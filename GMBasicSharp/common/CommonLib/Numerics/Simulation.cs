@@ -27,15 +27,16 @@ public static partial class Numerics
         int nIter, int nInit, double seed)
     {
         var d = lo.Length;
-        if (f is null || d < 1 || nInit < 2 || nIter < 1) return Array.Empty<double>();
-        return SimulationNative.Tpe(f, lo, hi, nIter, nInit, seed);
+        if (!SimulationNative.TpeReady(f is not null, d, hi?.Length ?? 0, nIter, nInit))
+            return Array.Empty<double>();
+        return SimulationNative.Tpe(f!, lo, hi!, nIter, nInit, seed);
     }
 
     public static (double[] Mean, double[] Variance) ParticleFilter(double[] obs, double a,
         double q, double r, int nParticles, double seed)
     {
         var T = obs.Length;
-        if (T < 1 || nParticles < 2)
+        if (!SimulationNative.ParticleFilterReady(T, nParticles))
             return (Array.Empty<double>(), Array.Empty<double>());
         return SimulationNative.ParticleFilter(obs, a, q, r, nParticles, seed);
     }

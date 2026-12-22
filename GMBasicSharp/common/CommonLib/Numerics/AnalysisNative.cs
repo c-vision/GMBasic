@@ -20,8 +20,8 @@ internal static class AnalysisNative
 
     [DllImport(Lib, EntryPoint = "gmb_anf_euclidean_distance_squared", CallingConvention = CallingConvention.Cdecl)]
     private static extern double NativeEuclideanDistanceSquared(double[] a, double[] b, int n);
-    [DllImport(Lib, EntryPoint = "gmb_anf_linear_regression", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void NativeLinearRegression(double[] x, double[] y, int n,
+    [DllImport(Lib, EntryPoint = "gmb_anf_linear_regression_min", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void NativeLinearRegressionMin(double[] x, int nx, double[] y, int ny,
         out double slope, out double intercept, out double r2);
     [DllImport(Lib, EntryPoint = "gmb_anf_yule_walker", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeYuleWalker(double[] acf, int n, int p, out long outLen);
@@ -226,9 +226,9 @@ internal static class AnalysisNative
     internal static double EuclideanDistanceSquared(double[] a, double[] b)
         => NativeEuclideanDistanceSquared(a, b, a.Length);
 
-    internal static (double slope, double intercept, double rSquared) LinearRegression(double[] x, double[] y, int n)
+    internal static (double slope, double intercept, double rSquared) LinearRegression(double[] x, double[] y)
     {
-        NativeLinearRegression(x, y, n, out var slope, out var intercept, out var r2);
+        NativeLinearRegressionMin(x, x.Length, y, y.Length, out var slope, out var intercept, out var r2);
         return (slope, intercept, r2);
     }
 
@@ -390,7 +390,6 @@ internal static class AnalysisNative
 
     internal static double[] Outliers(double[] data, double threshold)
     {
-        if (data.Length < 3) return Array.Empty<double>();
         var idx = new double[data.Length];
         var cnt = NativeOutliers(data, data.Length, threshold, idx, idx.Length);
         if (cnt <= 0) return Array.Empty<double>();

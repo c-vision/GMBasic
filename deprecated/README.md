@@ -2335,3 +2335,16 @@ e mappano gli status nelle eccezioni .NET. Originali già in
 `deprecated/commonlib/compression/CompressionUtils.cs` e `NativeCompress.cs` (non
 sovrascritti). Verifica: `CompressionCBackedTests` 2/2 (elenco algoritmi + ListZip
 archivio assente); build standard verdi.
+
+## commonlib/numerics/ — guardie e policy min-lunghezza nel runtime C
+
+`gmb_analysis_flat.c`: `gmb_anf_linear_regression_min` (n = min lunghezze x/y),
+`gmb_anf_ate_ipw_min` / `gmb_anf_ate_matching_min` (n = min delle tre lunghezze) e
+`gmb_anf_sim_tpe_ready` / `gmb_anf_sim_particle_filter_ready` (guardie delegate presente,
+dimensioni/iterazioni/N) spostano in C le policy residue. `Advanced.LinearRegression`,
+`Bo.AteIpw`/`AteMatching`, `Simulation.Tpe`/`ParticleFilter` non calcolano più `Math.Min`
+né i pre-check managed; `AnalysisNative.Outliers` rimuove il guard `Length < 3` (già
+deciso da `gmb_anf_outliers`). Originali in `deprecated/commonlib/numerics/Bo.cs`,
+`Advanced.cs`, `AnalysisNative.cs`, `Simulation.cs`, `BoBoostNative.cs` e
+`SimulationNative.cs` (nuovo archivio pre-modifica). Verifica: `NumericsCBackedTests`
+41/41 (inclusi min-lunghezza e guardie TPE/ParticleFilter); build standard verdi.

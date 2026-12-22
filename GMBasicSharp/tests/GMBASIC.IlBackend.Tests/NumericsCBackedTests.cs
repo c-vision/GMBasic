@@ -47,6 +47,8 @@ public class NumericsCBackedTests
         AssertClose(10.0, CommonLib.Numerics.AteIpw([1.0, 0.0], [10.0, 0.0], [0.5, 0.5]));
         // ATE matching: coppia (t=1,y=10) con (t=0,y=0) → att=10, atc=10, media 10.
         AssertClose(10.0, CommonLib.Numerics.AteMatching([1.0, 0.0], [10.0, 0.0], [0.2, 0.8]));
+        // Policy min-lunghezza nel C: usa solo i primi n = min(len t, y, ps).
+        AssertClose(20.0, CommonLib.Numerics.AteIpw([1.0, 0.0], [10.0, 0.0], [0.5]));
     }
 
     [Fact]
@@ -104,6 +106,15 @@ public class NumericsCBackedTests
         var tpe = CommonLib.Numerics.Tpe(x => (x[0] - 0.5) * (x[0] - 0.5), [0.0], [1.0], 5, 4, 1.0);
         Assert.Equal(2, tpe.Length);
         Assert.True(double.IsFinite(tpe[1]));
+        // Guardie di dominio nel C (ready): dimensioni/iterazioni/N non valide → risultato vuoto.
+        Assert.Empty(CommonLib.Numerics.Tpe(x => x[0], [], [], 5, 4, 1.0));
+        Assert.Empty(CommonLib.Numerics.Tpe(x => x[0], [0.0], [1.0], 0, 4, 1.0));
+        Assert.Empty(CommonLib.Numerics.Tpe(x => x[0], [0.0], [1.0], 5, 1, 1.0));
+        var pfBad = CommonLib.Numerics.ParticleFilter([], 0.9, 0.1, 0.1, 50, 1);
+        Assert.Empty(pfBad.Mean);
+        var pfBadN = CommonLib.Numerics.ParticleFilter(obs, 0.9, 0.1, 0.1, 1, 1);
+        Assert.Empty(pfBadN.Mean);
+        Assert.Empty(pfBadN.Variance);
     }
 
     [Fact]
@@ -382,6 +393,12 @@ public class NumericsCBackedTests
         var outIdx = CommonLib.Numerics.Outliers([1.0, 2.0, 3.0, 4.0, 100.0], 1.5);
         Assert.Equal([4.0], outIdx);
         Assert.Empty(CommonLib.Numerics.Outliers([1.0, 2.0], 3.0));
+
+        // LinearRegression: policy min-lunghezza nel C (x/y di lunghezza diversa → n=min).
+        var lr = CommonLib.Numerics.LinearRegression([1.0, 2.0, 3.0], [2.0, 4.0]);
+        AssertClose(2.0, lr.slope);
+        AssertClose(0.0, lr.intercept);
+        AssertClose(1.0, lr.rSquared);
 
         // RollingRegression: y=2x, finestra 2 → slope 2 nelle finestre complete, 0 prima.
         var slopes = CommonLib.Numerics.RollingRegression([1.0, 2.0, 3.0, 4.0], [2.0, 4.0, 6.0, 8.0], 2);

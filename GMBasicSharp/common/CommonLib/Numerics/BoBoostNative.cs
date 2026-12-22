@@ -38,11 +38,11 @@ internal static class BoBoostNative
     [DllImport(Lib, EntryPoint = "gmb_anf_gambler_duration", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double GamblerDuration(double i, double n, double p);
 
-    [DllImport(Lib, EntryPoint = "gmb_anf_ate_ipw", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern double AteIpw(double[] t, double[] y, double[] ps, int n);
+    [DllImport(Lib, EntryPoint = "gmb_anf_ate_ipw_min", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double AteIpw(double[] t, int nt, double[] y, int ny, double[] ps, int np);
 
-    [DllImport(Lib, EntryPoint = "gmb_anf_ate_matching", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern double AteMatching(double[] t, double[] y, double[] ps, int n);
+    [DllImport(Lib, EntryPoint = "gmb_anf_ate_matching_min", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double AteMatching(double[] t, int nt, double[] y, int ny, double[] ps, int np);
 
     [DllImport(Lib, EntryPoint = "gmb_anf_boost_fit", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeBoostFit(double[] xFlat, int n, int p, double[] y,

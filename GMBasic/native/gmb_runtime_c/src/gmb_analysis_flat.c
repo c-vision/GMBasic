@@ -14,6 +14,12 @@ void gmb_anf_linear_regression(const double* x, const double* y, int n,
     gmb_analysis_linear_regression(x, y, n, slope, intercept, r2);
 }
 
+void gmb_anf_linear_regression_min(const double* x, int nx, const double* y, int ny,
+                                   double* slope, double* intercept, double* r2) {
+    int n = nx < ny ? nx : ny;
+    gmb_analysis_linear_regression(x, y, n, slope, intercept, r2);
+}
+
 double* gmb_anf_yule_walker(const double* acf, int n, int p, gmb_int_t* out_len) {
     return gmb_yule_walker(acf, n, p, out_len);
 }
@@ -190,6 +196,18 @@ double gmb_anf_gambler_prob(double i, double n, double p) { return gmb_mv_gamble
 double gmb_anf_gambler_duration(double i, double n, double p) { return gmb_mv_gambler_duration(i, n, p); }
 double gmb_anf_ate_ipw(const double* t, const double* y, const double* ps, int n) { return gmb_mv_ate_ipw(t, y, ps, n); }
 double gmb_anf_ate_matching(const double* t, const double* y, const double* ps, int n) { return gmb_mv_ate_matching(t, y, ps, n); }
+double gmb_anf_ate_ipw_min(const double* t, int nt, const double* y, int ny,
+                           const double* ps, int np) {
+    int n = nt < ny ? nt : ny;
+    if (np < n) n = np;
+    return gmb_mv_ate_ipw(t, y, ps, n);
+}
+double gmb_anf_ate_matching_min(const double* t, int nt, const double* y, int ny,
+                                const double* ps, int np) {
+    int n = nt < ny ? nt : ny;
+    if (np < n) n = np;
+    return gmb_mv_ate_matching(t, y, ps, n);
+}
 
 /* ── Gradient boosting ───────────────────────────────────────────────────────────────────── */
 
@@ -216,6 +234,14 @@ double gmb_anf_sim_bernoulli(double p) { return gmb_sim_bernoulli(p); }
 double gmb_anf_sim_binomial(double n, double p) { return gmb_sim_binomial(n, p); }
 
 /* ── TPE / ParticleFilter / BoNext ───────────────────────────────────────────────────────── */
+
+int gmb_anf_sim_tpe_ready(int has_f, int d, int hi_len, int n_iter, int n_init) {
+    return (has_f && d >= 1 && hi_len >= d && n_iter >= 1 && n_init >= 2) ? 1 : 0;
+}
+
+int gmb_anf_sim_particle_filter_ready(int t, int n_particles) {
+    return (t >= 1 && n_particles >= 2) ? 1 : 0;
+}
 
 int gmb_anf_sim_tpe(gmb_anf_tpe_fn_t f, void* ctx, const double* lo, const double* hi, int d,
                     int n_iter, int n_init, double seed, double* out, int out_cap) {

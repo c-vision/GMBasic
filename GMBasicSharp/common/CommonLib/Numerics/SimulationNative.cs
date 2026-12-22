@@ -44,6 +44,18 @@ internal static class SimulationNative
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate double TpeCallback(IntPtr x, IntPtr ctx);
 
+    [DllImport(Lib, EntryPoint = "gmb_anf_sim_tpe_ready", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeTpeReady(int hasF, int d, int hiLen, int nIter, int nInit);
+
+    internal static bool TpeReady(bool hasF, int d, int hiLen, int nIter, int nInit)
+        => NativeTpeReady(hasF ? 1 : 0, d, hiLen, nIter, nInit) != 0;
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_sim_particle_filter_ready", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeParticleFilterReady(int t, int nParticles);
+
+    internal static bool ParticleFilterReady(int t, int nParticles)
+        => NativeParticleFilterReady(t, nParticles) != 0;
+
     [DllImport(Lib, EntryPoint = "gmb_anf_sim_tpe", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeTpe(TpeCallback f, IntPtr ctx, double[] lo, double[] hi,
         int d, int nIter, int nInit, double seed, [Out] double[] outBuf, int outCap);
