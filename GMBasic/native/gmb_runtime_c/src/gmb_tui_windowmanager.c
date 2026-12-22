@@ -35,6 +35,8 @@ void gmb_window_manager_init(gmb_window_manager_t* m, gmb_rect_t work)
     memset(m, 0, sizeof(*m));
     m->work_area = work;
     m->focus = -1;
+    m->drag_id = -1;
+    m->resize_id = -1;
     m->next_id = 1;
     m->next_z = 1;
     m->current_desktop = 1; /* WindowManager.cs: default Desktop=1 */
@@ -170,6 +172,42 @@ void gmb_window_manager_resize_by(gmb_window_manager_t* m, int id, int dw, int d
         if (w->rect.h < 1) w->rect.h = 1;
         gmb_window_fire(id, "RESIZE");
     }
+}
+
+int gmb_window_manager_move_by_floating(gmb_window_manager_t* m, int id, int dx, int dy)
+{
+    gmb_managed_window_t* w = gmb_window_manager_get(m, id);
+    if (!w) return 0;
+    int ox = w->rect.x, oy = w->rect.y;
+    gmb_window_manager_move_by(m, id, dx, dy);
+    w = gmb_window_manager_get(m, id);
+    if (!w) return 0;
+    w->state = GMB_WSTATE_FLOATING;
+    return (w->rect.x != ox || w->rect.y != oy) ? 1 : 0;
+}
+
+int gmb_window_manager_move_to_floating(gmb_window_manager_t* m, int id, int x, int y)
+{
+    gmb_managed_window_t* w = gmb_window_manager_get(m, id);
+    if (!w) return 0;
+    int ox = w->rect.x, oy = w->rect.y;
+    gmb_window_manager_move_to(m, id, x, y);
+    w = gmb_window_manager_get(m, id);
+    if (!w) return 0;
+    w->state = GMB_WSTATE_FLOATING;
+    return (w->rect.x != ox || w->rect.y != oy) ? 1 : 0;
+}
+
+int gmb_window_manager_resize_to_floating(gmb_window_manager_t* m, int id, int wNew, int hNew)
+{
+    gmb_managed_window_t* w = gmb_window_manager_get(m, id);
+    if (!w) return 0;
+    int ow = w->rect.w, oh = w->rect.h;
+    gmb_window_manager_resize_by(m, id, wNew - ow, hNew - oh);
+    w = gmb_window_manager_get(m, id);
+    if (!w) return 0;
+    w->state = GMB_WSTATE_FLOATING;
+    return (w->rect.w != ow || w->rect.h != oh) ? 1 : 0;
 }
 
 void gmb_window_manager_minimize(gmb_window_manager_t* m, int id)
@@ -456,6 +494,14 @@ bool gmb_window_manager_update_drag(gmb_window_manager_t* m, int x, int y)
     if (m->drag_id < 0) return false;
     gmb_window_manager_move_to(m, m->drag_id, x - m->drag_ox, y - m->drag_oy);
     return true;
+}
+
+int gmb_window_manager_start_drag_checked(gmb_window_manager_t* m, int id, int x, int y)
+{
+    gmb_managed_window_t* w = gmb_window_manager_get(m, id);
+    if (!w || !w->draggable || w->state != GMB_WSTATE_FLOATING) return 0;
+    gmb_window_manager_start_drag(m, id, x, y);
+    return 1;
 }
 int gmb_window_manager_end_drag(gmb_window_manager_t* m)
 {

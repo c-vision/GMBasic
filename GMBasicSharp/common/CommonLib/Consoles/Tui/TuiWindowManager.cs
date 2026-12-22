@@ -503,31 +503,19 @@ public class WindowManager
 
     public void MoveBy(int id, int dx, int dy)
     {
-        if (Get(id) is not { } w) return;
-        var old = w.Rect;
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_move_by(_c, id, dx, dy);
-        if (w.State != WindowState.Floating) w.State = WindowState.Floating;
-        if (w.Rect.X != old.X || w.Rect.Y != old.Y)
+        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_move_by_floating(_c, id, dx, dy) != 0)
             OnWindowMoved(Args(id));
     }
 
     public void MoveTo(int id, int x, int y)
     {
-        if (Get(id) is not { } w) return;
-        var old = w.Rect;
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_move_to(_c, id, x, y);
-        if (w.State != WindowState.Floating) w.State = WindowState.Floating;
-        if (w.Rect.X != old.X || w.Rect.Y != old.Y)
+        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_move_to_floating(_c, id, x, y) != 0)
             OnWindowMoved(Args(id));
     }
 
     public void ResizeTo(int id, int wNew, int hNew)
     {
-        if (Get(id) is not { } win) return;
-        var old = win.Rect;
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_resize_by(_c, id, wNew - old.W, hNew - old.H);
-        win.State = WindowState.Floating;
-        if (win.Rect.W != old.W || win.Rect.H != old.H)
+        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_resize_to_floating(_c, id, wNew, hNew) != 0)
             OnWindowResized(Args(id));
     }
 
@@ -619,10 +607,7 @@ public class WindowManager
     public bool IsDragging => CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_is_dragging(_c) != 0;
 
     public void StartDrag(int id, int x, int y)
-    {
-        if (Get(id) is { Draggable: true, State: WindowState.Floating })
-            CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_start_drag(_c, id, x, y);
-    }
+        => CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_start_drag_checked(_c, id, x, y);
 
     public bool UpdateDrag(int x, int y)
     {

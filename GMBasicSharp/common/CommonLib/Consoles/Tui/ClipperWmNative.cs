@@ -28,9 +28,9 @@ public static class ClipperWmNative
     [DllImport(Lib)] public static extern int gmb_window_manager_focused(IntPtr m);
     [DllImport(Lib)] public static extern void gmb_window_manager_switch_desktop(IntPtr m, int desktop);
     [DllImport(Lib)] public static extern void gmb_window_manager_move_to_desktop(IntPtr m, int id, int desktop);
-    [DllImport(Lib)] public static extern void gmb_window_manager_move_by(IntPtr m, int id, int dx, int dy);
-    [DllImport(Lib)] public static extern void gmb_window_manager_move_to(IntPtr m, int id, int x, int y);
-    [DllImport(Lib)] public static extern void gmb_window_manager_resize_by(IntPtr m, int id, int dw, int dh);
+    [DllImport(Lib)] public static extern int gmb_window_manager_move_by_floating(IntPtr m, int id, int dx, int dy);
+    [DllImport(Lib)] public static extern int gmb_window_manager_move_to_floating(IntPtr m, int id, int x, int y);
+    [DllImport(Lib)] public static extern int gmb_window_manager_resize_to_floating(IntPtr m, int id, int w, int h);
     [DllImport(Lib)] public static extern int gmb_window_manager_window_z(IntPtr m, int id);
     [DllImport(Lib)] public static extern int gmb_window_manager_window_count(IntPtr m, int desktop);
     [DllImport(Lib)] public static extern int gmb_window_manager_window_id_at(IntPtr m, int index);
@@ -88,7 +88,7 @@ public static class ClipperWmNative
     [DllImport(Lib)] public static extern int gmb_window_manager_restore_if_minimized(IntPtr m, int id);
     [DllImport(Lib)] public static extern void gmb_window_manager_unminimize(IntPtr m, int id);
     [DllImport(Lib)] public static extern void gmb_window_manager_maximize_toggle(IntPtr m, int id);
-    [DllImport(Lib)] public static extern void gmb_window_manager_start_drag(IntPtr m, int id, int x, int y);
+    [DllImport(Lib)] public static extern int gmb_window_manager_start_drag_checked(IntPtr m, int id, int x, int y);
     [DllImport(Lib)] public static extern int gmb_window_manager_update_drag(IntPtr m, int x, int y);
     [DllImport(Lib)] public static extern int gmb_window_manager_end_drag(IntPtr m);
     [DllImport(Lib)] public static extern int gmb_window_manager_start_resize(IntPtr m, int id, int x, int y, IntPtr edges);

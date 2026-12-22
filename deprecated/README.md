@@ -2487,3 +2487,16 @@ che applica il default CommonLib (timeout assente → 30 minuti = 1800000 ms).
 `_timeout` e il default `TimeSpan.FromMinutes(30)` managed. Originali già in
 `deprecated/commonlib/http/BspSessionManager.cs` e `SessionStoreNative.cs` (non
 sovrascritti). Verifica: `SessionStoreCBackedTests` 3/3; build standard verdi.
+
+## commonlib/tui/ — move/resize con stato floating e StartDrag condizionato nel runtime C
+
+`gmb_tui_windowmanager.c`: nuove `gmb_window_manager_move_by_floating`,
+`gmb_window_manager_move_to_floating`, `gmb_window_manager_resize_to_floating` (spostano/
+ridimensionano, riportano lo stato a FLOATING e ritornano 1 se il rect è cambiato) e
+`gmb_window_manager_start_drag_checked` (draggable + FLOATING). Inoltre
+`gmb_window_manager_init` inizializza `drag_id`/`resize_id` a -1 (prima 0 da calloc rendeva
+`IsDragging`/`IsResizing` veri a inizio vita). `TuiWindowManager` rimuove i pre-check Get/
+vecchio rect/stato Floating e il controllo `Draggable/State` dello StartDrag. Originali già
+in `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs` (non sovrascritti).
+Verifica: `TuiWindowManagerCBackedTests` 10/10 (nuovo test move/resize/stato/StartDrag);
+build standard verdi.

@@ -1699,6 +1699,11 @@ int  gmb_window_manager_find_by_name(gmb_window_manager_t* m, const char* name);
 void gmb_window_manager_move_by(gmb_window_manager_t* m, int id, int dx, int dy);
 void gmb_window_manager_move_to(gmb_window_manager_t* m, int id, int x, int y);
 void gmb_window_manager_resize_by(gmb_window_manager_t* m, int id, int dw, int dh);
+/* Varianti policy CommonLib.TuiWindowManager: spostano/ridimensionano e riportano lo stato
+ * a FLOATING; ritornano 1 se il rettangolo è cambiato (0 no-op/cambio nullo). */
+int  gmb_window_manager_move_by_floating(gmb_window_manager_t* m, int id, int dx, int dy);
+int  gmb_window_manager_move_to_floating(gmb_window_manager_t* m, int id, int x, int y);
+int  gmb_window_manager_resize_to_floating(gmb_window_manager_t* m, int id, int w, int h);
 void gmb_window_manager_minimize(gmb_window_manager_t* m, int id);
 void gmb_window_manager_restore(gmb_window_manager_t* m, int id);
 /* Ripristina solo se la finestra esiste ed e' minimizzata (1 fatto, 0 no-op). */
@@ -1731,6 +1736,8 @@ void gmb_window_manager_maximize_toggle(gmb_window_manager_t* m, int id);
 void gmb_window_manager_unminimize(gmb_window_manager_t* m, int id);
 bool gmb_window_manager_is_minimized(gmb_window_manager_t* m, int id);
 void gmb_window_manager_start_drag(gmb_window_manager_t* m, int id, int x, int y);
+/* Avvia il drag solo se la finestra esiste, è draggable e FLOATING (1 avviato, 0 no). */
+int  gmb_window_manager_start_drag_checked(gmb_window_manager_t* m, int id, int x, int y);
 bool gmb_window_manager_update_drag(gmb_window_manager_t* m, int x, int y);
 int  gmb_window_manager_end_drag(gmb_window_manager_t* m);
 int  gmb_window_manager_window_at_titlebar(gmb_window_manager_t* m, int x, int y);

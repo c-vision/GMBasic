@@ -228,6 +228,46 @@ public class TuiWindowManagerCBackedTests
     }
 
     [Fact]
+    public void Move_Resize_And_StartDrag_Checked_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id = wm.AddWindow("MoveRes", new ScreenRect(5, 5, 20, 8));
+        Assert.True(id > 0);
+        try
+        {
+            var w = wm.Get(id)!;
+            w.State = WindowState.SnappedLeft;
+            wm.MoveBy(id, 3, 2);
+            Assert.Equal(new ScreenRect(8, 7, 20, 8), wm.Get(id)!.Rect);
+            Assert.Equal(WindowState.Floating, wm.Get(id)!.State);
+
+            w.State = WindowState.Maximized;
+            wm.MoveTo(id, 10, 12);
+            Assert.Equal(new ScreenRect(10, 12, 20, 8), wm.Get(id)!.Rect);
+            Assert.Equal(WindowState.Floating, wm.Get(id)!.State);
+
+            w.State = WindowState.SnappedRight;
+            wm.ResizeTo(id, 30, 10);
+            Assert.Equal(new ScreenRect(10, 12, 30, 10), wm.Get(id)!.Rect);
+            Assert.Equal(WindowState.Floating, wm.Get(id)!.State);
+
+            w.State = WindowState.SnappedLeft;
+            wm.StartDrag(id, 12, 13);
+            Assert.False(wm.IsDragging);
+            w.State = WindowState.Floating;
+            w.Draggable = false;
+            wm.StartDrag(id, 12, 13);
+            Assert.False(wm.IsDragging);
+            w.Draggable = true;
+            wm.StartDrag(id, 12, 13);
+            Assert.True(wm.IsDragging);
+            wm.EndDrag();
+            Assert.False(wm.IsDragging);
+        }
+        finally { wm.Close(id); }
+    }
+
+    [Fact]
     public void Restore_If_Minimized_Sul_C()
     {
         var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
