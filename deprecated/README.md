@@ -2223,3 +2223,12 @@ Originale già in `deprecated/commonlib/tui/TuiWindowManager.cs`. Verifica:
 pulizia `.part`/archivio e retry SHA. Rimossi `File.Copy/Move/Delete` managed. Originali già in
 `deprecated/commonlib/bundle/ProgramBundle.cs` e `libs/LibsResolver.cs`. Verifica:
 `LibsResolverCBackedTests` + `ProgramBundleCBackedTests` 7/7; build standard verdi.
+
+## commonlib/http/ — cartella temporanea di ArchiveFetcher nel runtime C
+
+`ArchiveFetcher.FetchArchiveAsync` crea la cartella temporanea con
+`FileSystemUtilsNative.MkdirP` (`gmb_fsabi_mkdir_p`) e la rimuove con
+`FileSystemUtilsNative.DeleteDir` (`gmb_fsabi_delete_dir`), rimuovendo
+`Directory.CreateDirectory`/`Directory.Delete` managed. Originale già in
+`deprecated/commonlib/http/ArchiveFetcher.cs`. Verifica: `ArchiveFetcherCBackedTests` 4/4;
+build standard verdi.

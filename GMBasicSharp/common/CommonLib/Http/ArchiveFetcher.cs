@@ -58,7 +58,8 @@ public static class ArchiveFetcher
         Action<long, long>? progress = null, CancellationToken ct = default)
     {
         var tmp = Path.Combine(Path.GetTempPath(), "gmb_fetch_" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tmp);
+        if (!FileSystemUtilsNative.MkdirP(tmp))
+            throw new IOException($"Impossibile creare la cartella temporanea: {tmp}");
         try
         {
             var suffix = StringUtilsNative.EndsWith(url, ".tar.gz") != 0
@@ -73,7 +74,7 @@ public static class ArchiveFetcher
         }
         finally
         {
-            try { Directory.Delete(tmp, recursive: true); } catch { }
+            FileSystemUtilsNative.DeleteDir(tmp, true);
         }
     }
 
