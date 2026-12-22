@@ -64,6 +64,13 @@ public class LibsResolverCBackedTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Fact]
+    public void Rid_Delega_A_GmbBoot_C()
+    {
+        Assert.NotEmpty(LibsResolver.Rid());
+        Assert.Equal(GmbBoot.Rid(), LibsResolver.Rid());
+    }
+
     private static void WriteEntry(ZipArchive zip, string name, string content)
     {
         var e = zip.CreateEntry(name);

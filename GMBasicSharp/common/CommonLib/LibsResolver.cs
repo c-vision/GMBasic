@@ -144,15 +144,8 @@ public static class LibsResolver
     /// <summary>Cartella della cache per il RID: `<cache>/<rid>/` (piatta, nomi di file reali).</summary>
     public static string CacheDir(string rid) => Path.Combine(CacheRoot, rid);
 
-    /// <summary>RID della macchina corrente (stessa mappatura del runtime C).</summary>
-    public static string Rid()
-    {
-        var arch = RuntimeInformation.ProcessArchitecture;
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-            return arch == Architecture.Arm64 ? "osx-arm64" : "osx-x64";
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return "win-x64";
-        return arch == Architecture.Arm64 ? "linux-arm64" : "linux-x64";
-    }
+    /// <summary>RID della macchina corrente: delega a GmbBoot (C `gmb_rid`).</summary>
+    public static string Rid() => GmbBoot.Rid();
 
     /// <summary>Cartelle "legacy" (checkout di sviluppo) da cui importare una libreria assente
     /// in cache: prima di scaricare si prova a copiare da qui (una volta sola).</summary>

@@ -2531,3 +2531,13 @@ prima/dopo, aggiornano (resize riporta lo stato a FLOATING) e restituiscono `id`
 Originali già in `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`
 (non sovrascritti). Verifica: `TuiWindowManagerCBackedTests` 11/11 (nuovo test update drag/
 resize); build standard verdi.
+
+## commonlib/libs e http/ — RID macchina delegato a GmbBoot/C `gmb_rid`
+
+`LibsResolver.Rid()` e `BspC.ResolveLibraryPath()` non calcolano più il RID con
+`RuntimeInformation.ProcessArchitecture`/`OperatingSystem`: delegano a `GmbBoot.Rid()` (boot
+lib C `gmb_rid`). In `GmbBoot.FindBootLibs` il bootstrap usa `FallbackRid()` (unica
+mappatura managed residua, necessaria prima di caricare `libgmb_boot`), eliminando la
+dipendenza ciclica da `LibsResolver`. Originali in `deprecated/commonlib/libs/LibsResolver.cs`,
+`http/BspC.cs` e nuovo archivio pre-modifica `deprecated/commonlib/GmbBoot.cs`. Verifica:
+`LibsResolverCBackedTests` 3/3 (nuovo test Rid==GmbBoot.Rid); build standard verdi.

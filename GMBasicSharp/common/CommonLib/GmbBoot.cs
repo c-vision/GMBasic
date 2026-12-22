@@ -129,12 +129,12 @@ public static class GmbBoot
         var repoRoot = BootstrapRepoRoot();
 
         // 1) cache canonica (`~/.gmbasic/libs/<rid>`) — default host
-        try { candidates.Add(Path.Combine(cacheRoot, LibsResolver.Rid(), file)); } catch { }
+        try { candidates.Add(Path.Combine(cacheRoot, FallbackRid(), file)); } catch { }
         // 2) accanto all'eseguibile (deploy offline: `-all` la copia lì)
         candidates.Add(Path.Combine(AppContext.BaseDirectory, file));
         // 3) checkout (sviluppo): build/libs/<rid> — sparisce in P3, resta come fallback dev
-        try { candidates.Add(Path.Combine(repoRoot, "build", "libs", LibsResolver.Rid(), file)); } catch { }
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "build", "libs", LibsResolver.Rid(), file));
+        try { candidates.Add(Path.Combine(repoRoot, "build", "libs", FallbackRid(), file)); } catch { }
+        candidates.Add(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "build", "libs", FallbackRid(), file));
 
         // SVILUPPO: se la copia in `build/libs/<rid>` è PIÙ NUOVA di quella in cache, va caricata
         // quella. La boot lib è il PUNTO UNICO di risoluzione delle altre: caricando la copia
@@ -143,7 +143,7 @@ public static class GmbBoot
         // La regola è la stessa del C (`gmb_lib_path`): vince il file con mtime più recente.
         try
         {
-            var rid = LibsResolver.Rid();
+            var rid = FallbackRid();
             var cacheP = Path.GetFullPath(Path.Combine(cacheRoot, rid, file));
             var buildP = Path.GetFullPath(Path.Combine(repoRoot, "build", "libs", rid, file));
             if (File.Exists(cacheP) && File.Exists(buildP)

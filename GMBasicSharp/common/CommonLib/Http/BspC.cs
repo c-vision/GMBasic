@@ -149,12 +149,7 @@ public static class BspC
         var name = OperatingSystem.IsMacOS() ? "libgmb_bsp.dylib"
                  : OperatingSystem.IsWindows() ? "gmb_bsp.dll"
                  : "libgmb_bsp.so";
-        var rid = RuntimeInformation.ProcessArchitecture switch
-        {
-            Architecture.Arm64 => OperatingSystem.IsMacOS() ? "osx-arm64" : "linux-arm64",
-            Architecture.X64 => OperatingSystem.IsMacOS() ? "osx-x64" : "linux-x64",
-            _ => "osx-arm64"
-        };
+        var rid = GmbBoot.Rid();
 
         var candidates = new List<string>
         {
