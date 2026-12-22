@@ -358,8 +358,7 @@ public sealed class GfxWindowManager
     /// <summary>Bordo di resize sotto il cursore: "n"/"s"/"e"/"w"/"ne"/... o null (C).</summary>
     public string? ResizeEdgeAt(PixelWindow w, int x, int y)
     {
-        if (!w.Resizable || w.State != GfxWindowState.Floating) return null;
-        return GfxWmNative.ResizeEdgeAt(w.Name, x, y) switch
+        return GfxWmNative.ResizeEdgeAt(M, w.Name, x, y) switch
         {
             1 => "n", 2 => "s", 4 => "e", 8 => "w",
             5 => "ne", 9 => "nw", 6 => "se", 10 => "sw",

@@ -928,6 +928,16 @@ int gmb_winstmt_pixel_resize_edge_at(const char* name, int x, int y)
     return (onN ? 1 : 0) | (onS ? 2 : 0) | (onE ? 4 : 0) | (onW ? 8 : 0);
 }
 
+int gmb_winstmt_pixel_resize_edge_at_checked(const char* name, int x, int y, int require_resizable)
+{
+    gmb_winstmt_t* w = ws_find(name);
+    if (!w || w->id < 0) return 0;
+    gmb_managed_window_t* mw = gmb_window_manager_get(gmb_window_manager_static(), w->id);
+    if (!mw || mw->minimized) return 0;
+    if (require_resizable && (!mw->resizable || mw->state != GMB_WSTATE_FLOATING)) return 0;
+    return gmb_winstmt_pixel_resize_edge_at(name, x, y);
+}
+
 /* Chip taskbar pixel in (x,y): layout del compositor (chip da sinistra, minimizzate per z). */
 int gmb_winstmt_pixel_taskbar_chip_at(int x, int y)
 {

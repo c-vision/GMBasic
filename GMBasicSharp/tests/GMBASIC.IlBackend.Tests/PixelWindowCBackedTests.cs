@@ -95,6 +95,25 @@ public class PixelWindowCBackedTests
     }
 
     [Fact]
+    public void ResizeEdge_Checked_Sul_C()
+    {
+        var wm = new GfxWindowManager();
+        var id = wm.AddWindow("edgetest", "Title", 10, 20, 200, 150);
+        Assert.True(id > 0);
+        try
+        {
+            var w = wm.Get(id)!;
+            Assert.Equal("e", wm.ResizeEdgeAt(w, 210, 100));
+            w.Resizable = false;
+            Assert.Null(wm.ResizeEdgeAt(w, 210, 100));
+            w.Resizable = true;
+            wm.Minimize(id);
+            Assert.Null(wm.ResizeEdgeAt(w, 210, 100));
+        }
+        finally { wm.Close(id); }
+    }
+
+    [Fact]
     public void Restore_If_Minimized_Sul_C()
     {
         var wm = new GfxWindowManager();

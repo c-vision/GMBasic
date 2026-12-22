@@ -71,6 +71,7 @@ internal static class GfxWmNative
     [DllImport(Lib)] public static extern void gmb_winstmt_pixel_client_rect(IntPtr name, int[] out4);
     [DllImport(Lib)] public static extern int gmb_winstmt_pixel_control_at(IntPtr name, int x, int y);
     [DllImport(Lib)] public static extern int gmb_winstmt_pixel_resize_edge_at(IntPtr name, int x, int y);
+    [DllImport(Lib)] public static extern int gmb_winstmt_pixel_resize_edge_at_checked(IntPtr name, int x, int y, int requireResizable);
     [DllImport(Lib)] public static extern int gmb_winstmt_pixel_taskbar_chip_at(int x, int y);
     [DllImport(Lib)] public static extern int gmb_winstmt_pixel_handle_mouse(int kind, int x, int y);
     [DllImport(Lib)] public static extern void gmb_winstmt_set_colors(IntPtr name, uint body, uint fg, uint title);
@@ -117,8 +118,8 @@ internal static class GfxWmNative
     public static int ControlAt(string name, int x, int y)
     { var n = A(name); try { return gmb_winstmt_pixel_control_at(n, x, y); } finally { F(n); } }
 
-    public static int ResizeEdgeAt(string name, int x, int y)
-    { var n = A(name); try { return gmb_winstmt_pixel_resize_edge_at(n, x, y); } finally { F(n); } }
+    public static int ResizeEdgeAt(IntPtr w, string? name, int x, int y)
+    { var n = A(name); try { return gmb_winstmt_pixel_resize_edge_at_checked(n, x, y, 1); } finally { F(n); } }
 
     public static void ClientRect(string name, int[] out4)
     { var n = A(name); try { gmb_winstmt_pixel_client_rect(n, out4); } finally { F(n); } }

@@ -2288,3 +2288,11 @@ solo se la finestra è `FLOATING` e, quando richiesto, `resizable`; ritorna 1 se
 già in `deprecated/commonlib/graphics/GfxWindowManager.cs` e `tui/TuiWindowManager.cs` (bridge
 `GfxWmNative.cs`/`ClipperWmNative.cs`). Verifica: `TuiWindowManagerCBackedTests` +
 `PixelWindowCBackedTests` 12/12; build standard verdi.
+
+## commonlib/graphics/ — ResizeEdgeAt condizionato nel runtime C
+
+Nuova `gmb_winstmt_pixel_resize_edge_at_checked` (`gmb_tui_windowstmt.c`) con controllo
+`require_resizable` (resizable + FLOATING) oltre a esistenza/minimizzata; `GfxWindowManager.ResizeEdgeAt`
+rimuove i pre-check `w.Resizable`/`w.State` managed e usa `GfxWmNative.ResizeEdgeAt(M,...)`.
+Originali già in `deprecated/commonlib/graphics/GfxWindowManager.cs` e `GfxWmNative.cs`.
+Verifica: `PixelWindowCBackedTests` 4/4; build standard verdi.
