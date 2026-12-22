@@ -42,6 +42,24 @@ public class ControlStyleCBackedTests
     }
 
     [Fact]
+    public void Property_Set_Get_Explicit_Sul_C()
+    {
+        var red = new CellColor { R = 255, G = 0, B = 0 };
+        var s = new ControlStyle();
+        Assert.False(s.Explicit);
+        s.Fg = red;
+        Assert.True(s.Explicit);
+        Assert.Equal(red, s.Fg);
+        s.Fg = null;
+        Assert.Null(s.Fg);
+        Assert.True(s.Explicit);
+        s.BgError = red;
+        Assert.Equal(red, s.BgError);
+        s.BgError = null;
+        Assert.Null(s.BgError);
+    }
+
+    [Fact]
     public void Default_FromTheme_Dal_C()
     {
         var d = ControlStyle.Default();

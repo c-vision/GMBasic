@@ -136,7 +136,14 @@ typedef struct gmb_control_style {
     int role;
     int role_aa;   /* 0 = nessuna garanzia; altrimenti rapporto minimo di contrasto ×10
                     * (45 = WCAG AA 4.5:1, 70 = AAA). Default 45 quando si imposta un ruolo. */
+    int is_explicit; /* true se il chiamante ha impostato colori espliciti (With* / set_color) */
 } gmb_control_style_t;
+
+/* Accesso per ruolo/indice (0 fg,1 bg,2 fg_focus,3 bg_focus,4 fg_error,5 bg_error,6 sel_fg,7 sel_bg):
+ * get_color ritorna has, set_color applica has/colore e marca is_explicit se has != 0. */
+int  gmb_control_style_get_color(const gmb_control_style_t* s, int field, gmb_cell_color_t* out);
+void gmb_control_style_set_color(gmb_control_style_t* s, int field, gmb_cell_color_t c, int has);
+int  gmb_control_style_is_explicit(const gmb_control_style_t* s);
 
 void gmb_control_style_init(gmb_control_style_t* s);
 gmb_control_style_t gmb_control_style_default(void);

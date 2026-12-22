@@ -107,23 +107,68 @@ void gmb_control_style_with_colors(gmb_control_style_t* s, gmb_cell_color_t fg, 
 {
     s->has_fg = true; s->fg = fg;
     s->has_bg = true; s->bg = bg;
+    s->is_explicit = 1;
 }
 void gmb_control_style_with_focus_colors(gmb_control_style_t* s, gmb_cell_color_t fg, gmb_cell_color_t bg)
 {
     s->has_fg_focus = true; s->fg_focus = fg;
     s->has_bg_focus = true; s->bg_focus = bg;
+    s->is_explicit = 1;
 }
 void gmb_control_style_with_error_colors(gmb_control_style_t* s, gmb_cell_color_t fg, gmb_cell_color_t bg)
 {
     s->has_fg_error = true; s->fg_error = fg;
     s->has_bg_error = true; s->bg_error = bg;
+    s->is_explicit = 1;
 }
 void gmb_control_style_with_selected_colors(gmb_control_style_t* s, gmb_cell_color_t fg, gmb_cell_color_t bg)
 {
     s->has_sel_fg = true; s->sel_fg = fg;
     s->has_sel_bg = true; s->sel_bg = bg;
+    s->is_explicit = 1;
 }
 void gmb_control_style_with_fill(gmb_control_style_t* s, char fill) { s->fill_char = fill; }
+
+int gmb_control_style_get_color(const gmb_control_style_t* s, int field, gmb_cell_color_t* out)
+{
+    if (!s || !out) return 0;
+    int has = 0;
+    gmb_cell_color_t c = {0,0,0,0};
+    switch (field) {
+        case 0: has = s->has_fg; c = s->fg; break;
+        case 1: has = s->has_bg; c = s->bg; break;
+        case 2: has = s->has_fg_focus; c = s->fg_focus; break;
+        case 3: has = s->has_bg_focus; c = s->bg_focus; break;
+        case 4: has = s->has_fg_error; c = s->fg_error; break;
+        case 5: has = s->has_bg_error; c = s->bg_error; break;
+        case 6: has = s->has_sel_fg; c = s->sel_fg; break;
+        case 7: has = s->has_sel_bg; c = s->sel_bg; break;
+        default: return 0;
+    }
+    if (!has) return 0;
+    *out = c;
+    return 1;
+}
+
+void gmb_control_style_set_color(gmb_control_style_t* s, int field, gmb_cell_color_t c, int has)
+{
+    if (!s) return;
+    bool on = has != 0;
+    switch (field) {
+        case 0: s->has_fg = on; if (on) s->fg = c; break;
+        case 1: s->has_bg = on; if (on) s->bg = c; break;
+        case 2: s->has_fg_focus = on; if (on) s->fg_focus = c; break;
+        case 3: s->has_bg_focus = on; if (on) s->bg_focus = c; break;
+        case 4: s->has_fg_error = on; if (on) s->fg_error = c; break;
+        case 5: s->has_bg_error = on; if (on) s->bg_error = c; break;
+        case 6: s->has_sel_fg = on; if (on) s->sel_fg = c; break;
+        case 7: s->has_sel_bg = on; if (on) s->sel_bg = c; break;
+        default: return;
+    }
+    if (on) s->is_explicit = 1;
+}
+
+int gmb_control_style_is_explicit(const gmb_control_style_t* s) { return s ? s->is_explicit : 0; }
 
 /* Due colori di cella indistinguibili (stessi canali RGB). */
 static int col_eq(gmb_cell_color_t a, gmb_cell_color_t b)

@@ -2403,3 +2403,15 @@ con `Has` per ogni chiave: la cache `JsonObject` viene potata solo sugli id rimo
 Originali `deprecated/commonlib/http/BspSessionManager.cs` e
 `SessionStoreNative.cs` (nuovo archivio pre-modifica). Verifica: `SessionStoreCBackedTests`
 3/3 (cleanup via riflessione pota anche la cache); build standard verdi.
+
+## commonlib/tui/ — accesso colori e flag Explicit di ControlStyle nel runtime C
+
+`gmb_tui_style.c` / `gmb_tui_widgets.h`: `gmb_control_style_t` aggiunge `is_explicit`
+(impostato da `gmb_control_style_with_*` e `gmb_control_style_set_color` con has=1) e
+nuove `gmb_control_style_get_color` / `gmb_control_style_set_color` (campo 0..7) /
+`gmb_control_style_is_explicit`. `TuiControlStyle` rimuove gli switch managed su
+flag/colore e le assegnazioni `Explicit` (`Default`/`FromTheme`/`Clone`/`With*`),
+leggendo/aggiornando lo stato C. Originali in `deprecated/commonlib/tui/TuiControlStyle.cs`
+e `ControlStyleNative.cs` (nuovo archivio pre-modifica). Verifica:
+`ControlStyleCBackedTests` 3/3 (inclusi get/set proprietà ed Explicit); build standard
+verdi.

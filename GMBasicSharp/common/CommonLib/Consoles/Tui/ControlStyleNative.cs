@@ -28,6 +28,7 @@ internal static class ControlStyleNative
         public byte fill_char;
         public int role;
         public int role_aa;
+        public int is_explicit;
     }
 
     static ControlStyleNative()
@@ -70,4 +71,13 @@ internal static class ControlStyleNative
 
     [DllImport(Lib, EntryPoint = "gmb_control_style_with_fill", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void WithFill(ref CStyle s, byte fill);
+
+    [DllImport(Lib, EntryPoint = "gmb_control_style_get_color", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int GetColor(ref CStyle s, int field, out CColor c);
+
+    [DllImport(Lib, EntryPoint = "gmb_control_style_set_color", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void SetColor(ref CStyle s, int field, CColor c, int has);
+
+    [DllImport(Lib, EntryPoint = "gmb_control_style_is_explicit", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int IsExplicit(ref CStyle s);
 }
