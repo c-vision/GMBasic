@@ -131,4 +131,8 @@ char* gmb_str_abi_str_basic(double value, int is_single) {
     return gmb_sabi_take(gmb_str_basic(value));
 }
 
+char* gmb_str_abi_chr(gmb_int_t code) {
+    return gmb_sabi_take(gmb_chr(code));
+}
+
 void gmb_str_abi_free(void* p) { free(p); }

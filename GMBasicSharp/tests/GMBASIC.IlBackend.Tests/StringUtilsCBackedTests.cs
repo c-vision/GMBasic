@@ -31,6 +31,9 @@ public class StringUtilsCBackedTests
         Assert.Equal("xxx", StringUtils.Duplicate(3, 'x'));
         Assert.Equal("───", StringUtils.Duplicate(3, '─'));
         Assert.Equal("", StringUtils.Duplicate(-2, 'x'));
+        Assert.Equal("A", StringUtils.Chr(65));
+        Assert.Equal("è", StringUtils.Chr(0xE8));
+        Assert.Equal("😀", StringUtils.Chr(0x1F600));
         Assert.Equal("ababab", StringUtils.Repeat("ab", 3, null));
         Assert.Equal("ab-ab-ab", StringUtils.Repeat("ab", 3, "-"));
         Assert.Equal(" 42", StringUtils.Str(42.0));

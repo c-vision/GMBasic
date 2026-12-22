@@ -31,6 +31,8 @@ int        gmb_str_abi_endswith(const char* s, const char* suffix);
 char*      gmb_str_abi_padc(const char* s, gmb_int_t width, const char* pad);
 char*      gmb_str_abi_pad_or_truncate(const char* s, gmb_int_t length, int* status);
 char*      gmb_str_abi_str_basic(double value, int is_single);
+/* CHR$: code point Unicode -> stringa UTF-8 (kernel gmb_chr). */
+char*      gmb_str_abi_chr(gmb_int_t code);
 
 #ifdef __cplusplus
 }

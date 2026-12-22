@@ -87,6 +87,9 @@ internal static class StringUtilsNative
     [DllImport(Lib, EntryPoint = "gmb_str_abi_str_basic", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr StrBasicRaw(double value, int isSingle);
 
+    [DllImport(Lib, EntryPoint = "gmb_str_abi_chr", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr ChrRaw(long code);
+
     private static string Take(IntPtr p)
     {
         if (p == IntPtr.Zero) return string.Empty;
@@ -112,4 +115,5 @@ internal static class StringUtilsNative
     internal static string Wrap(string? text, int width, int alignment) => Take(WrapRaw(text, width, alignment));
     internal static string Padc(string? s, int width, string? pad) => Take(PadcRaw(s, width, pad));
     internal static string StrBasic(double value, bool isSingle) => Take(StrBasicRaw(value, isSingle ? 1 : 0));
+    internal static string Chr(int code) => Take(ChrRaw(code));
 }

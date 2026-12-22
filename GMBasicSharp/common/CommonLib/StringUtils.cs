@@ -59,7 +59,7 @@ public static class StringUtils
     }
 
     /// <summary>Converte un codice ASCII in carattere (CHR$).</summary>
-    public static string Chr(int charCode) => ((char)charCode).ToString();
+    public static string Chr(int charCode) => StringUtilsNative.Chr(charCode);
 
     /// <summary>Cerca una sottostringa in una stringa (INSTR). Posizione 1-based, 0 se non trovata.</summary>
     public static long Instr(string? source, string? substring, int start)

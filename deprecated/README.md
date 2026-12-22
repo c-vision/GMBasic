@@ -2260,3 +2260,11 @@ a `gmb_crypto_hash_named`; status 0 ok, 1 algoritmo sconosciuto, 2 file assente,
 mappati in `ArgumentException`/`FileNotFoundException`/`IOException`. Originali già in
 `deprecated/commonlib/crypto/CryptoUtils.cs` e `CryptoNative.cs`. Verifica:
 `CryptoCBackedTests` 6/6; build standard verdi.
+
+## commonlib/text/ — CHR$ nel runtime C (`gmb_str_abi_chr`)
+
+`StringUtils.Chr` non converte più il codice in `char` managed: nuova `gmb_str_abi_chr`
+(`gmb_string_abi.c`, `gmb_runtime_core`) delega a `gmb_chr` e ritorna UTF-8 (code point Unicode,
+inclusi > U+FFFF). Originali già in `deprecated/commonlib/text/StringUtils.cs` e
+`StringUtilsNative.cs`. Verifica: `StringUtilsCBackedTests` 2/2 (ASCII, è, emoji); build standard
+verdi.
