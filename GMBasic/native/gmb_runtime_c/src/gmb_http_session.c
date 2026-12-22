@@ -272,6 +272,50 @@ int gmb_http_session_store_cleanup(void* h)
     return removed;
 }
 
+int gmb_http_session_store_cleanup_removed(void* h, char*** ids_out, int* out_count)
+{
+    if (ids_out) *ids_out = NULL;
+    if (out_count) *out_count = 0;
+    hs_store_t* s = (hs_store_t*)h;
+    if (!s) return 0;
+    pthread_mutex_lock(&s->lock);
+    long long now = hs_now_ms();
+    int n = 0;
+    for (hs_entry_t* e = s->head; e; e = e->next)
+        if (hs_expired(s, e, now)) n++;
+    if (n == 0) { pthread_mutex_unlock(&s->lock); return 0; }
+    char** ids = (char**)calloc((size_t)n, sizeof(char*));
+    if (!ids) { pthread_mutex_unlock(&s->lock); return 0; }
+    int k = 0, removed = 0;
+    hs_entry_t** pp = &s->head;
+    while (*pp) {
+        hs_entry_t* e = *pp;
+        if (hs_expired(s, e, now)) {
+            char* dup = hs_dup(e->id);
+            if (dup && k < n) ids[k++] = dup;
+            *pp = e->next;
+            free(e->id);
+            free(e);
+            s->count--;
+            removed++;
+        } else {
+            pp = &e->next;
+        }
+    }
+    pthread_mutex_unlock(&s->lock);
+    if (ids_out) *ids_out = ids;
+    else gmb_http_session_store_cleanup_free(ids, k);
+    if (out_count) *out_count = k;
+    return removed;
+}
+
+void gmb_http_session_store_cleanup_free(char** ids, int count)
+{
+    if (!ids) return;
+    for (int i = 0; i < count; i++) free(ids[i]);
+    free(ids);
+}
+
 int gmb_http_session_store_has(void* h, const char* session_id)
 {
     hs_store_t* s = (hs_store_t*)h;

@@ -204,13 +204,23 @@ public sealed class BspSessionManager : IDisposable
     {
         var h = _store;
         if (h == IntPtr.Zero) return;
-        var removed = SessionStoreNative.Cleanup(h) > 0;
-        foreach (var id in _sessions.Keys)
+        var removed = SessionStoreNative.CleanupRemoved(h, out var idsPtr, out var n);
+        try
         {
-            if (SessionStoreNative.Has(h, id) == 0 && _sessions.TryRemove(id, out _))
-                removed = true;
+            if (removed <= 0) return;
+            for (var i = 0; i < n; i++)
+            {
+                var p = Marshal.ReadIntPtr(idsPtr, i * IntPtr.Size);
+                if (p == IntPtr.Zero) continue;
+                var id = Marshal.PtrToStringUTF8(p) ?? "";
+                if (id.Length > 0) _sessions.TryRemove(id, out _);
+            }
         }
-        if (removed) Persist();
+        finally
+        {
+            if (idsPtr != IntPtr.Zero) SessionStoreNative.CleanupFree(idsPtr, n);
+        }
+        Persist();
     }
 
     private static string DecodeCString(byte[] buf, int cap)

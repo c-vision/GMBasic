@@ -47,6 +47,12 @@ internal static class SessionStoreNative
     [DllImport(Lib, EntryPoint = "gmb_http_session_store_cleanup", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int Cleanup(IntPtr store);
 
+    [DllImport(Lib, EntryPoint = "gmb_http_session_store_cleanup_removed", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CleanupRemoved(IntPtr store, out IntPtr ids, out int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_session_store_cleanup_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void CleanupFree(IntPtr ids, int count);
+
     [DllImport(Lib, EntryPoint = "gmb_http_session_store_has", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int Has(IntPtr store, [MarshalAs(UnmanagedType.LPUTF8Str)] string? sessionId);
 

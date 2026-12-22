@@ -2393,3 +2393,13 @@ finestra, copiando/liberando il buffer C. Originali già in
 `deprecated/commonlib/numerics/Advanced.cs` e `AnalysisNative.cs` (non sovrascritti).
 Verifica: `NumericsCBackedTests` 41/41 (x/y disuguali, finestra oltre n, serie vuota);
 build standard verdi.
+
+## commonlib/http/ — elenco id rimossi di cleanup sessioni nel runtime C
+
+`gmb_http_session.c`: nuova `gmb_http_session_store_cleanup_removed` (rimuove le sessioni
+scadute e restituisce l'elenco dei loro id, con `gmb_http_session_store_cleanup_free`),
+usata da `BspSessionManager.CleanupExpired`. Rimossa la scansione managed di `_sessions`
+con `Has` per ogni chiave: la cache `JsonObject` viene potata solo sugli id rimossi dal C.
+Originali `deprecated/commonlib/http/BspSessionManager.cs` e
+`SessionStoreNative.cs` (nuovo archivio pre-modifica). Verifica: `SessionStoreCBackedTests`
+3/3 (cleanup via riflessione pota anche la cache); build standard verdi.

@@ -1,6 +1,7 @@
 // FILE: tests/GMBASIC.IlBackend.Tests/SessionStoreCBackedTests.cs
 // Verifica il ciclo di vita sessioni HTTP sul runtime C condiviso (timeout/scadenza/destroy).
 using CommonLib.Http;
+using System.Reflection;
 using Xunit;
 
 namespace Basic.IlBackend.Tests;
@@ -47,5 +48,24 @@ public class SessionStoreCBackedTests
         Assert.Null(mgr.GetSession(""));
         mgr.Destroy("");
         mgr.Destroy(id2);
+    }
+
+    [Fact]
+    public void SessionManager_Cleanup_Removed_Prunes_Cache()
+    {
+        using var mgr = new BspSessionManager(TimeSpan.FromMilliseconds(40));
+        var (id, _) = mgr.CreateSession();
+        Assert.NotNull(mgr.GetSession(id));
+        Thread.Sleep(90);
+
+        var mi = typeof(BspSessionManager).GetMethod("CleanupExpired", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(mi);
+        mi!.Invoke(mgr, [null]);
+
+        Assert.Equal(0, mgr.Count);
+        var sessionsField = typeof(BspSessionManager).GetField("_sessions", BindingFlags.Instance | BindingFlags.NonPublic);
+        var sessions = sessionsField!.GetValue(mgr);
+        var count = (int)sessions!.GetType().GetProperty("Count")!.GetValue(sessions)!;
+        Assert.Equal(0, count);
     }
 }
