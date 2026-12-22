@@ -44,6 +44,7 @@ internal static class GfxWmNative
     [DllImport(Lib)] public static extern void gmb_window_manager_minimize(IntPtr m, int id);
     [DllImport(Lib)] public static extern void gmb_window_manager_unminimize(IntPtr m, int id);
     [DllImport(Lib)] public static extern void gmb_window_manager_restore(IntPtr m, int id);
+    [DllImport(Lib)] public static extern int gmb_window_manager_restore_if_minimized(IntPtr m, int id);
     [DllImport(Lib)] public static extern int gmb_window_manager_is_dragging(IntPtr m);
     [DllImport(Lib)] public static extern int gmb_window_manager_is_resizing(IntPtr m);
     [DllImport(Lib)] public static extern void gmb_window_manager_start_drag(IntPtr m, int id, int x, int y);

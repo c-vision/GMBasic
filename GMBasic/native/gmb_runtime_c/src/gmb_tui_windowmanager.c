@@ -189,6 +189,13 @@ void gmb_window_manager_restore(gmb_window_manager_t* m, int id)
     w->minimized = false;
     w->rect = w->restore_rect;
 }
+int gmb_window_manager_restore_if_minimized(gmb_window_manager_t* m, int id)
+{
+    gmb_managed_window_t* w = gmb_window_manager_get(m, id);
+    if (!w || !w->minimized) return 0;
+    gmb_window_manager_restore(m, id);
+    return 1;
+}
 void gmb_window_manager_maximize(gmb_window_manager_t* m, int id)
 {
     gmb_managed_window_t* w = gmb_window_manager_get(m, id);

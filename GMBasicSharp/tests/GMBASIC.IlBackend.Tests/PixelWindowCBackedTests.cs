@@ -95,6 +95,26 @@ public class PixelWindowCBackedTests
     }
 
     [Fact]
+    public void Restore_If_Minimized_Sul_C()
+    {
+        var wm = new GfxWindowManager();
+        var id = wm.AddWindow("restpx", "RestPx", 10, 10, 100, 80);
+        Assert.True(id > 0);
+        try
+        {
+            wm.Restore(id);
+            Assert.NotEqual(GfxWindowState.Minimized, wm.Get(id)!.State);
+            wm.Minimize(id);
+            Assert.Equal(GfxWindowState.Minimized, wm.Get(id)!.State);
+            wm.Restore(id);
+            Assert.NotEqual(GfxWindowState.Minimized, wm.Get(id)!.State);
+            wm.Restore(id);
+            Assert.NotEqual(GfxWindowState.Minimized, wm.Get(id)!.State);
+        }
+        finally { wm.Close(id); }
+    }
+
+    [Fact]
     public void Desktop_Clamp_Sul_C()
     {
         var wm = new GfxWindowManager();

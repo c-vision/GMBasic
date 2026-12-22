@@ -85,6 +85,7 @@ public static class ClipperWmNative
     [DllImport(Lib)] public static extern int gmb_window_manager_select(IntPtr m, int id);
     [DllImport(Lib)] public static extern void gmb_window_manager_minimize(IntPtr m, int id);
     [DllImport(Lib)] public static extern void gmb_window_manager_restore(IntPtr m, int id);
+    [DllImport(Lib)] public static extern int gmb_window_manager_restore_if_minimized(IntPtr m, int id);
     [DllImport(Lib)] public static extern void gmb_window_manager_unminimize(IntPtr m, int id);
     [DllImport(Lib)] public static extern void gmb_window_manager_maximize_toggle(IntPtr m, int id);
     [DllImport(Lib)] public static extern void gmb_window_manager_start_drag(IntPtr m, int id, int x, int y);

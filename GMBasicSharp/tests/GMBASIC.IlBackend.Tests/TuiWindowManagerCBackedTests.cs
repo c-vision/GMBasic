@@ -211,6 +211,26 @@ public class TuiWindowManagerCBackedTests
     }
 
     [Fact]
+    public void Restore_If_Minimized_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id = wm.AddWindow("Rest", new ScreenRect(1, 1, 20, 8));
+        Assert.True(id > 0);
+        try
+        {
+            wm.Restore(id);
+            Assert.False(wm.IsMinimized(id));
+            wm.Minimize(id);
+            Assert.True(wm.IsMinimized(id));
+            wm.Restore(id);
+            Assert.False(wm.IsMinimized(id));
+            wm.Restore(id);
+            Assert.False(wm.IsMinimized(id));
+        }
+        finally { wm.Close(id); }
+    }
+
+    [Fact]
     public void Desktop_Clamp_Sul_C()
     {
         var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));

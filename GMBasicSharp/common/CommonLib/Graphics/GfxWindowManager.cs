@@ -328,9 +328,7 @@ public sealed class GfxWindowManager
 
     public void Restore(int id)
     {
-        var w = Get(id);
-        if (w is null || w.State != GfxWindowState.Minimized) return;
-        GfxWmNative.gmb_window_manager_restore(M, id);
+        if (GfxWmNative.gmb_window_manager_restore_if_minimized(M, id) == 0) return;
         GfxWmNative.gmb_window_manager_unminimize(M, id);
         Raise(id);
     }

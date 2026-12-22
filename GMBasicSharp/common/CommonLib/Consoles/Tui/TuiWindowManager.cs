@@ -596,9 +596,7 @@ public class WindowManager
 
     public void Restore(int id)
     {
-        if (Get(id) is not { } w) return;
-        if (!w.Minimized) return;
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_restore(_c, id);
+        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_restore_if_minimized(_c, id) == 0) return;
         OnWindowStateChanged(Args(id));
         OnWindowRestored(Args(id));
     }

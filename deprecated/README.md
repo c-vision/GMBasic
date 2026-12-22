@@ -2268,3 +2268,13 @@ mappati in `ArgumentException`/`FileNotFoundException`/`IOException`. Originali 
 inclusi > U+FFFF). Originali già in `deprecated/commonlib/text/StringUtils.cs` e
 `StringUtilsNative.cs`. Verifica: `StringUtilsCBackedTests` 2/2 (ASCII, è, emoji); build standard
 verdi.
+
+## commonlib/tui e graphics/ — restore-if-minimized nel runtime C
+
+Nuova `gmb_window_manager_restore_if_minimized` (`gmb_tui_windowmanager.c`): ripristina solo se
+la finestra esiste ed è minimizzata, ritornando `1` se ha agito. `GfxWindowManager.Restore` e
+`TuiWindowManager.Restore` non pre-controllano più `Get`/`State`/`Minimized` in managed; il primo
+chiama poi `unminimize` + `Raise`, il secondo emette gli eventi di stato/restore. Originali già
+in `deprecated/commonlib/graphics/GfxWindowManager.cs` e `tui/TuiWindowManager.cs` (bridge
+`GfxWmNative.cs`/`ClipperWmNative.cs`). Verifica: `TuiWindowManagerCBackedTests` +
+`PixelWindowCBackedTests` 11/11; build standard verdi.

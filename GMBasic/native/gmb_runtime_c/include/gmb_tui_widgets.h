@@ -1690,6 +1690,8 @@ void gmb_window_manager_move_to(gmb_window_manager_t* m, int id, int x, int y);
 void gmb_window_manager_resize_by(gmb_window_manager_t* m, int id, int dw, int dh);
 void gmb_window_manager_minimize(gmb_window_manager_t* m, int id);
 void gmb_window_manager_restore(gmb_window_manager_t* m, int id);
+/* Ripristina solo se la finestra esiste ed e' minimizzata (1 fatto, 0 no-op). */
+int  gmb_window_manager_restore_if_minimized(gmb_window_manager_t* m, int id);
 /* Istanza statica del window manager (condivisa da WINDOW DEFINE/ACTION e dal
  * backend C99) — inizializzata lazy. */
 gmb_window_manager_t* gmb_window_manager_static(void);
