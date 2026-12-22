@@ -340,11 +340,7 @@ public sealed class GfxWindowManager
     public void EndDrag() => GfxWmNative.gmb_window_manager_end_drag(M);
 
     public void StartResize(int id, int x, int y, string edge)
-    {
-        var w = Get(id);
-        if (w is null || !w.Resizable || w.State != GfxWindowState.Floating) return;
-        GfxWmNative.StartResize(M, id, x, y, edge);
-    }
+        => GfxWmNative.StartResizeChecked(M, id, x, y, edge, requireResizable: true);
 
     public void UpdateResize(int x, int y) => GfxWmNative.gmb_window_manager_update_resize(M, x, y);
     public void EndResize() => GfxWmNative.gmb_window_manager_end_resize(M);

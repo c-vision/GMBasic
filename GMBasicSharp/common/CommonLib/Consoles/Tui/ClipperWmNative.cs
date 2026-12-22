@@ -102,6 +102,13 @@ public static class ClipperWmNative
         try { return gmb_window_manager_start_resize(m, id, x, y, e); } finally { Free(e); }
     }
 
+    [DllImport(Lib)] private static extern int gmb_window_manager_start_resize_checked(IntPtr m, int id, int x, int y, IntPtr edges, int requireResizable);
+    public static int StartResizeChecked(IntPtr m, int id, int x, int y, string? edges, bool requireResizable)
+    {
+        var e = A(edges);
+        try { return gmb_window_manager_start_resize_checked(m, id, x, y, e, requireResizable ? 1 : 0); } finally { Free(e); }
+    }
+
     private static IntPtr A(string? s) => s is null ? IntPtr.Zero : Marshal.StringToHGlobalAnsi(s);
     private static void Free(IntPtr p) { if (p != IntPtr.Zero) Marshal.FreeHGlobal(p); }
 

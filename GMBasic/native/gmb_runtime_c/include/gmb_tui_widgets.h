@@ -1722,6 +1722,9 @@ bool gmb_window_manager_update_drag(gmb_window_manager_t* m, int x, int y);
 int  gmb_window_manager_end_drag(gmb_window_manager_t* m);
 int  gmb_window_manager_window_at_titlebar(gmb_window_manager_t* m, int x, int y);
 bool gmb_window_manager_start_resize(gmb_window_manager_t* m, int id, int x, int y, const char* edges);
+/* Avvia il resize solo se FLOATING e (se require_resizable) resizable; 1 avviato. */
+int  gmb_window_manager_start_resize_checked(gmb_window_manager_t* m, int id, int x, int y,
+                                             const char* edges, int require_resizable);
 bool gmb_window_manager_update_resize(gmb_window_manager_t* m, int x, int y);
 void gmb_window_manager_end_resize(gmb_window_manager_t* m);
 void gmb_window_manager_control_action(gmb_window_manager_t* m, int id, int ctrl);

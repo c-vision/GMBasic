@@ -488,6 +488,15 @@ bool gmb_window_manager_start_resize(gmb_window_manager_t* m, int id, int x, int
     m->resize_ow = w->rect.w; m->resize_oh = w->rect.h;
     return true;
 }
+int gmb_window_manager_start_resize_checked(gmb_window_manager_t* m, int id, int x, int y,
+                                            const char* edges, int require_resizable)
+{
+    gmb_managed_window_t* w = gmb_window_manager_get(m, id);
+    if (!w || w->state != GMB_WSTATE_FLOATING) return 0;
+    if (require_resizable && !w->resizable) return 0;
+    return gmb_window_manager_start_resize(m, id, x, y, edges);
+}
+
 bool gmb_window_manager_update_resize(gmb_window_manager_t* m, int x, int y)
 {
     gmb_managed_window_t* w = gmb_window_manager_get(m, m->resize_id);

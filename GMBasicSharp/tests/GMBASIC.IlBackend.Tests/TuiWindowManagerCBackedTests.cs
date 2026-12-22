@@ -211,6 +211,23 @@ public class TuiWindowManagerCBackedTests
     }
 
     [Fact]
+    public void StartResize_Checked_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id = wm.AddWindow("Res", new ScreenRect(1, 1, 20, 8));
+        Assert.True(id > 0);
+        try
+        {
+            Assert.False(wm.StartResize(id, 1, 1, "z"));
+            Assert.True(wm.StartResize(id, 1, 1, "e"));
+            wm.EndResize();
+            wm.Minimize(id);
+            Assert.False(wm.StartResize(id, 1, 1, "e"));
+        }
+        finally { wm.Close(id); }
+    }
+
+    [Fact]
     public void Restore_If_Minimized_Sul_C()
     {
         var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));

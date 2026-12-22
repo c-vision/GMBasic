@@ -2278,3 +2278,13 @@ chiama poi `unminimize` + `Raise`, il secondo emette gli eventi di stato/restore
 in `deprecated/commonlib/graphics/GfxWindowManager.cs` e `tui/TuiWindowManager.cs` (bridge
 `GfxWmNative.cs`/`ClipperWmNative.cs`). Verifica: `TuiWindowManagerCBackedTests` +
 `PixelWindowCBackedTests` 11/11; build standard verdi.
+
+## commonlib/tui e graphics/ — StartResize condizionato nel runtime C
+
+Nuova `gmb_window_manager_start_resize_checked` (`gmb_tui_windowmanager.c`): avvia il resize
+solo se la finestra è `FLOATING` e, quando richiesto, `resizable`; ritorna 1 se avviato.
+`GfxWindowManager.StartResize` (`requireResizable: true`) e `TuiWindowManager.StartResize`
+(`requireResizable: false`) rimuovono i pre-check `Get`/`Resizable`/`State` managed. Originali
+già in `deprecated/commonlib/graphics/GfxWindowManager.cs` e `tui/TuiWindowManager.cs` (bridge
+`GfxWmNative.cs`/`ClipperWmNative.cs`). Verifica: `TuiWindowManagerCBackedTests` +
+`PixelWindowCBackedTests` 12/12; build standard verdi.

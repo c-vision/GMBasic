@@ -162,6 +162,10 @@ internal static class GfxWmNative
     public static int StartResize(IntPtr m, int id, int x, int y, string? edges)
     { var e = A(edges); try { return gmb_window_manager_start_resize(m, id, x, y, e); } finally { F(e); } }
 
+    [DllImport(Lib)] private static extern int gmb_window_manager_start_resize_checked(IntPtr m, int id, int x, int y, IntPtr edges, int requireResizable);
+    public static int StartResizeChecked(IntPtr m, int id, int x, int y, string? edges, bool requireResizable)
+    { var e = A(edges); try { return gmb_window_manager_start_resize_checked(m, id, x, y, e, requireResizable ? 1 : 0); } finally { F(e); } }
+
     public static void PixelAppendLine(IntPtr w, string? line, int charH)
     { var p = A(line); try { gmb_managed_window_pixel_append_line(w, p, charH); } finally { F(p); } }
 

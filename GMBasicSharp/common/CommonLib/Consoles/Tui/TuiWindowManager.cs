@@ -650,10 +650,7 @@ public class WindowManager
     }
 
     public bool StartResize(int id, int x, int y, string edge)
-    {
-        if (Get(id) is not { State: WindowState.Floating }) return false;
-        return CommonLib.Consoles.Tui.ClipperWmNative.StartResize(_c, id, x, y, edge ?? "") != 0;
-    }
+        => CommonLib.Consoles.Tui.ClipperWmNative.StartResizeChecked(_c, id, x, y, edge, requireResizable: false) != 0;
 
     public bool UpdateResize(int x, int y)
     {
