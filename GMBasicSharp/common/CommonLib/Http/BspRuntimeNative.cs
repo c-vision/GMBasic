@@ -39,21 +39,21 @@ internal static class BspRuntimeNative
     private static extern int p_page_fresh([MarshalAs(UnmanagedType.LPUTF8Str)] string path, long sourceTicks,
         [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 3)] IntPtr[]? deps, int ndeps);
 
-    [DllImport(Lib, EntryPoint = "gmb_bsp_rc_source_ticks", CallingConvention = CallingConvention.Cdecl)]
-    private static extern long p_source_ticks([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
-        [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] IntPtr[]? deps, int ndeps, long fallbackTicks);
+    [DllImport(Lib, EntryPoint = "gmb_bsp_rc_source_ticks_now", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long p_source_ticks_now([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] IntPtr[]? deps, int ndeps);
 
-    internal static long SourceTicks(string path, string[]? deps, long fallbackTicks)
+    internal static long SourceTicks(string path, string[]? deps)
     {
         if (deps is null || deps.Length == 0)
-            return p_source_ticks(path, null, 0, fallbackTicks);
+            return p_source_ticks_now(path, null, 0);
         var ptrs = new IntPtr[deps.Length];
         try
         {
             for (var i = 0; i < deps.Length; i++)
                 if (!string.IsNullOrEmpty(deps[i]))
                     ptrs[i] = Marshal.StringToCoTaskMemUTF8(deps[i]);
-            return p_source_ticks(path, ptrs, ptrs.Length, fallbackTicks);
+            return p_source_ticks_now(path, ptrs, ptrs.Length);
         }
         finally
         {
@@ -104,9 +104,11 @@ internal static class BspRuntimeNative
     [DllImport(Lib, EntryPoint = "gmb_bsp_engine_pages_set", CallingConvention = CallingConvention.Cdecl)]
     private static extern void p_engine_pages_set([MarshalAs(UnmanagedType.LPUTF8Str)] string? csv);
 
-    [DllImport(Lib, EntryPoint = "gmb_bsp_engine_pages_use", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int p_engine_pages_use([MarshalAs(UnmanagedType.LPUTF8Str)] string? pageFilePath);
+    [DllImport(Lib, EntryPoint = "gmb_bsp_engine_use_with_pref", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_engine_use_with_pref(int preferC,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? pageFilePath);
 
     internal static void SetEngineCPages(string? list) => p_engine_pages_set(list);
-    internal static bool UseCEngine(string? pageFilePath) => p_engine_pages_use(pageFilePath) != 0;
+    internal static bool UseCEngine(string? pageFilePath, bool preferC)
+        => p_engine_use_with_pref(preferC ? 1 : 0, pageFilePath) != 0;
 }

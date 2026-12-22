@@ -211,6 +211,28 @@ long long gmb_bsp_rc_source_ticks(const char* path, const char* const* deps, int
     return newest;
 }
 
+static long long bsp_now_ticks_utc(void)
+{
+#if defined(_WIN32) || defined(_WIN64)
+    FILETIME ft;
+    GetSystemTimeAsFileTime(&ft);
+    ULARGE_INTEGER u;
+    u.LowPart = ft.dwLowDateTime;
+    u.HighPart = ft.dwHighDateTime;
+    return (long long)u.QuadPart + 504911232000000000LL;
+#else
+    struct timespec ts;
+    if (clock_gettime(CLOCK_REALTIME, &ts) == 0)
+        return ((long long)ts.tv_sec + 62135596800LL) * 10000000LL + (long long)(ts.tv_nsec / 100L);
+    return ((long long)time(NULL) + 62135596800LL) * 10000000LL;
+#endif
+}
+
+long long gmb_bsp_rc_source_ticks_now(const char* path, const char* const* deps, int ndeps)
+{
+    return gmb_bsp_rc_source_ticks(path, deps, ndeps, bsp_now_ticks_utc());
+}
+
 /* ── Pagine da servire con il motore C (CommonLib.Http.BspRuntime) ─────────────────────── */
 static char** g_engine_pages = NULL;
 static size_t g_engine_page_count = 0;
@@ -307,4 +329,10 @@ int gmb_bsp_engine_pages_use(const char* page_file_path)
     }
     pthread_mutex_unlock(&g_engine_lock);
     return found;
+}
+
+int gmb_bsp_engine_use_with_pref(int prefer_c, const char* page_file_path)
+{
+    if (prefer_c) return 1;
+    return gmb_bsp_engine_pages_use(page_file_path);
 }

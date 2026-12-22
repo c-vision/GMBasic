@@ -2436,3 +2436,13 @@ nuova funzione, rimuovendo switch e la sequenza `restore_if_minimized`/`unminimi
 managed. Originali già in `deprecated/commonlib/graphics/GfxWindowManager.cs` e
 `GfxWmNative.cs` (non sovrascritti). Verifica: `PixelWindowCBackedTests` 5/5 (tutti gli
 stati + restore con focus); build standard verdi.
+
+## commonlib/http/ — preferenza motore C e fallback orario SourceTicks di BspRuntime nel C
+
+`gmb_bsp_cache_abi.c`: nuova `gmb_bsp_engine_use_with_pref` (preferenza globale
+`EnginePreference == C` oppure elenco per pagina, tutto in C) e
+`gmb_bsp_rc_source_ticks_now` (fallback ora UTC in tick .NET calcolato nel C con
+CLOCK_REALTIME/FILETIME). `BspRuntime.UseCEngine` delega la policy di preferenza e
+`BspRuntime.CacheStore` non passa più `DateTime.UtcNow.Ticks` a `SourceTicks`. Originali
+già in `deprecated/commonlib/http/BspRuntime.cs` e `BspRuntimeNative.cs` (non sovrascritti).
+Verifica: `BspRuntimeCBackedTests` 4/4; build standard verdi.

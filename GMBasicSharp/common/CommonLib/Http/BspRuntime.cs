@@ -65,7 +65,7 @@ public static class BspRuntime
             // l'entry appena creata → ricompilazione a ogni richiesta (e il chiamante che
             // ricontrollava la cache trovava null → "0 opcodes").
             var newest = new DateTime(
-                BspRuntimeNative.SourceTicks(path, dependencies, DateTime.UtcNow.Ticks), DateTimeKind.Utc);
+                BspRuntimeNative.SourceTicks(path, dependencies), DateTimeKind.Utc);
             _pageCache[path] = new CachedPage(pcode, constants, lines, globalCount, DateTime.UtcNow,
                 newest, globalNameSlots, entryPoint, dependencies);
             // Una ricompilazione invalida la resa memoizzata di quella pagina.
@@ -95,10 +95,7 @@ public static class BspRuntime
 
     /// <summary>True se la pagina va servita dal motore C (preferenza globale o elenco per pagina).</summary>
     public static bool UseCEngine(string pageFilePath)
-    {
-        if (EnginePreference == BspEngine.C) return true;
-        return BspRuntimeNative.UseCEngine(pageFilePath);
-    }
+        => BspRuntimeNative.UseCEngine(pageFilePath, EnginePreference == BspEngine.C);
 
     public static byte[]? RenderGet(string key)
         => BspRuntimeNative.RenderGet(key, RenderCacheTtlMs);
