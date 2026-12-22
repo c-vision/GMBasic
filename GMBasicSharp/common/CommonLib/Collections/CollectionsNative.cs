@@ -190,8 +190,8 @@ internal static class CollectionsNative
     [DllImport(Lib, EntryPoint = "gmb_colf_ring_clear", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void RingClear(long h);
 
-    [DllImport(Lib, EntryPoint = "gmb_colf_ring_enqueue", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern int RingEnqueue(long h, double token);
+    [DllImport(Lib, EntryPoint = "gmb_colf_ring_enqueue_evicted", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int RingEnqueueEvicted(long h, double token, out double evicted);
 
     [DllImport(Lib, EntryPoint = "gmb_colf_ring_dequeue", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int RingDequeue(long h, out double token);

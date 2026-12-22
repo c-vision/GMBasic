@@ -2467,3 +2467,14 @@ non converte più `TimeSpan` in secondi né applica il sentinella `-1` managed.
 Originali in `deprecated/commonlib/collections/Cache.cs` e `CollectionsNative.cs`
 (nuovo archivio pre-modifica). Verifica: `CollectionsCBackedTests` 13/13 (incluso TTL
 positivo che scade); build standard verdi.
+
+## commonlib/collections/ — eviction token del ring buffer e clock ms della Cache nel C
+
+`gmb_collections_flat.c`: nuova `gmb_colf_ring_enqueue_evicted` (se pieno restituisce il
+token più vecchio sovrascritto e accoda il nuovo; 0 senza eviction). `CircularQueue.Enqueue`
+rimuove il pre-check managed `Capacity/Count/RingPeek` e usa l'esito C per rimuovere il
+valore dalla mappa token→T. In `gmb_collections.c` `cache_now_epoch` usa ora
+`clock_gettime(CLOCK_REALTIME)` / `FILETIME` (precisione sub-secondo) invece di
+`time(NULL)` intero, rendendo stabile la scadenza TTL in `Cache.Set`. Originali in
+`deprecated/commonlib/collections/CircularQueue.cs` e `CollectionsNative.cs`. Verifica:
+`CollectionsCBackedTests` 13/13 (inclusi eviction ring e TTL); build standard verdi.

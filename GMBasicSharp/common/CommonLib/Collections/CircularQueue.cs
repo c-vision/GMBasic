@@ -36,12 +36,10 @@ public class CircularQueue<T> : IEnumerable<T>
 
     public void Enqueue(T item)
     {
-        var cap = Capacity;
-        if (cap > 0 && Count == cap && CollectionsNative.RingPeek(_handle, out var oldest) != 0)
-            _values.Remove(oldest);
         var token = (double)_nextToken++;
         _values[token] = item;
-        CollectionsNative.RingEnqueue(_handle, token);
+        if (CollectionsNative.RingEnqueueEvicted(_handle, token, out var evicted) != 0)
+            _values.Remove(evicted);
     }
 
     public T Dequeue()

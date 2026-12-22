@@ -84,6 +84,7 @@ int64_t gmb_colf_ring_create(int capacity);
 void    gmb_colf_ring_free(int64_t h);
 void    gmb_colf_ring_clear(int64_t h);
 int     gmb_colf_ring_enqueue(int64_t h, double token);
+int     gmb_colf_ring_enqueue_evicted(int64_t h, double token, double* out_evicted);
 int     gmb_colf_ring_dequeue(int64_t h, double* out_token);
 int     gmb_colf_ring_peek(int64_t h, double* out_token);
 int     gmb_colf_ring_get(int64_t h, int idx, double* out_token);

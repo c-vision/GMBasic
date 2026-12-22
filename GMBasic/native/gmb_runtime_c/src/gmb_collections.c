@@ -1532,8 +1532,19 @@ gmb_val_t gmb_coll_heap_extract(int64_t h)
  * scadute sono invisibili a Get/TryGet/ContainsKey/Keys/Values/Count. */
 static double cache_now_epoch(void)
 {
-    time_t t = time(NULL);
-    return (double)t;
+#if defined(_WIN32) || defined(_WIN64)
+    FILETIME ft;
+    GetSystemTimeAsFileTime(&ft);
+    ULARGE_INTEGER u;
+    u.LowPart = ft.dwLowDateTime;
+    u.HighPart = ft.dwHighDateTime;
+    return ((double)u.QuadPart - 116444736000000000.0) / 10000000.0;
+#else
+    struct timespec ts;
+    if (clock_gettime(CLOCK_REALTIME, &ts) == 0)
+        return (double)ts.tv_sec + (double)ts.tv_nsec / 1000000000.0;
+    return (double)time(NULL);
+#endif
 }
 
 static double cache_expiry(double ttl_seconds)

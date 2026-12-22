@@ -243,6 +243,26 @@ int gmb_colf_ring_enqueue(int64_t h, double token)
     return gmb_coll_enqueue(h, gmb_make_val_double(token));
 }
 
+/* Enqueue con policy CommonLib: se il ring e' pieno restituisce 1 e scrive in out_evicted
+ * il token del piu' vecchio (sovrascritto contestualmente); 0 se non c'e' stata eviction. */
+int gmb_colf_ring_enqueue_evicted(int64_t h, double token, double* out_evicted)
+{
+    if (out_evicted) *out_evicted = 0.0;
+    int evicted = 0;
+    if (out_evicted)
+    {
+        double oldest = 0.0;
+        if (gmb_coll_capacity(h) > 0 && gmb_coll_count(h) == gmb_coll_capacity(h)
+            && gmb_colf_ring_peek(h, &oldest))
+        {
+            *out_evicted = oldest;
+            evicted = 1;
+        }
+    }
+    gmb_coll_enqueue(h, gmb_make_val_double(token));
+    return evicted;
+}
+
 static int gmb_colf_ring_take_val(gmb_val_t v, double* out_token)
 {
     if (v.kind != GMB_TYPE_DOUBLE && v.kind != GMB_TYPE_INT) return 0;
