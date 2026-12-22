@@ -127,8 +127,8 @@ public static class BspC
                 _setStateHook?.Invoke(Marshal.GetFunctionPointerForDelegate(StateCallback), IntPtr.Zero);
                 if (NativeLibrary.TryGetExport(_handle, "gmb_bsp_shared_set_concurrent_pages", out var setPages))
                     _setConcurrentPages = Marshal.GetDelegateForFunctionPointer<SetConcurrentPagesFn>(setPages);
-                if (!string.IsNullOrEmpty(_concurrentPages) && _setConcurrentPages is not null)
-                    ApplyConcurrentPages(_concurrentPages);
+                if (_setConcurrentPages is not null)
+                    ApplyConcurrentPages(_concurrentPages ?? "");
                 _available = true;
             }
             catch

@@ -99,7 +99,6 @@ public static class ProgramBundle
             if (FileSystemUtilsNative.FileExists(manifestSrc))
             {
                 var settingsDst = Path.Combine(outputDir, "settings");
-                Directory.CreateDirectory(settingsDst);
                 manifestDst = Path.Combine(settingsDst, "brains-manifest.json");
                 CopyIfNewer(manifestSrc, manifestDst, written, log);
             }
@@ -190,7 +189,6 @@ public static class ProgramBundle
                     if (name != "providers.json") log?.Invoke($"[bundle] config '{name}' non trovato (né in app/config né in shared/settings)");
                     continue;
                 }
-                Directory.CreateDirectory(cfgDst);
                 CopyIfNewer(src, Path.Combine(cfgDst, name), written, null);
             }
         }

@@ -2161,3 +2161,12 @@ Verifica: `CompressionCBackedTests` 2/2; build standard verdi.
 `gmb_envfile_set_value` (`gmb_envfile_abi.c`, `gmb_runtime_core`) crea la cartella padre del
 file `.env` con mkdir -p prima di scrivere. Originale già in `deprecated/commonlib/env/EnvFile.cs`.
 Verifica: `EnvFileCBackedTests` 1/1 (include path annidato); build standard verdi.
+
+## commonlib/bundle e http/ — cartelle ridondanti ProgramBundle e guardia BspC
+
+`ProgramBundle.CopyNextTo` non crea più `settings/` e `config/` in managed: `CopyIfNewer`
+(`gmb_fsabi_copy_if_newer` in `gmb_fs_abi.c`) crea già la cartella padre della destinazione.
+`BspC.EnsureProbe` applica sempre `_concurrentPages` (anche vuoto) quando il simbolo esiste:
+`gmb_bsp_shared_set_concurrent_pages` tratta vuoto come reset. Originali già in
+`deprecated/commonlib/bundle/ProgramBundle.cs`; nuovo archivio `http/BspC.cs`. Verifica:
+`ProgramBundleCBackedTests` + `BspRuntimeCBackedTests` 9/9; build standard verdi.
