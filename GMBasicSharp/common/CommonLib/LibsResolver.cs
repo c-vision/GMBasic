@@ -193,7 +193,7 @@ public static class LibsResolver
         var json = await http.GetStringAsync(ManifestUrl, ct).ConfigureAwait(false);
         var man = JsonSerializer.Deserialize<LibsManifest>(json)
                   ?? throw new LibsResolutionException($"indice non valido: {ManifestUrl}");
-        Directory.CreateDirectory(CacheRoot);
+        EnsureDir(CacheRoot);
         File.WriteAllText(cached, json);
         return man;
     }
@@ -295,6 +295,12 @@ public static class LibsResolver
     private static string CachePath(string rid, string name)
         => Path.Combine(CacheDir(rid), name.Replace('/', Path.DirectorySeparatorChar));
 
+    private static void EnsureDir(string dir)
+    {
+        if (!FileSystemUtilsNative.MkdirP(dir))
+            throw new IOException($"Impossibile creare la directory: {dir}");
+    }
+
     /// <summary>Scarica UN file dal suo URL (modello per-file), verifica lo sha256 e lo mette in
     /// cache in modo atomico (<c>.part</c> → rename). Un file per richiesta: nessun archivio.</summary>
     private static async Task<int> InstallFileAsync(string name, LibsManifestFile f, string rid,
@@ -303,7 +309,7 @@ public static class LibsResolver
         if (string.IsNullOrEmpty(f.Url))
             throw new LibsResolutionException($"'{name}': URL assente nell'indice");
         var dest = CachePath(rid, name);
-        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+        EnsureDir(Path.GetDirectoryName(dest)!);
         var tmp = dest + ".part";
         try
         {
@@ -349,7 +355,7 @@ public static class LibsResolver
         }
 
         // non indicizzato: importo dal checkout legacy (una volta), mai silenziosamente assente
-        Directory.CreateDirectory(CacheDir(rid));
+        EnsureDir(CacheDir(rid));
         var tried = new List<string>();
         foreach (var dir in LegacyDirs(rid))
         {
@@ -375,7 +381,7 @@ public static class LibsResolver
             throw new LibsResolutionException($"gruppo '{group}': URL mancante per il RID '{rid}'");
 
         var downloads = Path.Combine(CacheRoot, ".downloads");
-        Directory.CreateDirectory(downloads);
+        EnsureDir(downloads);
         var archive = Path.Combine(downloads, string.IsNullOrEmpty(gr.Archive) ? $"{group}.zip" : gr.Archive);
         var reused = FileSystemUtilsNative.FileExists(archive) && ArchiveFetcher.VerifySha256(archive, gr.Sha256);
 
@@ -410,14 +416,14 @@ public static class LibsResolver
         else log?.Invoke($"[libs] archivio '{group}' già scaricato e verificato: {archive}");
 
         var dir = CacheDir(rid);
-        Directory.CreateDirectory(dir);
+        EnsureDir(dir);
         var installed = 0;
         foreach (var name in wanted)
         {
             ct.ThrowIfCancellationRequested();
             var rel = name.Replace('/', '/');
             var dest = CachePath(rid, name);
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            EnsureDir(Path.GetDirectoryName(dest)!);
             var tmp = dest + ".part";
             if (LibsResolverNative.ExtractEntry(archive, rel, gr.ExtractRoot ?? "", tmp) == 0)
                 throw new LibsResolutionException(

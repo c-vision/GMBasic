@@ -2190,3 +2190,11 @@ Nuova `gmb_fsabi_mkdir_p` (`gmb_fs_abi.c`, `gmb_runtime_core`) con wrapper
 `Directory.CreateDirectory` managed. Originali già in `deprecated/commonlib/FileSystemUtils.cs`,
 `deprecated/commonlib/bundle/ProgramBundle.cs`; nuovo archivio `FileSystemUtilsNative.cs`.
 Verifica: `FileSystemUtilsCBackedTests` + `ProgramBundleCBackedTests` 8/8; build standard verdi.
+
+## commonlib/libs/ — directory di cache LibsResolver con mkdir -p C
+
+`LibsResolver` non usa più `Directory.CreateDirectory` in managed: i punti di preparazione
+della cache (`CacheRoot`, directory della libreria, `.downloads`, cache RID ed entry) passano
+da `EnsureDir` su `FileSystemUtilsNative.MkdirP` (`gmb_fsabi_mkdir_p`). Originale già in
+`deprecated/commonlib/libs/LibsResolver.cs`. Verifica: `LibsResolverCBackedTests` 2/2; build
+standard verdi.
