@@ -362,44 +362,40 @@ public static class FileReadWriteUtils
 
     /// <summary>READSECTION come OGGETTO sezione (parità canone VM/C): ritorna un
     /// Dictionary&lt;string,object?&gt; chiave→valore della sezione (formato JSON/JSONC o INI).
-    /// Parsing/coercizione nel runtime C (`gmb_ini_section_to_dict_val`); qui la conversione
-    /// del JSON canonico nei tipi managed (long/double/-1.0/0.0/string/dict/list).</summary>
+    /// Parsing, coercizione e mapping bool→-1/0 vivono nel runtime C
+    /// (`gmb_ini_abi_section_object_entries`); qui solo la costruzione della mappa managed.</summary>
     public static System.Collections.Generic.Dictionary<string, object?> ReadSectionObject(string file, string section) {
         var result = new System.Collections.Generic.Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         try {
-            if (FileReadWriteNative.SectionObjectJson(file, section, out var p, out var status) != 0 || p == IntPtr.Zero)
-            { _lastFileError = status == 0 ? 1 : status; return result; }
-            string json;
-            try { json = Marshal.PtrToStringUTF8(p) ?? "{}"; }
-            finally { FileReadWriteNative.Free(p); }
-            using var doc = System.Text.Json.JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object)
-                foreach (var prop in doc.RootElement.EnumerateObject())
-                    result[prop.Name] = JsonElementToValue(prop.Value);
+            if (FileReadWriteNative.SectionObjectEntries(file, section, out var entries, out var count, out var status) == 0)
+            {
+                _lastFileError = status == 0 ? 1 : status;
+                return result;
+            }
+            try
+            {
+                var size = Marshal.SizeOf<FileReadWriteNative.IniEntry>();
+                for (var i = 0; i < count; i++)
+                {
+                    var e = Marshal.PtrToStructure<FileReadWriteNative.IniEntry>(
+                        IntPtr.Add(entries, i * size));
+                    var key = e.Key == IntPtr.Zero ? string.Empty
+                        : Marshal.PtrToStringUTF8(e.Key) ?? string.Empty;
+                    object? value = e.Kind switch
+                    {
+                        1 => e.I,
+                        2 => e.D,
+                        3 => e.S == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(e.S) ?? string.Empty,
+                        4 => e.I != 0 ? -1.0 : 0.0,
+                        _ => null,
+                    };
+                    result[key] = value;
+                }
+            }
+            finally { FileReadWriteNative.FreeEntries(entries, count); }
             _lastFileError = 0;
         } catch { _lastFileError = 1; }
         return result;
-    }
-
-    private static object? JsonElementToValue(System.Text.Json.JsonElement el)
-    {
-        switch (el.ValueKind)
-        {
-            case System.Text.Json.JsonValueKind.Object:
-                var o = new System.Collections.Generic.Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-                foreach (var p in el.EnumerateObject()) o[p.Name] = JsonElementToValue(p.Value);
-                return o;
-            case System.Text.Json.JsonValueKind.Array:
-                var l = new System.Collections.Generic.List<object?>();
-                foreach (var it in el.EnumerateArray()) l.Add(JsonElementToValue(it));
-                return l;
-            case System.Text.Json.JsonValueKind.String: return el.GetString();
-            case System.Text.Json.JsonValueKind.Number:
-                return el.TryGetInt64(out var li) ? (object)li : el.GetDouble();
-            case System.Text.Json.JsonValueKind.True: return -1.0;
-            case System.Text.Json.JsonValueKind.False: return 0.0;
-            default: return null;
-        }
     }
 
     /// <summary>Scrive (o aggiorna) la coppia key=value nel file di configurazione, in formato

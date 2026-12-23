@@ -46,6 +46,24 @@ internal static class FileReadWriteNative
     internal static extern int WriteSection([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? section, IntPtr keys, IntPtr values, int count);
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct IniEntry
+    {
+        public int Kind;
+        public long I;
+        public double D;
+        public IntPtr Key;
+        public IntPtr S;
+    }
+
+    [DllImport(Lib, EntryPoint = "gmb_ini_abi_section_object_entries", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int SectionObjectEntries([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? section,
+        out IntPtr entries, out int count, out int status);
+
+    [DllImport(Lib, EntryPoint = "gmb_ini_abi_free_entries", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void FreeEntries(IntPtr entries, int count);
+
     [DllImport(Lib, EntryPoint = "gmb_ini_free", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Free(IntPtr p);
 

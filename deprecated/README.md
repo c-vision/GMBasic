@@ -2666,3 +2666,15 @@ unico C `gmb_lib_path_any` (build repo se più recente, cache, accanto all'esegu
 Originale già in `deprecated/commonlib/http/BspC.cs` (non sovrascritto). Verifica:
 `BspRuntimeCBackedTests` 5/5 (nuovo test `BspC.LoadedPath == GmbBoot.LibPathAny("gmb_bsp")`
 quando la lib è presente); build standard verdi.
+
+## commonlib/io/ — ReadSectionObject senza conversione JSON managed
+
+`gmb_ini_abi.c`: nuove `gmb_ini_abi_section_object_entries` e
+`gmb_ini_abi_free_entries` che espongono le voci tipizzate della sezione (kind
+0=null/1=int64/2=double/3=string/4=bool) con la stessa coercizione INI/JSONC del canone
+C e la stessa normalizzazione del JSON (double integrale dentro 1e15 → int64, bool →
+1/0 per il mapping managed -1.0/0.0). `FileReadWriteUtils.ReadSectionObject` rimuove
+`JsonDocument`, `JsonElementToValue` e il parsing JSON managed, costruendo solo il
+`Dictionary` dallo struct C. Originali già in `deprecated/commonlib/io/FileReadWriteUtils.cs`
+e `FileReadWriteNative.cs`. Verifica: `FileReadWriteCBackedTests` 4/4 (nuovi casi bool
+false e double integrale 2.0→long); build standard verdi.

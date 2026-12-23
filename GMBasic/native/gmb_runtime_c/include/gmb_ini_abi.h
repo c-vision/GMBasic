@@ -25,6 +25,19 @@ char** gmb_ini_abi_read_section_status(const char* path, const char* section,
                                        int* out_count, int* out_status);
 int  gmb_ini_abi_section_object_json_status(const char* path, const char* section,
                                             char** out_json, int* out_status);
+/* Voci tipizzate della sezione (stessa coercizione INI/JSONC): kind 0=null,1=int64,
+ * 2=double,3=string,4=bool (i=1/0). Sostituisce il passaggio JSON→Dictionary managed. */
+typedef struct gmb_ini_entry {
+    int kind;
+    long long i;
+    double d;
+    char* key;
+    char* s;
+} gmb_ini_entry_t;
+int  gmb_ini_abi_section_object_entries(const char* path, const char* section,
+                                        gmb_ini_entry_t** out_entries, int* out_count,
+                                        int* out_status);
+void gmb_ini_abi_free_entries(gmb_ini_entry_t* entries, int count);
 /* Split di una riga CSV (quote/escape, virgola separatore) per FileReadWriteUtils.SplitCsvLine. */
 char** gmb_ini_split_csv_line(const char* line, int* out_count);
 void   gmb_ini_free_fields(char** fields, int count);

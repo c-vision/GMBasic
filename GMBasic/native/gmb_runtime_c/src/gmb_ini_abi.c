@@ -5,6 +5,7 @@
  * ============================================================================ */
 #include "gmb_ini_abi.h"
 #include "gmb_fs_abi.h"
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -64,6 +65,91 @@ int gmb_ini_abi_section_object_json(const char* path, const char* section, char*
     if (out_json) *out_json = out;
     else free(out);
     return 0;
+}
+
+int gmb_ini_abi_section_object_entries(const char* path, const char* section,
+                                       gmb_ini_entry_t** out_entries, int* out_count,
+                                       int* out_status)
+{
+    if (out_entries) *out_entries = NULL;
+    if (out_count) *out_count = 0;
+    if (out_status) *out_status = 0;
+    if (!gmb_fsabi_file_exists(path)) {
+        if (out_status) *out_status = 2;
+        return 0;
+    }
+    gmb_val_t v = gmb_ini_section_to_dict_val(path, section);
+    int ok = 0, count = 0;
+    gmb_ini_entry_t* entries = NULL;
+    if (v.kind == GMB_TYPE_OBJECT && v.v_ptr)
+    {
+        gmb_obj_t* o = (gmb_obj_t*)v.v_ptr;
+        gmb_dict_t* d = (gmb_dict_t*)o->data;
+        if (d)
+        {
+            count = (int)d->count;
+            entries = count > 0 ? (gmb_ini_entry_t*)calloc((size_t)count, sizeof(gmb_ini_entry_t)) : NULL;
+            if (count == 0 || entries)
+            {
+                ok = 1;
+                for (int n = 0; n < count; n++)
+                {
+                    gmb_ini_entry_t* e = &entries[n];
+                    e->key = strdup(d->items[n].key ? d->items[n].key : "");
+                    if (!e->key) { ok = 0; break; }
+                    gmb_val_t val = d->items[n].value;
+                    if (val.kind == GMB_TYPE_STRING)
+                    {
+                        e->kind = 3;
+                        e->s = strdup(val.v_string.data ? val.v_string.data : "");
+                        if (!e->s) { ok = 0; break; }
+                    }
+                    else if (val.kind == GMB_TYPE_BOOL)
+                    {
+                        e->kind = 4;
+                        e->i = val.v_bool ? 1 : 0;
+                    }
+                    else if (val.kind == GMB_TYPE_INT)
+                    {
+                        e->kind = 1;
+                        e->i = (long long)val.v_int;
+                    }
+                    else if (val.kind == GMB_TYPE_DOUBLE)
+                    {
+                        double dd = val.v_double;
+                        if (dd == (double)(long long)dd && fabs(dd) < 1e15)
+                        {
+                            e->kind = 1;
+                            e->i = (long long)dd;
+                        }
+                        else { e->kind = 2; e->d = dd; }
+                    }
+                    else e->kind = 0;
+                }
+            }
+        }
+    }
+    gmb_val_free_temp_dict(v);
+    if (!ok)
+    {
+        gmb_ini_abi_free_entries(entries, count);
+        if (out_status) *out_status = 1;
+        return 0;
+    }
+    if (out_entries) *out_entries = entries;
+    if (out_count) *out_count = count;
+    return 1;
+}
+
+void gmb_ini_abi_free_entries(gmb_ini_entry_t* entries, int count)
+{
+    if (!entries) return;
+    for (int i = 0; i < count; i++)
+    {
+        free(entries[i].key);
+        free(entries[i].s);
+    }
+    free(entries);
 }
 
 int gmb_ini_abi_write_section(const char* path, const char* section,

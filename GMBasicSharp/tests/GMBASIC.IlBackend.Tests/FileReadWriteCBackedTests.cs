@@ -43,13 +43,15 @@ public class FileReadWriteCBackedTests
         try
         {
             var ini = Path.Combine(dir, "rs.ini");
-            File.WriteAllText(ini, "[net]\nhost=example.com\nport=8080\nflag=true\nratio=1.5\n");
+            File.WriteAllText(ini, "[net]\nhost=example.com\nport=8080\nflag=true\noff=false\nratio=1.5\nwhole=2.0\n");
             Assert.Contains("host=example.com", FileReadWriteUtils.ReadSection(ini, "net"));
             var sec = FileReadWriteUtils.ReadSectionObject(ini, "net");
             Assert.Equal("example.com", sec["host"]);
             Assert.Equal(8080L, sec["port"]);
             Assert.Equal(-1.0, sec["flag"]);
+            Assert.Equal(0.0, sec["off"]);
             Assert.Equal(1.5, sec["ratio"]);
+            Assert.Equal(2L, sec["whole"]);
 
             var json = Path.Combine(dir, "rj.json");
             File.WriteAllText(json, "{\"db\":{\"host\":\"db.local\",\"port\":5432,\"on\":true}}");
