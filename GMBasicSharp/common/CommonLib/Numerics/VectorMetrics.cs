@@ -4,41 +4,23 @@
 // `gmb_analysis_flat`): una sola sorgente condivisa con VM/C e C99Native.
 // Vengono usate da IlRuntime (handle) e dal PCode (MathNet Vector<double>).
 
-using System;
-
 namespace CommonLib;
 
 public static partial class Numerics
 {
-    /// <summary>Lunghezza incompatibile → NaN (convenzione GMBasic, mai eccezione).</summary>
-    private static double[]? CheckPair(double[] a, double[] b)
-        => a != null && b != null && a.Length == b.Length ? a : null;
-
-    /// <summary>Distanza di Manhattan (L1) = Σ|a_i − b_i|.</summary>
+    /// <summary>Distanza di Manhattan (L1) = Σ|a_i − b_i|. Lunghezza diversa/null → NaN.</summary>
     public static double VectorManhattan(double[] a, double[] b)
-    {
-        if (CheckPair(a, b) == null) return double.NaN;
-        return VectorMetricsNative.Manhattan(a, b, a.Length);
-    }
+        => VectorMetricsNative.Manhattan(a, a?.Length ?? 0, b, b?.Length ?? 0);
 
-    /// <summary>Distanza di Chebyshev (L∞) = max_i |a_i − b_i|.</summary>
+    /// <summary>Distanza di Chebyshev (L∞) = max_i |a_i − b_i|. Lunghezza diversa/null → NaN.</summary>
     public static double VectorChebyshev(double[] a, double[] b)
-    {
-        if (CheckPair(a, b) == null) return double.NaN;
-        return VectorMetricsNative.Chebyshev(a, b, a.Length);
-    }
+        => VectorMetricsNative.Chebyshev(a, a?.Length ?? 0, b, b?.Length ?? 0);
 
-    /// <summary>Distanza coseno = 1 − (a·b)/(‖a‖·‖b‖). Norma nulla → NaN.</summary>
+    /// <summary>Distanza coseno = 1 − (a·b)/(‖a‖·‖b‖). Norma nulla o lunghezza diversa → NaN.</summary>
     public static double VectorCosineDistance(double[] a, double[] b)
-    {
-        if (CheckPair(a, b) == null) return double.NaN;
-        return VectorMetricsNative.Cosine(a, b, a.Length);
-    }
+        => VectorMetricsNative.Cosine(a, a?.Length ?? 0, b, b?.Length ?? 0);
 
-    /// <summary>Distanza di Minkowski = (Σ|a_i − b_i|^p)^(1/p). p &lt;= 0 o lunghezza diversa → NaN.</summary>
+    /// <summary>Distanza di Minkowski = (Σ|a_i − b_i|^p)^(1/p). p &lt;= 0/NaN o lunghezza diversa → NaN.</summary>
     public static double VectorMinkowski(double[] a, double[] b, double p)
-    {
-        if (CheckPair(a, b) == null || double.IsNaN(p) || p <= 0) return double.NaN;
-        return VectorMetricsNative.Minkowski(a, b, a.Length, p);
-    }
+        => VectorMetricsNative.Minkowski(a, a?.Length ?? 0, b, b?.Length ?? 0, p);
 }

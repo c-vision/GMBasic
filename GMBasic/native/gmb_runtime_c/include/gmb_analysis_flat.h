@@ -54,6 +54,12 @@ double gmb_anf_vector_manhattan(const double* a, const double* b, int n);
 double gmb_anf_vector_chebyshev(const double* a, const double* b, int n);
 double gmb_anf_vector_cosine(const double* a, const double* b, int n);
 double gmb_anf_vector_minkowski(const double* a, const double* b, int n, double p);
+/* Varianti con guardie di dominio (CommonLib.Numerics.VectorMetrics): lunghezze
+ * DICHIARATE, NaN se array mancante/lunghezze diverse; Minkowski richiede p > 0 e non NaN. */
+double gmb_anf_vector_manhattan_checked(const double* a, int alen, const double* b, int blen);
+double gmb_anf_vector_chebyshev_checked(const double* a, int alen, const double* b, int blen);
+double gmb_anf_vector_cosine_checked(const double* a, int alen, const double* b, int blen);
+double gmb_anf_vector_minkowski_checked(const double* a, int alen, const double* b, int blen, double p);
 
 /* ── Math scalare (CommonLib.Numerics.Math) ──────────────────────────────────────────────── */
 double gmb_anf_sqr(double v);

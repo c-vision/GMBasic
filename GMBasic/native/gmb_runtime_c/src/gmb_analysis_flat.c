@@ -165,6 +165,30 @@ double gmb_anf_vector_chebyshev(const double* a, const double* b, int n) { retur
 double gmb_anf_vector_cosine(const double* a, const double* b, int n) { return gmb_vector_cosine_flat(a, b, n); }
 double gmb_anf_vector_minkowski(const double* a, const double* b, int n, double p) { return gmb_vector_minkowski_flat(a, b, n, p); }
 
+double gmb_anf_vector_manhattan_checked(const double* a, int alen, const double* b, int blen)
+{
+    if (!a || !b || alen != blen) return NAN;
+    return gmb_vector_manhattan_flat(a, b, alen);
+}
+
+double gmb_anf_vector_chebyshev_checked(const double* a, int alen, const double* b, int blen)
+{
+    if (!a || !b || alen != blen) return NAN;
+    return gmb_vector_chebyshev_flat(a, b, alen);
+}
+
+double gmb_anf_vector_cosine_checked(const double* a, int alen, const double* b, int blen)
+{
+    if (!a || !b || alen != blen) return NAN;
+    return gmb_vector_cosine_flat(a, b, alen);
+}
+
+double gmb_anf_vector_minkowski_checked(const double* a, int alen, const double* b, int blen, double p)
+{
+    if (!a || !b || alen != blen || !(p > 0.0) || isnan(p)) return NAN;
+    return gmb_vector_minkowski_flat(a, b, alen, p);
+}
+
 /* ── Math scalare ─────────────────────────────────────────────────────────────────────────── */
 
 double gmb_anf_sqr(double v) { return gmb_sqr(v); }

@@ -2785,3 +2785,13 @@ nuovo `FirstUseBootstrapNative.cs`; restano host `Process.Start`, `--no-bootstra
 logging. Originale in `deprecated/commonlib/FirstUseBootstrap.cs`.
 Verifica: `FirstUseBootstrapCBackedTests` 2/2 + `GmbiPathsCBackedTests`/`GmbEnvCBackedTests`
 6/6; build standard verdi.
+
+## commonlib/numerics/ — guardie di dominio metriche vettoriali nel runtime C
+
+`gmb_analysis_flat.c`: nuove `gmb_anf_vector_manhattan_checked`,
+`gmb_anf_vector_chebyshev_checked`, `gmb_anf_vector_cosine_checked` e
+`gmb_anf_vector_minkowski_checked` (array null o lunghezze dichiarate diverse → NaN;
+Minkowski richiede `p > 0` e non NaN) sopra i kernel `gmb_vector_*_flat`.
+`VectorMetrics` rimuove `CheckPair` e i pre-check managed e delega con lunghezze a
+`VectorMetricsNative`. Originali in `deprecated/commonlib/numerics/VectorMetrics.cs` e
+`VectorMetricsNative.cs`. Verifica: `VectorMetricsCBackedTests` 1/1; build standard verdi.
