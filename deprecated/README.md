@@ -2904,3 +2904,16 @@ in z. `GfxWindowManager.AddWindow` usa `GfxWmNative.DefinePixel`, rimuovendo map
 coordinate/flag e chiamate init/raise managed. Originali in
 `deprecated/commonlib/graphics/GfxWindowManager.cs` e `GfxWmNative.cs`.
 Verifica: `PixelWindowCBackedTests` 5/5; build standard verdi.
+
+## commonlib/http/ — fetch completo archivio nel runtime C
+
+`gmb_archive_fetch` in `gmb_archive.c` orchestra l'intero fetch: crea la cartella
+temporanea (`gmb_paths_temp_dir` + `gmb_fs_mkdir_p`), calcola l'estensione dall'URL
+(`.tar.gz` o estensione del path), scarica, verifica lo sha256, estrae in `dest_dir`
+e rimuove sempre la cartella temp (`gmb_fs_rmtree`); esiti 0 ok, 1 sha non combacia,
+-1 download/argomenti, -2 annullato, -3 temp, -4 estrazione; errore heap liberato con
+`gmb_archive_free_str`. `FetchArchiveAsync` rimuove Path/Uri/Guid/cleanup managed e
+mappa gli esiti in tuple o eccezioni. Originali in
+`deprecated/commonlib/http/ArchiveFetcher.cs` e `ArchiveNative.cs`.
+Verifica: `ArchiveFetcherCBackedTests` 4/4 (nuovi casi sha mismatch e URL `.tar.gz`
+via fetch completo); build standard verdi.

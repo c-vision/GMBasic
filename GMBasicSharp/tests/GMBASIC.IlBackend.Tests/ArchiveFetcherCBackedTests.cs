@@ -124,6 +124,18 @@ public class ArchiveFetcherCBackedTests
         }
         var zipBytes = zipBuf.ToArray();
         var zipSha = Convert.ToHexString(SHA256.HashData(zipBytes)).ToLowerInvariant();
+        var tgzBuf = new MemoryStream();
+        using (var gz = new GZipStream(tgzBuf, CompressionLevel.Optimal, leaveOpen: true))
+        using (var tw = new TarWriter(gz, TarEntryFormat.Pax))
+        {
+            var e = new PaxTarEntry(TarEntryType.RegularFile, "t/b.txt")
+            {
+                DataStream = new MemoryStream(Encoding.UTF8.GetBytes("from-tgz"))
+            };
+            tw.WriteEntry(e);
+        }
+        var tgzBytes = tgzBuf.ToArray();
+        var tgzSha = Convert.ToHexString(SHA256.HashData(tgzBytes)).ToLowerInvariant();
 
         var loop = Task.Run(async () =>
         {
@@ -131,7 +143,8 @@ public class ArchiveFetcherCBackedTests
             {
                 HttpListenerContext ctx;
                 try { ctx = await listener.GetContextAsync(); } catch { break; }
-                var data = ctx.Request.Url!.AbsolutePath == "/a.zip" ? zipBytes : payload;
+                var path = ctx.Request.Url!.AbsolutePath;
+                var data = path == "/a.zip" ? zipBytes : path == "/a.tar.gz" ? tgzBytes : payload;
                 ctx.Response.ContentLength64 = data.Length;
                 ctx.Response.OutputStream.Write(data, 0, data.Length);
                 ctx.Response.Close();
@@ -155,6 +168,23 @@ public class ArchiveFetcherCBackedTests
             Assert.True(ok, error);
             Assert.Equal(zipBytes.Length, bytes);
             Assert.Equal("from-archive", File.ReadAllText(Path.Combine(outDir, "doc.txt")));
+
+            // Fetch completo in C: sha errato → esito (false, messaggio, byte) senza estrarre.
+            var badOut = Path.Combine(dir, "outbad");
+            var (badOk, badError, badBytes) = await CommonLib.ArchiveFetcher.FetchArchiveAsync(
+                new HttpClient(), prefix + "a.zip", badOut, new string('0', 64));
+            Assert.False(badOk);
+            Assert.Contains("sha256", badError);
+            Assert.Equal(zipBytes.Length, badBytes);
+            Assert.False(Directory.Exists(badOut));
+
+            // Estensione .tar.gz dall'URL ed estrazione tar.gz nel fetch C.
+            var outTgz = Path.Combine(dir, "outtgz");
+            var (tgzOk, tgzError, tgzLen) = await CommonLib.ArchiveFetcher.FetchArchiveAsync(
+                new HttpClient(), prefix + "a.tar.gz", outTgz, tgzSha);
+            Assert.True(tgzOk, tgzError);
+            Assert.Equal(tgzBytes.Length, tgzLen);
+            Assert.Equal("from-tgz", File.ReadAllText(Path.Combine(outTgz, "t", "b.txt")));
         }
         finally
         {

@@ -41,4 +41,15 @@ internal static class ArchiveNative
     [DllImport(Lib, EntryPoint = "gmb_archive_verify_sha256", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int VerifySha256([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? expectedSha);
+
+    [DllImport(Lib, EntryPoint = "gmb_archive_fetch", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int Fetch([MarshalAs(UnmanagedType.LPUTF8Str)] string? url,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? destDir,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? expectedSha,
+        ProgressFn? progress, IntPtr progressUser,
+        CancelFn? cancel, IntPtr cancelUser,
+        out long bytes, out IntPtr error);
+
+    [DllImport(Lib, EntryPoint = "gmb_archive_free_str", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void FreeStr(IntPtr p);
 }

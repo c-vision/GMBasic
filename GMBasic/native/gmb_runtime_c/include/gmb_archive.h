@@ -31,6 +31,17 @@ int gmb_archive_extract(const char* archive_path, const char* dest_dir);
  * gmb_fetch_verify_file (trim/64 hex case-insensitive). Ritorna 1 se valido. */
 int gmb_archive_verify_sha256(const char* path, const char* expected_sha);
 
+/* Fetch completo (CommonLib.ArchiveFetcher.FetchArchiveAsync): crea una cartella temp,
+ * scarica url in `archive<estensione>`, verifica sha256 (se dato) ed estrae in dest_dir;
+ * la cartella temp è sempre rimossa. Ritorno: 0 ok, 1 sha256 non combacia,
+ * -1 errore download/argomenti, -2 annullato (cancel), -3 temp non creabile,
+ * -4 estrazione fallita. out_error è una stringa malloc (liberare con free_str). */
+int gmb_archive_fetch(const char* url, const char* dest_dir, const char* expected_sha,
+                      gmb_archive_progress_fn progress, void* progress_user,
+                      gmb_archive_cancel_fn cancel, void* cancel_user,
+                      long long* out_bytes, char** out_error);
+void gmb_archive_free_str(char* p);
+
 #ifdef __cplusplus
 }
 #endif

@@ -4,6 +4,7 @@
 // e l'orchestrazione della cartella temporanea per FetchArchiveAsync.
 
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace CommonLib;
@@ -57,25 +58,25 @@ public static class ArchiveFetcher
         HttpClient http, string url, string destDir, string? sha256,
         Action<long, long>? progress = null, CancellationToken ct = default)
     {
-        var tmp = Path.Combine(Path.GetTempPath(), "gmb_fetch_" + Guid.NewGuid().ToString("N"));
-        if (!FileSystemUtilsNative.MkdirP(tmp))
-            throw new IOException($"Impossibile creare la cartella temporanea: {tmp}");
-        try
+        _ = http;
+        return await Task.Run(() =>
         {
-            var suffix = StringUtilsNative.EndsWith(url, ".tar.gz") != 0
-                ? ".tar.gz" : Path.GetExtension(new Uri(url).AbsolutePath);
-            var archivePath = Path.Combine(tmp, "archive" + suffix);
-            await DownloadAsync(http, url, archivePath, progress, ct).ConfigureAwait(false);
-            var bytes = FileSystemUtilsNative.FileSize(archivePath);
-            if (!VerifySha256(archivePath, sha256))
-                return (false, "sha256 non combacia dopo il download (archivio corrotto o URL cambiato)", bytes);
-            Extract(archivePath, destDir);
-            return (true, null, bytes);
-        }
-        finally
-        {
-            FileSystemUtilsNative.DeleteDir(tmp, true);
-        }
+            ArchiveNative.ProgressFn? p = progress is null
+                ? null
+                : (_, done, total, _, _) => progress(done, total >= 0 ? total : done);
+            ArchiveNative.CancelFn cancel = _ => ct.IsCancellationRequested ? 1 : 0;
+            var rc = ArchiveNative.Fetch(url, destDir, sha256, p, IntPtr.Zero, cancel, IntPtr.Zero,
+                out var bytes, out var errPtr);
+            GC.KeepAlive(p);
+            GC.KeepAlive(cancel);
+            var error = errPtr == IntPtr.Zero ? null : (Marshal.PtrToStringUTF8(errPtr) ?? "");
+            if (errPtr != IntPtr.Zero) ArchiveNative.FreeStr(errPtr);
+            if (rc == 0) return (true, null, bytes);
+            if (rc == 1) return (false, error, bytes);
+            if (ct.IsCancellationRequested || rc == -2) throw new OperationCanceledException(ct);
+            if (rc == -1) throw new HttpRequestException(error ?? "");
+            throw new IOException(error ?? "");
+        }, ct).ConfigureAwait(false);
     }
 
     private static string ReadCString(byte[] buf)

@@ -5,6 +5,8 @@
 #include "gmb_archive.h"
 #include "gmb_compress.h"
 #include "gmb_fetch.h"
+#include "gmb_fsutil.h"
+#include "gmb_runtime.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -15,12 +17,15 @@
 
 #if defined(_WIN32) || defined(_WIN64)
 #include <direct.h>
+#include <process.h>
 #define ARCH_MKDIR(p) _mkdir(p)
 #define ARCH_SEP '\\'
+#define ARCH_GETPID() ((unsigned long)_getpid())
 #else
 #include <unistd.h>
 #define ARCH_MKDIR(p) mkdir(p, 0755)
 #define ARCH_SEP '/'
+#define ARCH_GETPID() ((unsigned long)getpid())
 #endif
 
 #ifdef __has_include
@@ -426,3 +431,122 @@ int gmb_archive_extract(const char* archive_path, const char* dest_dir)
     fclose(src.f);
     return rc;
 }
+
+/* Estensione del file archivio dall'URL (stessa policy di FetchArchiveAsync:
+ * ".tar.gz" se l'URL termina così, altrimenti Path.GetExtension(AbsolutePath)). */
+static void arch_url_suffix(const char* url, char* out, size_t cap)
+{
+    if (!out || cap == 0) return;
+    out[0] = '\0';
+    if (!url) return;
+    if (arch_ends_ci(url, ".tar.gz")) { snprintf(out, cap, ".tar.gz"); return; }
+    const char* path = NULL;
+    const char* scheme = strstr(url, "://");
+    if (scheme)
+    {
+        path = strchr(scheme + 3, '/');
+        if (!path) return;
+    }
+    else
+    {
+        path = strchr(url, '/');
+        if (!path) return;
+    }
+    size_t plen = strcspn(path, "?#");
+    size_t last_slash = 0, dot = 0;
+    int has_dot = 0;
+    for (size_t i = 0; i < plen; i++)
+    {
+        if (path[i] == '/') { last_slash = i; has_dot = 0; }
+        else if (path[i] == '.') { dot = i; has_dot = 1; }
+    }
+    if (!has_dot || dot <= last_slash || dot + 1 >= plen) return;
+    size_t len = plen - dot;
+    if (len >= cap) len = cap - 1;
+    memcpy(out, path + dot, len);
+    out[len] = '\0';
+}
+
+static int arch_make_temp_dir(char* out, size_t cap)
+{
+    if (!out || cap == 0) return 0;
+    out[0] = '\0';
+    char root[2048];
+    gmb_paths_temp_dir(root, sizeof root);
+    size_t n = strlen(root);
+    while (n > 1 && (root[n - 1] == '/' || root[n - 1] == '\\')) root[--n] = '\0';
+    if (!root[0]) snprintf(root, sizeof root, "/tmp");
+    static unsigned long seq = 0;
+    for (int attempt = 0; attempt < 1000; attempt++)
+    {
+        unsigned long id = ++seq;
+        snprintf(out, cap, "%s/gmb_fetch_%lu_%lu", root, ARCH_GETPID(), id);
+        if (gmb_fs_isdir(out)) continue;
+        if (!gmb_fs_mkdir_p(out)) return 0;
+        return 1;
+    }
+    return 0;
+}
+
+int gmb_archive_fetch(const char* url, const char* dest_dir, const char* expected_sha,
+                      gmb_archive_progress_fn progress, void* progress_user,
+                      gmb_archive_cancel_fn cancel, void* cancel_user,
+                      long long* out_bytes, char** out_error)
+{
+    if (out_bytes) *out_bytes = 0;
+    if (out_error) *out_error = NULL;
+    if (!url || !*url || !dest_dir || !*dest_dir)
+    {
+        if (out_error) *out_error = arch_dup("argomenti fetch mancanti");
+        return -1;
+    }
+    char tmp[4096];
+    if (!arch_make_temp_dir(tmp, sizeof tmp))
+    {
+        if (out_error) *out_error = arch_dup("Impossibile creare la cartella temporanea");
+        return -3;
+    }
+    int result = -1;
+    char suffix[32];
+    arch_url_suffix(url, suffix, sizeof suffix);
+    char archive[4096];
+    snprintf(archive, sizeof archive, "%s/archive%s", tmp, suffix);
+    char err[512] = "";
+    if (gmb_archive_download(url, archive, progress, progress_user, cancel, cancel_user,
+                             err, sizeof err) != 0)
+    {
+        if (cancel && cancel(cancel_user))
+            result = -2;
+        else
+        {
+            if (out_error) *out_error = arch_dup(err[0] ? err : "HTTP download failed");
+            result = -1;
+        }
+        goto done;
+    }
+    long long bytes = 0;
+    struct stat st;
+    if (stat(archive, &st) == 0) bytes = (long long)st.st_size;
+    if (out_bytes) *out_bytes = bytes;
+    if (!gmb_archive_verify_sha256(archive, expected_sha))
+    {
+        if (out_error)
+            *out_error = arch_dup("sha256 non combacia dopo il download (archivio corrotto o URL cambiato)");
+        result = 1;
+        goto done;
+    }
+    if (gmb_archive_extract(archive, dest_dir) != 0)
+    {
+        char msg[4300];
+        snprintf(msg, sizeof msg, "Estrazione archivio fallita: %s", archive);
+        if (out_error) *out_error = arch_dup(msg);
+        result = -4;
+        goto done;
+    }
+    result = 0;
+done:
+    gmb_fs_rmtree(tmp);
+    return result;
+}
+
+void gmb_archive_free_str(char* p) { free(p); }
