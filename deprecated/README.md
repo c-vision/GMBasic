@@ -2541,3 +2541,14 @@ mappatura managed residua, necessaria prima di caricare `libgmb_boot`), eliminan
 dipendenza ciclica da `LibsResolver`. Originali in `deprecated/commonlib/libs/LibsResolver.cs`,
 `http/BspC.cs` e nuovo archivio pre-modifica `deprecated/commonlib/GmbBoot.cs`. Verifica:
 `LibsResolverCBackedTests` 3/3 (nuovo test Rid==GmbBoot.Rid); build standard verdi.
+
+## commonlib/tui/ — aggregazione modificatori MouseAction.FromInkeyCode nel runtime C
+
+`gmb_primitives_abi.c`: nuova `gmb_tui_mouse_from_inkey_flags` che aggrega i tre flag
+shift e i tre flag ctrl (ball/left/middle/right) e delega la decodifica a
+`gmb_tui_mouse_from_inkey_state`; `MouseAction.FromInkeyCode` rimuove il calcolo
+`shift`/`ctrl` in managed e chiama `MouseFromInkeyFlags` tramite `TuiPrimitivesNative.cs`.
+Originale `deprecated/commonlib/tui/TuiPrimitives.cs` già presente; nuovo archivio
+pre-modifica `deprecated/commonlib/tui/TuiPrimitivesNative.cs`. Verifica:
+`TuiPrimitivesCBackedTests` 21/21 (inclusi flag da indici diversi e nessun modificatore);
+build standard verdi.

@@ -67,6 +67,17 @@ int gmb_tui_mouse_from_inkey_state(int inkey, int mouse_x, int mouse_y, int shif
     return 1;
 }
 
+int gmb_tui_mouse_from_inkey_flags(int inkey, int mouse_x, int mouse_y,
+                                   int sh0, int sh1, int sh2,
+                                   int ct0, int ct1, int ct2,
+                                   int* out_kind, int* out_x, int* out_y, int* out_mods)
+{
+    int shift = (sh0 || sh1 || sh2) ? 1 : 0;
+    int ctrl = (ct0 || ct1 || ct2) ? 1 : 0;
+    return gmb_tui_mouse_from_inkey_state(inkey, mouse_x, mouse_y, shift, ctrl,
+                                          out_kind, out_x, out_y, out_mods);
+}
+
 void gmb_tui_tilegrid_init(int rows, int cols, int* out_rows, int* out_cols)
 {
     gmb_tile_grid_t g;

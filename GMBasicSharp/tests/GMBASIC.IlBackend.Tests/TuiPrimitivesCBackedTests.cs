@@ -156,6 +156,19 @@ public class TuiPrimitivesCBackedTests
             Assert.Equal(9, back.Y);
             Assert.Equal(KeyModifiers.Shift | KeyModifiers.Control, back.Modifiers);
             Assert.Null(MouseAction.FromInkeyCode(1));
+
+            st.MouseShift[2] = false; st.MouseCtrl[0] = false;
+            st.MouseShift[1] = true; st.MouseCtrl[2] = true;
+            var onlyMiddle = MouseAction.FromInkeyCode(MouseAction.Click(0, 0).InkeyCode);
+            Assert.NotNull(onlyMiddle);
+            Assert.Equal(MouseActionKind.Click, onlyMiddle!.Kind);
+            Assert.Equal(KeyModifiers.Shift | KeyModifiers.Control, onlyMiddle.Modifiers);
+
+            st.MouseShift[1] = false; st.MouseCtrl[2] = false;
+            var plain = MouseAction.FromInkeyCode(MouseAction.Release(0, 0).InkeyCode);
+            Assert.NotNull(plain);
+            Assert.Equal(MouseActionKind.Release, plain!.Kind);
+            Assert.Equal(KeyModifiers.None, plain.Modifiers);
         }
         finally
         {

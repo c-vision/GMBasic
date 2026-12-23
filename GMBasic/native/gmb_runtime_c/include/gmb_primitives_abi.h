@@ -16,6 +16,11 @@ int gmb_tui_rect_intersect(int ax, int ay, int aw, int ah,
 int gmb_tui_key_from_console(int console_key);
 int gmb_tui_mouse_from_inkey_state(int inkey, int mouse_x, int mouse_y, int shift, int ctrl,
                                    int* out_kind, int* out_x, int* out_y, int* out_mods);
+/* Aggrega i flag shift/ctrl dei tre tasti (ball/left/middle/right) e decodifica l'azione. */
+int gmb_tui_mouse_from_inkey_flags(int inkey, int mouse_x, int mouse_y,
+                                   int sh0, int sh1, int sh2,
+                                   int ct0, int ct1, int ct2,
+                                   int* out_kind, int* out_x, int* out_y, int* out_mods);
 void gmb_tui_tilegrid_init(int rows, int cols, int* out_rows, int* out_cols);
 int  gmb_tui_tilegrid_cells(int rows, int cols);
 void gmb_tui_tilegrid_rowcol(int rows, int cols, int index, int* out_row, int* out_col);

@@ -173,9 +173,9 @@ public sealed class MouseAction
     public static MouseAction? FromInkeyCode(int inkey)
     {
         var st = TuiClipper.State;
-        int shift = st.MouseShift[0] || st.MouseShift[1] || st.MouseShift[2] ? 1 : 0;
-        int ctrl = st.MouseCtrl[0] || st.MouseCtrl[1] || st.MouseCtrl[2] ? 1 : 0;
-        if (TuiPrimitivesNative.MouseFromInkeyState(inkey, st.MouseX, st.MouseY, shift, ctrl,
+        if (TuiPrimitivesNative.MouseFromInkeyFlags(inkey, st.MouseX, st.MouseY,
+                st.MouseShift[0], st.MouseShift[1], st.MouseShift[2],
+                st.MouseCtrl[0], st.MouseCtrl[1], st.MouseCtrl[2],
                 out var kind, out var x, out var y, out var mods) == 0)
             return null;
         return new MouseAction((MouseActionKind)kind, x, y, (KeyModifiers)mods);
