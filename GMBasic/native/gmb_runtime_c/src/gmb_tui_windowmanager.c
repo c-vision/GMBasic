@@ -1393,6 +1393,120 @@ int gmb_managed_window_resize_edge_at(const gmb_managed_window_t* w, int x, int 
     return m;
 }
 
+static const char* wm_edge_str(int mask)
+{
+    switch (mask) {
+        case 5: return "ne";
+        case 9: return "nw";
+        case 6: return "se";
+        case 10: return "sw";
+        case 2: return "s";
+        case 4: return "e";
+        case 8: return "w";
+        default: return "";
+    }
+}
+
+int gmb_window_manager_handle_mouse_tui(gmb_window_manager_t* m, int kind, int x, int y,
+                                        int* out_id, int* out_arg)
+{
+    if (out_id) *out_id = -1;
+    if (out_arg) *out_arg = 0;
+    if (!m) return GMB_WM_TUI_MOUSE_NONE;
+
+    if (kind == GMB_MA_CLICK || kind == GMB_MA_DOUBLECLICK)
+    {
+        int chip = gmb_window_manager_taskbar_chip_at(m, x, y);
+        if (chip >= 0)
+        {
+            if (out_id) *out_id = chip;
+            return GMB_WM_TUI_MOUSE_RESTORE;
+        }
+        int top = gmb_window_manager_topmost_at(m, x, y);
+        if (top < 0) return GMB_WM_TUI_MOUSE_NONE;
+        gmb_managed_window_t* w = gmb_window_manager_get(m, top);
+        if (!w) return GMB_WM_TUI_MOUSE_NONE;
+
+        gmb_window_manager_raise(m, top);
+        int ctrl = gmb_managed_window_control_at(w, x, y);
+        if (ctrl != 0)
+        {
+            if (out_id) *out_id = top;
+            if (out_arg) *out_arg = ctrl;
+            return GMB_WM_TUI_MOUSE_RAISE_CONTROL;
+        }
+        int mask = gmb_managed_window_resize_edge_at(w, x, y);
+        const char* edges = wm_edge_str(mask);
+        if (y == w->rect.y && w->state == GMB_WSTATE_FLOATING && w->draggable)
+        {
+            if (mask == 5 || mask == 9)
+                gmb_window_manager_start_resize_checked(m, top, x, y, edges, 0);
+            else
+                gmb_window_manager_start_drag_checked(m, top, x, y);
+            if (out_id) *out_id = top;
+            return GMB_WM_TUI_MOUSE_RAISE;
+        }
+        if (mask != 0 && w->state == GMB_WSTATE_FLOATING)
+            gmb_window_manager_start_resize_checked(m, top, x, y, edges, 0);
+        if (out_id) *out_id = top;
+        return GMB_WM_TUI_MOUSE_RAISE;
+    }
+
+    if (kind == GMB_MA_DRAG)
+    {
+        if (m->drag_id >= 0)
+        {
+            int id = -1, changed = 0;
+            if (!gmb_window_manager_update_drag_tui(m, x, y, &id, &changed))
+                return GMB_WM_TUI_MOUSE_NONE;
+            if (out_id) *out_id = id;
+            if (out_arg) *out_arg = changed;
+            return GMB_WM_TUI_MOUSE_MOVED;
+        }
+        if (m->resize_id >= 0)
+        {
+            int id = -1, changed = 0;
+            if (!gmb_window_manager_update_resize_tui(m, x, y, &id, &changed))
+                return GMB_WM_TUI_MOUSE_NONE;
+            if (out_id) *out_id = id;
+            if (out_arg) *out_arg = changed;
+            return GMB_WM_TUI_MOUSE_RESIZED;
+        }
+        return GMB_WM_TUI_MOUSE_NONE;
+    }
+
+    if (kind == GMB_MA_RELEASE)
+    {
+        int ended = 0;
+        if (m->drag_id >= 0) { gmb_window_manager_end_drag(m); ended = 1; }
+        if (m->resize_id >= 0)
+        {
+            int rid = m->resize_id;
+            gmb_window_manager_end_resize(m);
+            if (out_id) *out_id = rid;
+            return GMB_WM_TUI_MOUSE_END_RESIZE;
+        }
+        return ended ? GMB_WM_TUI_MOUSE_HANDLED : GMB_WM_TUI_MOUSE_NONE;
+    }
+
+    if (kind == GMB_MA_SCROLLUP || kind == GMB_MA_SCROLLDOWN)
+    {
+        int top = gmb_window_manager_topmost_at(m, x, y);
+        if (top >= 0)
+        {
+            gmb_managed_window_t* w = gmb_window_manager_get(m, top);
+            if (w && w->lines_count > 0)
+            {
+                gmb_managed_window_scroll_by(w, kind == GMB_MA_SCROLLUP ? -3 : 3);
+                return GMB_WM_TUI_MOUSE_HANDLED;
+            }
+        }
+        return GMB_WM_TUI_MOUSE_NONE;
+    }
+
+    return GMB_WM_TUI_MOUSE_NONE;
+}
+
 /* Factory "ricca" (parità WindowManager.AddWindow + proprieta' ManagedWindow): nome logico,
  * border (PanelBorder), FrameStyle, shadow, desktop. Ritorna l'id (o -1). */
 int gmb_window_manager_add_ex(gmb_window_manager_t* m, const char* name, const char* title,

@@ -2552,3 +2552,15 @@ Originale `deprecated/commonlib/tui/TuiPrimitives.cs` già presente; nuovo archi
 pre-modifica `deprecated/commonlib/tui/TuiPrimitivesNative.cs`. Verifica:
 `TuiPrimitivesCBackedTests` 21/21 (inclusi flag da indici diversi e nessun modificatore);
 build standard verdi.
+
+## commonlib/tui/ — routing mouse di TuiWindowManager nel runtime C
+
+`gmb_tui_windowmanager.c`: nuova `gmb_window_manager_handle_mouse_tui` che esegue il
+routing di click/double-click/drag/release/scroll: chip taskbar (restore), raise e focus,
+controllo titlebar, avvio drag dalla titlebar o resize dai bordi/corner, update drag/resize,
+fine drag/resize e scroll righe; ritorna l'azione (`GMB_WM_TUI_MOUSE_*`) con id e arg.
+`TuiWindowManager.HandleMouse` rimuove la logica di routing e si limita a emettere gli
+eventi (WindowFocused/Moved/Resized) e a delegare Restore/ControlAction. Originali in
+`deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs` (non sovrascritti).
+Verifica: `TuiWindowManagerCBackedTests` 12/12 (nuovo test routing mouse: drag, scroll,
+chiusura annullata, resize dal bordo, chip taskbar); build standard verdi.

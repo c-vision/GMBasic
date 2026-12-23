@@ -344,6 +344,75 @@ public class TuiWindowManagerCBackedTests
         }
     }
 
+    [Fact]
+    public void Mouse_Routing_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id = wm.AddWindow("Mouse", new ScreenRect(5, 5, 20, 10));
+        Assert.True(id > 0);
+        var focused = new List<int>();
+        var moved = new List<int>();
+        var cancelClose = true;
+        wm.WindowFocused += (_, e) => focused.Add(e.Id);
+        wm.WindowMoved += (_, e) => moved.Add(e.Id);
+        wm.WindowClosing += (_, e) => e.Cancel = cancelClose;
+        try
+        {
+            Assert.False(wm.HandleEvent(new UiMouse(MouseAction.Click(0, 0))));
+
+            // Click sulla titlebar (lontano dai controlli): raise + start drag.
+            Assert.True(wm.HandleEvent(new UiMouse(MouseAction.Click(10, 5))));
+            Assert.Equal([id], focused);
+            Assert.True(wm.IsDragging);
+            Assert.True(wm.HandleEvent(new UiMouse(MouseAction.Drag(12, 7))));
+            Assert.Equal(new ScreenRect(7, 7, 20, 10), wm.Get(id)!.Rect);
+            Assert.Equal([id], moved);
+            Assert.True(wm.HandleEvent(new UiMouse(MouseAction.Release(12, 7))));
+            Assert.False(wm.IsDragging);
+            Assert.False(wm.HandleEvent(new UiMouse(MouseAction.Drag(13, 8))));
+
+            // Rotella sulle righe del contenuto.
+            var w = wm.Get(id)!;
+            w.SetLines(Enumerable.Range(0, 30).Select(i => "L" + i));
+            w.ScrollOffset = 0;
+            Assert.True(wm.HandleEvent(new UiMouse(MouseAction.ScrollDown(w.Rect.X + 5, w.Rect.Y + 5))));
+            Assert.True(w.ScrollOffset > 0);
+
+            // Click sul pulsante chiudi: Closing annulla la chiusura.
+            Assert.True(wm.HandleEvent(new UiMouse(MouseAction.Click(w.Rect.X + 2, w.Rect.Y))));
+            Assert.NotNull(wm.Get(id));
+
+            // Resize dal bordo inferiore: click avvia, drag ridimensiona, release chiude.
+            w.ScrollOffset = 0;
+            var beforeH = w.Rect.H;
+            var bx = w.Rect.X + 10;
+            var by = w.Rect.Y + w.Rect.H - 1;
+            Assert.True(wm.HandleEvent(new UiMouse(MouseAction.Click(bx, by))));
+            Assert.True(wm.HandleEvent(new UiMouse(MouseAction.Drag(bx, by + 2))));
+            Assert.Equal(beforeH + 2, wm.Get(id)!.Rect.H);
+            var focusBefore = focused.Count;
+            Assert.True(wm.HandleEvent(new UiMouse(MouseAction.Release(bx, by + 2))));
+            Assert.Equal(focusBefore + 1, focused.Count);
+
+            // Minimizzata: click sul chip taskbar la ripristina.
+            wm.Minimize(id);
+            Assert.True(wm.IsMinimized(id));
+            var chipX = -1;
+            for (var cx = 0; cx < 80; cx++)
+                if (wm.TaskbarChipAt(cx, 23) == id) { chipX = cx; break; }
+            Assert.True(chipX >= 0);
+            Assert.True(wm.HandleEvent(new UiMouse(MouseAction.Click(chipX, 23))));
+            Assert.False(wm.IsMinimized(id));
+
+            cancelClose = false;
+        }
+        finally
+        {
+            cancelClose = false;
+            wm.Close(id);
+        }
+    }
+
     private sealed class FakeClipboard : CommonLib.Clipboard.IClipboardService
     {
         public string? Text { get; set; }

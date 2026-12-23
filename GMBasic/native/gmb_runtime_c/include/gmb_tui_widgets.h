@@ -1757,6 +1757,21 @@ void gmb_window_manager_end_resize(gmb_window_manager_t* m);
 void gmb_window_manager_control_action(gmb_window_manager_t* m, int id, int ctrl);
 int  gmb_window_manager_focus_next(gmb_window_manager_t* m, int forward);
 int  gmb_window_manager_taskbar_chip_at(gmb_window_manager_t* m, int x, int y);
+/* Routing mouse CommonLib.TuiWindowManager.HandleMouse (kind GMB_MA_*): esegue le mutazioni
+ * sullo stato C e ritorna l'azione da notificare lato managed (GMB_WM_TUI_MOUSE_*):
+ * out_id = finestra coinvolta, out_arg = changed (Moved/Resized) o controllo (RaiseControl). */
+enum {
+    GMB_WM_TUI_MOUSE_NONE = 0,
+    GMB_WM_TUI_MOUSE_HANDLED = 1,
+    GMB_WM_TUI_MOUSE_RAISE = 2,
+    GMB_WM_TUI_MOUSE_RAISE_CONTROL = 3,
+    GMB_WM_TUI_MOUSE_RESTORE = 4,
+    GMB_WM_TUI_MOUSE_MOVED = 5,
+    GMB_WM_TUI_MOUSE_RESIZED = 6,
+    GMB_WM_TUI_MOUSE_END_RESIZE = 7
+};
+int  gmb_window_manager_handle_mouse_tui(gmb_window_manager_t* m, int kind, int x, int y,
+                                         int* out_id, int* out_arg);
 /* Render composito (desktop + cornici + titlebar + statusbar) — il contenuto resta al chiamante. */
 void gmb_window_manager_render(gmb_window_manager_t* m, gmb_screen_buffer_t* buf, const gmb_theme_t* th, const char* header);
 void gmb_window_manager_render_named(gmb_window_manager_t* m, gmb_screen_buffer_t* buf, const char* theme_name, const char* header);

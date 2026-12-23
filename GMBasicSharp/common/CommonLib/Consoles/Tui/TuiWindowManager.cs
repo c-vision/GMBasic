@@ -762,66 +762,41 @@ public class WindowManager
 
     private bool HandleMouse(MouseAction ma)
     {
-        var x = ma.X;
-        var y = ma.Y;
-
-        switch (ma.Kind)
+        var action = ClipperWmNative.gmb_window_manager_handle_mouse_tui(
+            _c, (int)ma.Kind, ma.X, ma.Y, out var id, out var arg);
+        switch (action)
         {
-            case MouseActionKind.Click:
-            case MouseActionKind.DoubleClick:
-            {
-                if (TaskbarChipAt(x, y) is int chipId) { Restore(chipId); return true; }
-                var topId = TopmostAt(x, y);
-                if (topId is not int id) return false;
-                Raise(id);
-                if (Get(id) is not { } w) return false;
-
-                var ctrl = w.ControlAt(x, y);
-                if (ctrl != null)
-                {
-                    ControlAction(id, ctrl.Value);
-                    return true;
-                }
-
-                if (y == w.Rect.Y && w.State == WindowState.Floating && w.Draggable)
-                {
-                    var e = w.ResizeEdgeAt(x, y);
-                    if (e is "ne" or "nw")
-                        return StartResize(id, x, y, e);
-                    StartDrag(id, x, y);
-                    return true;
-                }
-
-                var edge = w.ResizeEdgeAt(x, y);
-                if (edge != null && w.State == WindowState.Floating)
-                    return StartResize(id, x, y, edge);
+            case ClipperWmNative.WmMouseHandled:
                 return true;
-            }
-
-            case MouseActionKind.Drag:
-                if (IsDragging) return UpdateDrag(x, y);
-                if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_is_resizing(_c) != 0) return UpdateResize(x, y);
-                return false;
-
-            case MouseActionKind.Release:
-                var ended = false;
-                if (IsDragging) { EndDrag(); ended = true; }
-                if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_is_resizing(_c) != 0) { EndResize(); ended = true; }
-                return ended;
-
-            case MouseActionKind.ScrollUp:
-            case MouseActionKind.ScrollDown:
-            {
-                var id = TopmostAt(x, y);
-                if (id is int scId && Get(scId) is { } sw2 && sw2.Lines.Count > 0)
+            case ClipperWmNative.WmMouseRestore:
+                Restore(id);
+                return true;
+            case ClipperWmNative.WmMouseRaise:
+                OnWindowFocused(Args(id));
+                return true;
+            case ClipperWmNative.WmMouseRaiseControl:
+                OnWindowFocused(Args(id));
+                var ctrl = arg switch
                 {
-                    sw2.ScrollBy(ma.Kind == MouseActionKind.ScrollUp ? -3 : 3);
-                    return true;
-                }
+                    1 => WinControl.Close,
+                    2 => WinControl.Minimize,
+                    3 => WinControl.Maximize,
+                    _ => (WinControl?)null,
+                };
+                if (ctrl is WinControl c) ControlAction(id, c);
+                return true;
+            case ClipperWmNative.WmMouseMoved:
+                if (arg != 0) OnWindowMoved(Args(id));
+                return true;
+            case ClipperWmNative.WmMouseResized:
+                if (arg != 0) OnWindowResized(Args(id));
+                return true;
+            case ClipperWmNative.WmMouseEndResize:
+                Raise(id);
+                return true;
+            default:
                 return false;
-            }
         }
-        return false;
     }
 
     // ── Rendering ──────────────────────────────────────────────────
