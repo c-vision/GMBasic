@@ -17,7 +17,6 @@
 // Qui la libreria si carica esplicitamente con NativeLibrary.Load e si risolvono gli export con
 // NativeLibrary.GetExport — stesso effetto, nessun conflitto.
 
-using System.Reflection;
 using System.Runtime.InteropServices;
 
 namespace CommonLib.Http;
@@ -139,49 +138,12 @@ public static class BspC
     }
 
     /// <summary>
-    /// Cerca `libgmb_bsp` (dylib/dll/so) accanto all'eseguibile, nella cache utente
-    /// `~/.gmbasic/libs/&lt;rid&gt;` e — in sviluppo — nel build del repo
-    /// (`GMBasic/native/gmb_vm_c/build`), risalendo fino alla root del monorepo.
-    /// Nessuna variabile d'ambiente: posizioni canoniche.
+    /// Percorso di `libgmb_bsp` (dylib/dll/so) risolto dal C (`GmbBoot.LibPathAny`):
+    /// build del repo se più recente, cache utente `<rid>`, accanto all'eseguibile; nessuna
+    /// ricerca managed né variabili d'ambiente.
     /// </summary>
     private static string? ResolveLibraryPath()
-    {
-        var name = OperatingSystem.IsMacOS() ? "libgmb_bsp.dylib"
-                 : OperatingSystem.IsWindows() ? "gmb_bsp.dll"
-                 : "libgmb_bsp.so";
-        var rid = GmbBoot.Rid();
-
-        var candidates = new List<string>
-        {
-            Path.Combine(AppContext.BaseDirectory, name),
-        };
-
-        // Sviluppo: <repo>/GMBasic/native/gmb_vm_c/build/ — PRIMA della cache utente: in un
-        // checkout il build del repo è sempre più fresco della copia installata (una copia
-        // stale in ~/.gmbasic/libs veniva caricata al posto del build: hook assenti a runtime
-        // pur essendo nel codice — bug reale, visto come "AGENTASK: not registered").
-        try
-        {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null)
-            {
-                if (File.Exists(Path.Combine(dir.FullName, "GMBasic.sln")) ||
-                    Directory.Exists(Path.Combine(dir.FullName, "GMBasicSharp")))
-                {
-                    candidates.Add(Path.Combine(dir.FullName, "GMBasic", "native", "gmb_vm_c", "build", name));
-                    break;
-                }
-                dir = dir.Parent;
-            }
-        }
-        catch { /* best effort */ }
-
-        candidates.Add(Path.Combine(CommonLib.GmbiPaths.HomeRoot, "libs", rid, name));
-
-        foreach (var c in candidates)
-            if (File.Exists(c)) return c;
-        return null;
-    }
+        => CommonLib.GmbBoot.LibPathAny("gmb_bsp");
 
     /// <summary>
     /// Callback invocata dal runtime C: legge lo stato managed e scrive la risposta UTF-8 nel

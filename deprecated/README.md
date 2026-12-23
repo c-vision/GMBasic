@@ -2656,3 +2656,13 @@ solo la classificazione del tipo host e `Convert.ToDouble` per gli altri tipi.
 archivio pre-modifica `deprecated/commonlib/EntrySource.cs`. Verifica:
 `RandomRecordCodecCBackedTests` 3/3 (nuovi casi stringa numerica, testo non numerico,
 hex rifiutato, TRUE=-1); build standard verdi.
+
+## commonlib/http/ — ricerca libreria BspC delegata al risolutore unico C
+
+`BspC.ResolveLibraryPath` rimuove la scansione managed di nome piattaforma e candidati
+(`AppContext.BaseDirectory`, walk fino alla root per `native/gmb_vm_c/build`, cache
+`~/.gmbasic/libs/<rid>`): usa `GmbBoot.LibPathAny("gmb_bsp")`, che interroga il risolutore
+unico C `gmb_lib_path_any` (build repo se più recente, cache, accanto all'eseguibile).
+Originale già in `deprecated/commonlib/http/BspC.cs` (non sovrascritto). Verifica:
+`BspRuntimeCBackedTests` 5/5 (nuovo test `BspC.LoadedPath == GmbBoot.LibPathAny("gmb_bsp")`
+quando la lib è presente); build standard verdi.

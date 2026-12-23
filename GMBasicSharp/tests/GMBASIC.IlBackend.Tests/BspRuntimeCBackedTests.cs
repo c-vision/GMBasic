@@ -9,6 +9,15 @@ namespace Basic.IlBackend.Tests;
 public class BspRuntimeCBackedTests
 {
     [Fact]
+    public void BspC_Resolver_Usa_GmbBoot_C()
+    {
+        var expected = CommonLib.GmbBoot.LibPathAny("gmb_bsp");
+        if (expected is null) return; // lib BSP opzionale non presente su questa macchina
+        Assert.True(BspC.Available, BspC.LoadedPath ?? "libgmb_bsp non caricata");
+        Assert.Equal(expected, BspC.LoadedPath);
+    }
+
+    [Fact]
     public void Etag_And_Gzip_Use_C_Kernel()
     {
         var body = System.Text.Encoding.UTF8.GetBytes("hello");
