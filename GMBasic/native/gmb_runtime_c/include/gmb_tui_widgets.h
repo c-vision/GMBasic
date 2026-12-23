@@ -1732,6 +1732,14 @@ int  gmb_window_manager_select(gmb_window_manager_t* m, int id);
 int  gmb_window_manager_select_title(gmb_window_manager_t* m, const char* title);
 void gmb_window_manager_send_to_cell(gmb_window_manager_t* m, int id, int rows, int cols, int row, int col, int gap);
 void gmb_window_manager_tile_all(gmb_window_manager_t* m, int rows, int cols, int gap);
+/* Varianti CommonLib.TuiWindowManager: Snap/SendToCell/TileAll aggiornano anche lo stato
+ * C (FLOATING, SNAPPED_LEFT/RIGHT, TILED). TileAll compila out_ids con le finestre visibili
+ * in ordine z e ritorna il conteggio (0 = nessuna finestra da disporre, nessuna modifica). */
+int  gmb_window_manager_snap_zone_tui(gmb_window_manager_t* m, int id, int zone);
+int  gmb_window_manager_send_to_cell_tui(gmb_window_manager_t* m, int id, int rows, int cols,
+                                         int row, int col, int gap);
+int  gmb_window_manager_tile_all_tui(gmb_window_manager_t* m, int rows, int cols, int gap,
+                                     int* out_ids, int cap);
 void gmb_window_manager_maximize_toggle(gmb_window_manager_t* m, int id);
 void gmb_window_manager_unminimize(gmb_window_manager_t* m, int id);
 bool gmb_window_manager_is_minimized(gmb_window_manager_t* m, int id);

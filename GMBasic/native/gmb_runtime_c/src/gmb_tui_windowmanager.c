@@ -456,6 +456,50 @@ void gmb_window_manager_tile_all(gmb_window_manager_t* m, int rows, int cols, in
     }
 }
 
+int gmb_window_manager_snap_zone_tui(gmb_window_manager_t* m, int id, int zone)
+{
+    if (!m) return 0;
+    gmb_managed_window_t* w = gmb_window_manager_get(m, id);
+    if (!w) return 0;
+    if (zone == 0 || zone == 1)
+        gmb_window_manager_snap_zone(m, id, zone);
+    else
+        w->state = GMB_WSTATE_FLOATING;
+    return 1;
+}
+
+int gmb_window_manager_send_to_cell_tui(gmb_window_manager_t* m, int id, int rows, int cols,
+                                        int row, int col, int gap)
+{
+    if (!m) return 0;
+    gmb_managed_window_t* w = gmb_window_manager_get(m, id);
+    if (!w) return 0;
+    gmb_window_manager_send_to_cell(m, id, rows, cols, row, col, gap);
+    w->state = GMB_WSTATE_TILED;
+    return 1;
+}
+
+int gmb_window_manager_tile_all_tui(gmb_window_manager_t* m, int rows, int cols, int gap,
+                                    int* out_ids, int cap)
+{
+    if (!m) return 0;
+    int ids[GMB_WM_MAX_WINDOWS];
+    int z = gmb_window_manager_zordered_ids(m, m->current_desktop, 0, ids, GMB_WM_MAX_WINDOWS);
+    int vis = 0;
+    for (int i = 0; i < z; i++) {
+        gmb_managed_window_t* w = gmb_window_manager_get(m, ids[i]);
+        if (w && !w->minimized) ids[vis++] = ids[i];
+    }
+    if (vis == 0) return 0;
+    gmb_window_manager_tile_all(m, rows, cols, gap);
+    for (int i = 0; i < vis; i++) {
+        gmb_managed_window_t* w = gmb_window_manager_get(m, ids[i]);
+        if (w) w->state = GMB_WSTATE_TILED;
+        if (out_ids && i < cap) out_ids[i] = ids[i];
+    }
+    return vis;
+}
+
 void gmb_window_manager_maximize_toggle(gmb_window_manager_t* m, int id)
 {
     gmb_managed_window_t* w = gmb_window_manager_get(m, id);

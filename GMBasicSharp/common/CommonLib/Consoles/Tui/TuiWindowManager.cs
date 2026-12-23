@@ -102,7 +102,25 @@ public class ManagedWindow : IDisposable
         set { Set(F_X, value.X); Set(F_Y, value.Y); Set(F_W, value.W); Set(F_H, value.H); }
     }
     public int Z { get => Get(F_Z); set => Set(F_Z, value); }
-    public WindowState State { get => (WindowState)Get(F_STATE); set => Set(F_STATE, (int)value); }
+    public WindowState State
+    {
+        get => Get(F_STATE) switch
+        {
+            1 => WindowState.Maximized,
+            3 => WindowState.SnappedLeft,
+            4 => WindowState.SnappedRight,
+            5 => WindowState.Tiled,
+            _ => WindowState.Floating,
+        };
+        set => Set(F_STATE, value switch
+        {
+            WindowState.Maximized => 1,
+            WindowState.SnappedLeft => 3,
+            WindowState.SnappedRight => 4,
+            WindowState.Tiled => 5,
+            _ => 0,
+        });
+    }
     public ScreenRect RestoreRect
     {
         get => new(Get(F_RX), Get(F_RY), Get(F_RW), Get(F_RH));
@@ -523,36 +541,28 @@ public class WindowManager
 
     public void Snap(int id, SnapZone zone)
     {
-        if (Get(id) is not { } w) return;
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_snap_zone(_c, id,
-            zone == SnapZone.Left ? 0 : zone == SnapZone.Right ? 1 : -1);
-        w.State = zone switch
-        {
-            SnapZone.Left => WindowState.SnappedLeft,
-            SnapZone.Right => WindowState.SnappedRight,
-            _ => WindowState.Floating,
-        };
+        var z = zone == SnapZone.Left ? 0 : zone == SnapZone.Right ? 1 : -1;
+        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_snap_zone_tui(_c, id, z) == 0)
+            return;
         OnWindowStateChanged(Args(id));
     }
 
     public void SendToCell(int id, TileGrid grid, int row, int col, int gap)
     {
-        if (Get(id) is not { } w) return;
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_send_to_cell(_c, id, grid.Rows, grid.Cols, row, col, gap);
-        w.State = WindowState.Tiled;
+        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_send_to_cell_tui(
+                _c, id, grid.Rows, grid.Cols, row, col, gap) == 0)
+            return;
         OnWindowStateChanged(Args(id));
     }
 
     public void TileAll(TileGrid grid, int gap)
     {
-        var visible = ZOrdered.Where(w => !w.Minimized).ToList();
-        if (visible.Count == 0) return;
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_tile_all(_c, grid.Rows, grid.Cols, gap);
-        foreach (var w in visible)
-        {
-            w.State = WindowState.Tiled;
-            OnWindowStateChanged(Args(w.Id));
-        }
+        var total = TotalWindowCount;
+        if (total <= 0) return;
+        var ids = new int[total];
+        var n = CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_tile_all_tui(
+            _c, grid.Rows, grid.Cols, gap, ids, ids.Length);
+        for (var i = 0; i < n; i++) OnWindowStateChanged(Args(ids[i]));
     }
 
     public void MaximizeToggle(int id)

@@ -413,6 +413,48 @@ public class TuiWindowManagerCBackedTests
         }
     }
 
+    [Fact]
+    public void Layout_Snap_Tile_Stati_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id1 = wm.AddWindow("A", new ScreenRect(2, 2, 20, 10));
+        var id2 = wm.AddWindow("B", new ScreenRect(5, 5, 20, 10));
+        Assert.True(id1 > 0 && id2 > 0);
+        var changes = new List<int>();
+        wm.WindowStateChanged += (_, e) => changes.Add(e.Id);
+        try
+        {
+            wm.Snap(id1, SnapZone.Left);
+            Assert.Equal(WindowState.SnappedLeft, wm.Get(id1)!.State);
+            Assert.Equal(new ScreenRect(0, 0, 40, 24), wm.Get(id1)!.Rect);
+            wm.Snap(id1, SnapZone.Right);
+            Assert.Equal(WindowState.SnappedRight, wm.Get(id1)!.State);
+            Assert.Equal(new ScreenRect(40, 0, 40, 24), wm.Get(id1)!.Rect);
+            Assert.Equal([id1, id1], changes);
+
+            changes.Clear();
+            wm.TileAll(new TileGrid(1, 2), 0);
+            Assert.Equal(WindowState.Tiled, wm.Get(id1)!.State);
+            Assert.Equal(WindowState.Tiled, wm.Get(id2)!.State);
+            Assert.Equal([id1, id2], changes);
+
+            changes.Clear();
+            wm.SendToCell(id1, new TileGrid(2, 2), 1, 1, 1);
+            Assert.Equal(WindowState.Tiled, wm.Get(id1)!.State);
+            Assert.Equal(new ScreenRect(40, 12, 39, 11), wm.Get(id1)!.Rect);
+            Assert.Equal([id1], changes);
+
+            wm.MaximizeToggle(id2);
+            Assert.Equal(WindowState.Maximized, wm.Get(id2)!.State);
+            Assert.Equal(new ScreenRect(0, 0, 80, 24), wm.Get(id2)!.Rect);
+        }
+        finally
+        {
+            wm.Close(id1);
+            wm.Close(id2);
+        }
+    }
+
     private sealed class FakeClipboard : CommonLib.Clipboard.IClipboardService
     {
         public string? Text { get; set; }

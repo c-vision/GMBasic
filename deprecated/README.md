@@ -2564,3 +2564,16 @@ eventi (WindowFocused/Moved/Resized) e a delegare Restore/ControlAction. Origina
 `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs` (non sovrascritti).
 Verifica: `TuiWindowManagerCBackedTests` 12/12 (nuovo test routing mouse: drag, scroll,
 chiusura annullata, resize dal bordo, chip taskbar); build standard verdi.
+
+## commonlib/tui/ — stati Snap/SendToCell/TileAll di TuiWindowManager nel runtime C
+
+`gmb_tui_windowmanager.c`: nuove `gmb_window_manager_snap_zone_tui`,
+`gmb_window_manager_send_to_cell_tui` e `gmb_window_manager_tile_all_tui` che applicano
+geometria e stato C (FLOATING, SNAPPED_LEFT/RIGHT, TILED); `tile_all_tui` raccoglie le
+finestre visibili del desktop in ordine z e ritorna i loro id. `WindowManager.Snap`,
+`SendToCell` e `TileAll` rimuovono le assegnazioni di stato e la raccolta `ZOrdered`
+managed. `ManagedWindow.State` mappa esplicitamente lo stato C (0..5) su `WindowState`
+invece del cast diretto (prima Maximized/Snapped/Tiled/Minimized erano disallineati).
+Originali in `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`.
+Verifica: `TuiWindowManagerCBackedTests` 13/13 (nuovo test layout Snap/TileAll/
+SendToCell/Maximize); build standard verdi.

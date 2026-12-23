@@ -98,6 +98,9 @@ public static class ClipperWmNative
     [DllImport(Lib)] public static extern int gmb_window_manager_update_resize_tui(IntPtr m, int x, int y, out int id, out int changed);
     [DllImport(Lib)] public static extern void gmb_window_manager_end_resize(IntPtr m);
     [DllImport(Lib)] public static extern void gmb_window_manager_snap_zone(IntPtr m, int id, int zone);
+    [DllImport(Lib)] public static extern int gmb_window_manager_snap_zone_tui(IntPtr m, int id, int zone);
+    [DllImport(Lib)] public static extern int gmb_window_manager_send_to_cell_tui(IntPtr m, int id, int rows, int cols, int row, int col, int gap);
+    [DllImport(Lib)] public static extern int gmb_window_manager_tile_all_tui(IntPtr m, int rows, int cols, int gap, int[] ids, int cap);
     [DllImport(Lib)] public static extern int gmb_window_manager_window_at_titlebar(IntPtr m, int x, int y);
     public static int StartResize(IntPtr m, int id, int x, int y, string? edges)
     {
