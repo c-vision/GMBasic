@@ -1795,6 +1795,16 @@ enum {
 };
 int  gmb_window_manager_handle_key_tui(gmb_window_manager_t* m, int key, int mods,
                                        int allow_shortcuts, int* out_id, int* out_arg);
+/* Varianti CommonLib.TuiWindowManager per le transizioni di focus/stato: verificano
+ * l'esistenza della finestra e/o eseguono l'operazione in C, ritornando i flag necessari
+ * all'emissione degli eventi managed (changed/was_focused/new_focus). */
+int  gmb_window_manager_raise_tui(gmb_window_manager_t* m, int id);
+int  gmb_window_manager_deactivate_tui(gmb_window_manager_t* m, int id);
+int  gmb_window_manager_select_tui(gmb_window_manager_t* m, int id, int* out_changed);
+int  gmb_window_manager_maximize_toggle_tui(gmb_window_manager_t* m, int id);
+int  gmb_window_manager_minimize_tui(gmb_window_manager_t* m, int id,
+                                     int* out_was_focused, int* out_new_focus);
+int  gmb_window_manager_unminimize_tui(gmb_window_manager_t* m, int id);
 /* Render composito (desktop + cornici + titlebar + statusbar) — il contenuto resta al chiamante. */
 void gmb_window_manager_render(gmb_window_manager_t* m, gmb_screen_buffer_t* buf, const gmb_theme_t* th, const char* header);
 void gmb_window_manager_render_named(gmb_window_manager_t* m, gmb_screen_buffer_t* buf, const char* theme_name, const char* header);

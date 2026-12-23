@@ -499,6 +499,85 @@ public class TuiWindowManagerCBackedTests
         }
     }
 
+    [Fact]
+    public void Focus_Stato_Eventi_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id1 = wm.AddWindow("A", new ScreenRect(2, 2, 20, 10));
+        var id2 = wm.AddWindow("B", new ScreenRect(5, 5, 20, 10));
+        Assert.True(id1 > 0 && id2 > 0);
+        var focused = new List<int>();
+        var stateChanges = new List<int>();
+        var minimized = new List<int>();
+        var restored = new List<int>();
+        wm.WindowFocused += (_, e) => focused.Add(e.Id);
+        wm.WindowStateChanged += (_, e) => stateChanges.Add(e.Id);
+        wm.WindowMinimized += (_, e) => minimized.Add(e.Id);
+        wm.WindowRestored += (_, e) => restored.Add(e.Id);
+        try
+        {
+            Assert.Null(wm.Select(999));
+            Assert.Equal(id1, wm.Select(id1));
+            Assert.Equal([id1], focused);
+            focused.Clear();
+
+            Assert.Equal(id1, wm.Select(id1));
+            Assert.Empty(focused);
+            Assert.Equal(id2, wm.Select(id2));
+            Assert.Equal([id2], focused);
+            focused.Clear();
+
+            wm.Raise(id1);
+            Assert.Equal([id1], focused);
+            focused.Clear();
+            wm.Deactivate(id1);
+            Assert.Null(wm.Focused);
+            Assert.Equal([id1], focused);
+            focused.Clear();
+            wm.Deactivate(id1);
+            Assert.Empty(focused);
+
+            wm.Minimize(id1);
+            Assert.True(wm.IsMinimized(id1));
+            Assert.Equal([id1], stateChanges);
+            Assert.Equal([id1], minimized);
+            Assert.Empty(focused);
+
+            stateChanges.Clear();
+            wm.Unminimize(id1);
+            Assert.False(wm.IsMinimized(id1));
+            Assert.Equal([id1], restored);
+            Assert.Equal([id1], stateChanges);
+            Assert.Equal([id1], focused);
+
+            stateChanges.Clear();
+            wm.MaximizeToggle(id1);
+            Assert.Equal(WindowState.Maximized, wm.Get(id1)!.State);
+            wm.MaximizeToggle(id1);
+            Assert.Equal(WindowState.Floating, wm.Get(id1)!.State);
+            Assert.Equal([id1, id1], stateChanges);
+
+            stateChanges.Clear();
+            focused.Clear();
+            minimized.Clear();
+            restored.Clear();
+            wm.Raise(999);
+            wm.Deactivate(999);
+            wm.MaximizeToggle(999);
+            wm.Minimize(999);
+            wm.Unminimize(999);
+            Assert.Empty(stateChanges);
+            Assert.Empty(focused);
+            Assert.Empty(minimized);
+            Assert.Empty(restored);
+        }
+        finally
+        {
+            wm.Close(id1);
+            wm.Close(id2);
+        }
+    }
+
     private sealed class FakeClipboard : CommonLib.Clipboard.IClipboardService
     {
         public string? Text { get; set; }

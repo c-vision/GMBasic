@@ -1620,6 +1620,60 @@ int gmb_window_manager_handle_key_tui(gmb_window_manager_t* m, int key, int mods
     }
 }
 
+int gmb_window_manager_raise_tui(gmb_window_manager_t* m, int id)
+{
+    if (!m || !gmb_window_manager_get(m, id)) return 0;
+    gmb_window_manager_raise(m, id);
+    return 1;
+}
+
+int gmb_window_manager_deactivate_tui(gmb_window_manager_t* m, int id)
+{
+    if (!m || m->focus != id) return -1;
+    gmb_managed_window_t* w = gmb_window_manager_get(m, id);
+    if (!w) return -1;
+    gmb_window_manager_deactivate(m, id);
+    return id;
+}
+
+int gmb_window_manager_select_tui(gmb_window_manager_t* m, int id, int* out_changed)
+{
+    if (out_changed) *out_changed = 0;
+    if (!m) return -1;
+    int was = m->focus;
+    int sel = gmb_window_manager_select(m, id);
+    if (sel < 0) return -1;
+    if (out_changed) *out_changed = (was != sel) ? 1 : 0;
+    return sel;
+}
+
+int gmb_window_manager_maximize_toggle_tui(gmb_window_manager_t* m, int id)
+{
+    if (!m || !gmb_window_manager_get(m, id)) return 0;
+    gmb_window_manager_maximize_toggle(m, id);
+    return 1;
+}
+
+int gmb_window_manager_minimize_tui(gmb_window_manager_t* m, int id,
+                                    int* out_was_focused, int* out_new_focus)
+{
+    if (out_was_focused) *out_was_focused = 0;
+    if (out_new_focus) *out_new_focus = -1;
+    if (!m || !gmb_window_manager_get(m, id)) return 0;
+    int was = m->focus;
+    gmb_window_manager_minimize(m, id);
+    if (out_was_focused) *out_was_focused = (was == id) ? 1 : 0;
+    if (out_new_focus) *out_new_focus = m->focus;
+    return 1;
+}
+
+int gmb_window_manager_unminimize_tui(gmb_window_manager_t* m, int id)
+{
+    if (!m || !gmb_window_manager_get(m, id)) return 0;
+    gmb_window_manager_unminimize(m, id);
+    return 1;
+}
+
 /* Factory "ricca" (parità WindowManager.AddWindow + proprieta' ManagedWindow): nome logico,
  * border (PanelBorder), FrameStyle, shadow, desktop. Ritorna l'id (o -1). */
 int gmb_window_manager_add_ex(gmb_window_manager_t* m, const char* name, const char* title,

@@ -2590,3 +2590,15 @@ usa la lettera già normalizzata dal C. Originali in `deprecated/commonlib/tui/
 TuiWindowManager.cs` e `ClipperWmNative.cs` (non sovrascritti). Verifica:
 `TuiWindowManagerCBackedTests` 14/14 (nuovo test routing tastiera: focus TAB/BTAB/F6,
 maximize, nuova finestra, DEL); build standard verdi.
+
+## commonlib/tui/ — transizioni focus/stato di TuiWindowManager nel runtime C
+
+`gmb_tui_windowmanager.c`: nuove `gmb_window_manager_raise_tui`, `deactivate_tui`,
+`select_tui`, `maximize_toggle_tui`, `minimize_tui` e `unminimize_tui` che verificano
+esistenza della finestra/focus ed eseguono la transizione, restituendo i flag
+`changed`/`was_focused`/`new_focus` necessari agli eventi managed.
+`TuiWindowManager.Raise/Deactivate/Select/MaximizeToggle/Minimize/Unminimize` rimuovono i
+pre-check `Get(id)`/`Focused` e i confronti managed, limitandosi a emettere gli eventi.
+Originali in `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`.
+Verifica: `TuiWindowManagerCBackedTests` 15/15 (nuovo test transizioni focus/stato: select,
+raise, deactivate, minimize/unminimize, maximize toggle, id inesistenti); build standard verdi.

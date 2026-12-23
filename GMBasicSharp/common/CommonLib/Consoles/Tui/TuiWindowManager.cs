@@ -453,8 +453,8 @@ public class WindowManager
 
     public void Raise(int id)
     {
-        if (Get(id) is null) return;
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_raise(_c, id);
+        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_raise_tui(_c, id) == 0)
+            return;
         /* FOCUS a ogni raise (parità runtime C: `WINDOW … ACTIVATE`/click innalzano sempre
          * "FOCUS" per la finestra, non solo al cambio di focus). */
         OnWindowFocused(Args(id));
@@ -465,10 +465,8 @@ public class WindowManager
     /// <summary>Rimuove il focus dalla finestra (WINDOW DEACTIVATE).</summary>
     public void Deactivate(int id)
     {
-        if (Focused != id) return;
-        if (Get(id) is not { } w) return;
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_deactivate(_c, id);
-        OnWindowFocused(Args(w.Id));
+        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_deactivate_tui(_c, id) >= 0)
+            OnWindowFocused(Args(id));
     }
 
     /// <summary>Cerca l'ID della finestra per titolo O nome (case-insensitive).</summary>
@@ -504,10 +502,10 @@ public class WindowManager
     {
         if (id is int nid)
         {
-            var wasFocused = Focused;
-            var selected = CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_select(_c, nid);
+            var selected = CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_select_tui(
+                _c, nid, out var changed);
             if (selected < 0) return null;
-            if (wasFocused != selected) OnWindowFocused(Args(selected));
+            if (changed != 0) OnWindowFocused(Args(selected));
             return selected;
         }
         CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_clear_focus(_c);
@@ -567,26 +565,26 @@ public class WindowManager
 
     public void MaximizeToggle(int id)
     {
-        if (Get(id) is not { } w) return;
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_maximize_toggle(_c, id);
-        OnWindowStateChanged(Args(w.Id));
+        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_maximize_toggle_tui(_c, id) == 0)
+            return;
+        OnWindowStateChanged(Args(id));
     }
 
     public void Minimize(int id)
     {
-        if (Get(id) is not { } w) return;
-        var wasFocused = Focused;
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_minimize(_c, id);
+        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_minimize_tui(
+                _c, id, out var wasFocused, out var newFocus) == 0)
+            return;
         OnWindowStateChanged(Args(id));
         OnWindowMinimized(Args(id));
-        if (wasFocused == id && Focused is int nid)
-            OnWindowFocused(Args(nid));
+        if (wasFocused != 0 && newFocus >= 0)
+            OnWindowFocused(Args(newFocus));
     }
 
     public void Unminimize(int id)
     {
-        if (Get(id) is not { } w) return;
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_unminimize(_c, id);
+        if (CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_unminimize_tui(_c, id) == 0)
+            return;
         OnWindowRestored(Args(id));
         OnWindowStateChanged(Args(id));
         Raise(id);
