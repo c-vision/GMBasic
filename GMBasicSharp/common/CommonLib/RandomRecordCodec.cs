@@ -60,8 +60,8 @@ public static class RandomRecordCodec
     {
         null => 0.0,
         double d => d,
-        bool b => b ? -1.0 : 0.0,
-        string s => double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var r) ? r : 0.0,
+        bool b => RandomRecordNative.BoolToDouble(b ? 1 : 0),
+        string s => RandomRecordNative.StringToDouble(s),
         _ => Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture),
     };
 

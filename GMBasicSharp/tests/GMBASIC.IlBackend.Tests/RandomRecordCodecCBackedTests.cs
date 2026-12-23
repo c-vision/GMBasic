@@ -38,6 +38,17 @@ public class RandomRecordCodecCBackedTests
         var money = RandomRecordCodec.Encode("c", new object?[] { 1500.75 }, 16);
         var back = RandomRecordCodec.Decode("c", money);
         Assert.Equal(1500.75, back[0]);
+
+        // Coercizione in C: TRUE/FALSE e testo numerico invariante (non numerico → 0).
+        var coerced = RandomRecordCodec.Encode("dddd",
+            new object?[] { " 2.5e1 ", "non-num", "0x1p2", false }, 32);
+        var coercedBack = RandomRecordCodec.Decode("dddd", coerced);
+        Assert.Equal(25.0, coercedBack[0]);
+        Assert.Equal(0.0, coercedBack[1]);
+        Assert.Equal(0.0, coercedBack[2]);
+        Assert.Equal(0.0, coercedBack[3]);
+        var trueField = RandomRecordCodec.Encode("d", new object?[] { true }, 8);
+        Assert.Equal(-1.0, RandomRecordCodec.Decode("d", trueField)[0]);
     }
 
     [Fact]

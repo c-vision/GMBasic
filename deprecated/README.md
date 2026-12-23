@@ -2642,3 +2642,17 @@ tramite il nuovo bridge `MatrixValueNative.cs`; restano in managed solo accesso 
 elemento e conversioni host rect/array. Originale pre-modifica archiviato in
 `deprecated/commonlib/numerics/MatrixValue.cs`. Verifica: `MatrixValueDescriptorTests`
 8/8 (nuovo test view fuori range/empty, transpose e clone vuota); build standard verdi.
+
+## commonlib/io e fs/ — coercizione RandomRecordCodec ed EntrySource sul runtime C
+
+`gmb_record.c`: nuove `gmb_record_bool_to_double` (TRUE=-1/FALSE=0) e
+`gmb_record_string_to_double` (parse NumberStyles.Float invariante con trim esterno,
+esponente, rifiuto prefisso hex, default 0 su vuoto/non numerico);
+`RandomRecordCodec.ToDouble` delega a `RandomRecordNative` per bool/string, restando in C#
+solo la classificazione del tipo host e `Convert.ToDouble` per gli altri tipi.
+`EntrySource.Set/Dir` usano `FileSystemUtilsNative.Normalize/PathDirName/Cwd` invece di
+`Path.GetFullPath/GetDirectoryName/Directory.GetCurrentDirectory`. Originali
+`RandomRecordCodec.cs`/`RandomRecordNative.cs` già in `deprecated/commonlib/io/`; nuovo
+archivio pre-modifica `deprecated/commonlib/EntrySource.cs`. Verifica:
+`RandomRecordCodecCBackedTests` 3/3 (nuovi casi stringa numerica, testo non numerico,
+hex rifiutato, TRUE=-1); build standard verdi.

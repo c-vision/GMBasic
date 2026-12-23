@@ -227,3 +227,24 @@ void gmb_record_free_descriptor(char** names, int count, char* tokens) {
     }
     free(tokens);
 }
+
+double gmb_record_bool_to_double(int value) { return value ? -1.0 : 0.0; }
+
+double gmb_record_string_to_double(const char* text) {
+    if (!text) return 0.0;
+    const char* s = text;
+    while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n' || *s == '\v' || *s == '\f') s++;
+    const char* e = text + strlen(text);
+    while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n' || e[-1] == '\v' || e[-1] == '\f')) e--;
+    if (s == e) return 0.0;
+    size_t len = (size_t)(e - s);
+    if (len >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) return 0.0;
+    char buf[256];
+    if (len >= sizeof(buf)) return 0.0;
+    memcpy(buf, s, len);
+    buf[len] = '\0';
+    char* end = NULL;
+    double v = strtod(buf, &end);
+    if (end == buf || *end != '\0') return 0.0;
+    return v;
+}

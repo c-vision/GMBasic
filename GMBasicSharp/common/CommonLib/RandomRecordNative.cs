@@ -64,4 +64,10 @@ internal static class RandomRecordNative
 
     [DllImport(Lib, EntryPoint = "gmb_record_free_descriptor", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void FreeDescriptor(IntPtr names, int count, IntPtr tokens);
+
+    [DllImport(Lib, EntryPoint = "gmb_record_bool_to_double", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double BoolToDouble(int value);
+
+    [DllImport(Lib, EntryPoint = "gmb_record_string_to_double", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double StringToDouble([MarshalAs(UnmanagedType.LPUTF8Str)] string? text);
 }

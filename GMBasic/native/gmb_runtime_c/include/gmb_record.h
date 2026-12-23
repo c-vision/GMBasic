@@ -49,6 +49,12 @@ int  gmb_record_parse_descriptor(const char* descriptor, char*** out_names,
                                  char** out_tokens, int* out_count);
 void gmb_record_free_descriptor(char** names, int count, char* tokens);
 
+/* Coercizione valore BASIC → record: TRUE = -1, FALSE = 0; testo numerico via
+ * NumberStyles.Float invariante (virgola decimale, segno, esponente, spazi esterni;
+ * vuoto o non numerico → 0). */
+double gmb_record_bool_to_double(int value);
+double gmb_record_string_to_double(const char* text);
+
 #ifdef __cplusplus
 }
 #endif

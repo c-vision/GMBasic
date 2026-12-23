@@ -13,12 +13,12 @@ public static class EntrySource
         if (string.IsNullOrWhiteSpace(basPath)) return;
         try
         {
-            var full = Path.GetFullPath(basPath);
-            var dir = Path.GetDirectoryName(full);
+            var full = FileSystemUtilsNative.Normalize(basPath);
+            var dir = FileSystemUtilsNative.PathDirName(full);
             if (!string.IsNullOrWhiteSpace(dir)) _dir = dir;
         }
         catch { }
     }
 
-    public static string Dir => string.IsNullOrWhiteSpace(_dir) ? Directory.GetCurrentDirectory() : _dir;
+    public static string Dir => string.IsNullOrWhiteSpace(_dir) ? FileSystemUtilsNative.Cwd() : _dir;
 }
