@@ -49,4 +49,13 @@ internal static class LineEditorNative
 
     [DllImport(Lib, EntryPoint = "gmb_line_edit_abi_apply_key", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int ApplyKey(IntPtr h, int keyCode);
+
+    [DllImport(Lib, EntryPoint = "gmb_line_edit_abi_handle_key", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int HandleKey(IntPtr h, int keyCode, uint keyChar);
+
+    internal const int KeyNone = 0;
+    internal const int KeyText = 1;
+    internal const int KeyEnter = 2;
+    internal const int KeyEdit = 3;
+    internal const int KeyMove = 4;
 }

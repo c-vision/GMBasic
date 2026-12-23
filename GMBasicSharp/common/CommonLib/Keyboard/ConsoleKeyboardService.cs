@@ -215,64 +215,52 @@ namespace CommonLib.Keyboard;
                 {
                     var keyInfo = await _keyBuffer.Reader.ReadAsync(linkedCts.Token);
 
-                    switch (keyInfo.Key)
+                    var action = request.Editor.HandleKey(keyInfo.Key, keyInfo.KeyChar);
+                    switch (action)
                     {
-                        case ConsoleKey.Enter:
+                        case LineEditorNative.KeyEnter:
                             console.Out.WriteLine();
                             // Non serve un Present() qui perché il ciclo principale lo farà.
                             return request.Editor.Text;
 
-                        case ConsoleKey.Backspace:
-                        case ConsoleKey.Delete:
-                            if (request.Editor.ApplyKey(keyInfo.Key) == 1)
+                        case LineEditorNative.KeyEdit:
+                            RenderLine(console, request.Prompt, request.Editor.Text, request.Editor.Cursor);
+                            // Forza il rendering dopo la cancellazione.
+                            console.Present();
+                            break;
+
+                        case LineEditorNative.KeyMove:
+                            console.CursorLeft = request.Prompt.Length + request.Editor.Cursor;
+                            // Forza l'aggiornamento della posizione del cursore fisico.
+                            console.Present();
+                            break;
+
+                        case LineEditorNative.KeyText:
+                        {
+                            bool processChar;
+                            char charToInsert;
+
+                            if (charConversionRule != null)
                             {
+                                (processChar, charToInsert) = charConversionRule(keyInfo.KeyChar,
+                                    request.Editor.Text);
+                            }
+                            else
+                            {
+                                processChar = true;
+                                charToInsert = keyInfo.KeyChar;
+                            }
+
+                            if (processChar)
+                            {
+                                request.Editor.InsertChar(charToInsert);
                                 RenderLine(console, request.Prompt, request.Editor.Text, request.Editor.Cursor);
-                                // Forza il rendering dopo la cancellazione.
+                                // Forza il rendering dopo l'inserimento del carattere.
                                 console.Present();
                             }
 
                             break;
-
-                        case ConsoleKey.LeftArrow:
-                        case ConsoleKey.RightArrow:
-                        case ConsoleKey.Home:
-                        case ConsoleKey.End:
-                            if (request.Editor.ApplyKey(keyInfo.Key) != 0)
-                            {
-                                console.CursorLeft = request.Prompt.Length + request.Editor.Cursor;
-                                // Forza l'aggiornamento della posizione del cursore fisico.
-                                console.Present();
-                            }
-
-                            break;
-
-                        default:
-                            if (!char.IsControl(keyInfo.KeyChar))
-                            {
-                                bool processChar;
-                                char charToInsert;
-
-                                if (charConversionRule != null)
-                                {
-                                    (processChar, charToInsert) = charConversionRule(keyInfo.KeyChar,
-                                        request.Editor.Text);
-                                }
-                                else
-                                {
-                                    processChar = true;
-                                    charToInsert = keyInfo.KeyChar;
-                                }
-
-                                if (processChar)
-                                {
-                                    request.Editor.InsertChar(charToInsert);
-                                    RenderLine(console, request.Prompt, request.Editor.Text, request.Editor.Cursor);
-                                    // Forza il rendering dopo l'inserimento del carattere.
-                                    console.Present();
-                                }
-                            }
-
-                            break;
+                        }
                     }
                 }
 
@@ -336,49 +324,37 @@ namespace CommonLib.Keyboard;
 
                     var keyInfo = Console.ReadKey(intercept: true);
 
-                    switch (keyInfo.Key)
+                    var action = request.Editor.HandleKey(keyInfo.Key, keyInfo.KeyChar);
+                    switch (action)
                     {
-                        case ConsoleKey.Enter:
+                        case LineEditorNative.KeyEnter:
                             console.Out.WriteLine();
                             console.Out.Flush();
                             return request.Editor.Text;
 
-                        case ConsoleKey.Backspace:
-                        case ConsoleKey.Delete:
-                            if (request.Editor.ApplyKey(keyInfo.Key) == 1)
+                        case LineEditorNative.KeyEdit:
+                            RenderLine(console, request.Prompt, request.Editor.Text, request.Editor.Cursor);
+                            break;
+
+                        case LineEditorNative.KeyMove:
+                            console.SetCursorPosition(request.Prompt.Length + request.Editor.Cursor,
+                                console.CursorTop);
+                            break;
+
+                        case LineEditorNative.KeyText:
+                        {
+                            (var processChar, var charToInsert) = charConversionRule != null
+                                ? charConversionRule(keyInfo.KeyChar, request.Editor.Text)
+                                : (true, keyInfo.KeyChar);
+
+                            if (processChar)
                             {
+                                request.Editor.InsertChar(charToInsert);
                                 RenderLine(console, request.Prompt, request.Editor.Text, request.Editor.Cursor);
                             }
 
                             break;
-
-                        case ConsoleKey.LeftArrow:
-                        case ConsoleKey.RightArrow:
-                        case ConsoleKey.Home:
-                        case ConsoleKey.End:
-                            if (request.Editor.ApplyKey(keyInfo.Key) != 0)
-                            {
-                                console.SetCursorPosition(request.Prompt.Length + request.Editor.Cursor,
-                                    console.CursorTop);
-                            }
-
-                            break;
-
-                        default:
-                            if (!char.IsControl(keyInfo.KeyChar))
-                            {
-                                (var processChar, var charToInsert) = charConversionRule != null
-                                    ? charConversionRule(keyInfo.KeyChar, request.Editor.Text)
-                                    : (true, keyInfo.KeyChar);
-
-                                if (processChar)
-                                {
-                                    request.Editor.InsertChar(charToInsert);
-                                    RenderLine(console, request.Prompt, request.Editor.Text, request.Editor.Cursor);
-                                }
-                            }
-
-                            break;
+                        }
                     }
 
                     console.Out.Flush();

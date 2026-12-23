@@ -140,6 +140,27 @@ int gmb_line_edit_abi_apply_key(void* h, int key_code)
     }
 }
 
+int gmb_line_edit_abi_handle_key(void* h, int key_code, unsigned int key_char)
+{
+    switch (key_code)
+    {
+        case 13: /* Enter */
+            return GMB_LINE_KEY_ENTER;
+        case 8:  /* Backspace */
+        case 46: /* Delete */
+            return gmb_line_edit_abi_apply_key(h, key_code) ? GMB_LINE_KEY_EDIT : GMB_LINE_KEY_NONE;
+        case 37: /* LeftArrow */
+        case 39: /* RightArrow */
+        case 36: /* Home */
+        case 35: /* End */
+            return gmb_line_edit_abi_apply_key(h, key_code) ? GMB_LINE_KEY_MOVE : GMB_LINE_KEY_NONE;
+        default:
+            /* char.IsControl: categoria Cc (C0, DEL, C1). */
+            if (key_char < 0x20 || (key_char >= 0x7F && key_char <= 0x9F)) return GMB_LINE_KEY_NONE;
+            return GMB_LINE_KEY_TEXT;
+    }
+}
+
 static size_t le_utf8_len(unsigned int cp)
 {
     if (cp < 0x80) return 1;

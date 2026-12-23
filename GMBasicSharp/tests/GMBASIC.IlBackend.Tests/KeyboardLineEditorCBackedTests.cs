@@ -55,4 +55,32 @@ public class KeyboardLineEditorCBackedTests
         Assert.Equal("aff", Text());
         ((IDisposable)ed).Dispose();
     }
+
+    [Fact]
+    public void LineEditor_HandleKey_Sul_C()
+    {
+        var type = typeof(ReadLineRequest).Assembly.GetType("CommonLib.Keyboard.LineEditor")!;
+        var ed = Activator.CreateInstance(type,
+            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+            null, new object?[] { "abc" }, null)!;
+        var handle = type.GetMethod("HandleKey",
+            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!;
+        int Handle(ConsoleKey k, char c) => (int)handle.Invoke(ed, [k, c])!;
+        const int None = 0, Text = 1, Enter = 2, Edit = 3, Move = 4;
+        Assert.Equal(Enter, Handle(ConsoleKey.Enter, '\r'));
+        Assert.Equal(Text, Handle((ConsoleKey)12345, 'Z'));
+        Assert.Equal(None, Handle((ConsoleKey)12345, '\0'));
+        Assert.Equal(None, Handle((ConsoleKey)12345, '\t'));
+        Assert.Equal(None, Handle((ConsoleKey)12345, (char)0x7F));
+        Assert.Equal(Move, Handle(ConsoleKey.Home, '\0'));
+        Assert.Equal(Move, Handle(ConsoleKey.RightArrow, '\0'));
+        Assert.Equal(Move, Handle(ConsoleKey.RightArrow, '\0'));
+        Assert.Equal(Move, Handle(ConsoleKey.RightArrow, '\0'));
+        Assert.Equal(None, Handle(ConsoleKey.RightArrow, '\0'));
+        Assert.Equal(Edit, Handle(ConsoleKey.Backspace, '\b'));
+        Assert.Equal(Edit, Handle(ConsoleKey.Backspace, '\b'));
+        Assert.Equal(Edit, Handle(ConsoleKey.Backspace, '\b'));
+        Assert.Equal(None, Handle(ConsoleKey.Backspace, '\b'));
+        ((IDisposable)ed).Dispose();
+    }
 }

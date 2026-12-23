@@ -25,6 +25,19 @@ void  gmb_line_edit_abi_set_text(void* h, const char* text);
  * Home=36, End=35). Ritorna 1 = testo cambiato, 2 = cursore mosso, 0 = no-op. */
 int   gmb_line_edit_abi_apply_key(void* h, int key_code);
 
+/* Classificazione tasto console per il loop ReadLine (ConsoleKeyboardService):
+ * ritorna GMB_LINE_KEY_NONE (0), TEXT (1: carattere stampabile da inserire/convertire),
+ * ENTER (2: completa la riga), EDIT (3: testo cambiato, ridisegnare) o MOVE (4: cursore
+ * mosso). Applica già l'editing a h per BS/Del/frecce/Home/End. */
+enum {
+    GMB_LINE_KEY_NONE = 0,
+    GMB_LINE_KEY_TEXT = 1,
+    GMB_LINE_KEY_ENTER = 2,
+    GMB_LINE_KEY_EDIT = 3,
+    GMB_LINE_KEY_MOVE = 4
+};
+int   gmb_line_edit_abi_handle_key(void* h, int key_code, unsigned int key_char);
+
 #ifdef __cplusplus
 }
 #endif

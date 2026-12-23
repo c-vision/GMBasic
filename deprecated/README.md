@@ -2704,3 +2704,15 @@ win-statement con fallback sul titolo pixel), `gmb_window_manager_char_width` e
 Originali in `deprecated/commonlib/graphics/GfxWindowManager.cs` e `GfxWmNative.cs`.
 Verifica: `PixelWindowCBackedTests` 5/5 (Find per nome e titolo, null/vuoto, metriche
 char); build standard verdi.
+
+## commonlib/keyboard/ — classificazione tasti ReadLine nel runtime C (LineEditor)
+
+`gmb_line_edit_abi.c`: nuova `gmb_line_edit_abi_handle_key(h, key_code, key_char)` che
+classifica il tasto in `GMB_LINE_KEY_*`: Enter → ENTER, BS/Del → applica editing e ritorna
+EDIT, frecce/Home/End → applica movimento e ritorna MOVE, caratteri di controllo (Cc
+C0/DEL/C1) → NONE, altrimenti TEXT. `LineEditor.HandleKey` e
+`ConsoleKeyboardService.ReadLineAsync/ReadLineBlocking` rimuovono i due switch duplicati su
+`ConsoleKey` e `char.IsControl`, gestendo solo le azioni TEXT/ENTER/EDIT/MOVE e il
+rendering host. Originali in `deprecated/commonlib/keyboard/ConsoleKeyboardService.cs`,
+`LineEditor.cs` e `LineEditorNative.cs`. Verifica: `KeyboardLineEditorCBackedTests` 2/2
+(nuovo test classificazione tasti, controlli, edit/move); build standard verdi.

@@ -56,6 +56,10 @@ internal sealed class LineEditor : IDisposable
     internal int ApplyKey(ConsoleKey key)
         => _h == IntPtr.Zero ? 0 : LineEditorNative.ApplyKey(_h, (int)key);
 
+    internal int HandleKey(ConsoleKey key, char keyChar)
+        => _h == IntPtr.Zero ? LineEditorNative.KeyNone
+            : LineEditorNative.HandleKey(_h, (int)key, keyChar);
+
     public void Dispose()
     {
         Release();
