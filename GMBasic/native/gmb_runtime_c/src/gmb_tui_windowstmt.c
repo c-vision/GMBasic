@@ -941,6 +941,31 @@ int gmb_winstmt_pixel_resize_edge_at_checked(const char* name, int x, int y, int
     return gmb_winstmt_pixel_resize_edge_at(name, x, y);
 }
 
+const char* gmb_winstmt_pixel_control_name(const char* name, int x, int y)
+{
+    switch (gmb_winstmt_pixel_control_at(name, x, y)) {
+        case 1: return "close";
+        case 2: return "minimize";
+        case 3: return "maximize";
+        default: return NULL;
+    }
+}
+
+const char* gmb_winstmt_pixel_resize_edge_name(const char* name, int x, int y)
+{
+    switch (gmb_winstmt_pixel_resize_edge_at_checked(name, x, y, 1)) {
+        case 1: return "n";
+        case 2: return "s";
+        case 4: return "e";
+        case 8: return "w";
+        case 5: return "ne";
+        case 9: return "nw";
+        case 6: return "se";
+        case 10: return "sw";
+        default: return NULL;
+    }
+}
+
 /* Chip taskbar pixel in (x,y): layout del compositor (chip da sinistra, minimizzate per z). */
 int gmb_winstmt_pixel_taskbar_chip_at(int x, int y)
 {

@@ -41,7 +41,6 @@ internal static class GfxWmNative
 
     public static int FindPixel(IntPtr m, string? name)
     {
-        if (string.IsNullOrEmpty(name)) return -1;
         var n = A(name);
         try { return gmb_window_manager_find_pixel_tui(m, n); } finally { F(n); }
     }
@@ -139,11 +138,13 @@ internal static class GfxWmNative
     public static int FindPixelByTitle(IntPtr m, string? title)
     { var t = A(title); try { return gmb_window_manager_find_pixel_by_title(m, t); } finally { F(t); } }
 
-    public static int ControlAt(string name, int x, int y)
-    { var n = A(name); try { return gmb_winstmt_pixel_control_at(n, x, y); } finally { F(n); } }
-
-    public static int ResizeEdgeAt(IntPtr w, string? name, int x, int y)
-    { var n = A(name); try { return gmb_winstmt_pixel_resize_edge_at_checked(n, x, y, 1); } finally { F(n); } }
+    [DllImport(Lib)] private static extern IntPtr gmb_winstmt_pixel_control_name(IntPtr name, int x, int y);
+    [DllImport(Lib)] private static extern IntPtr gmb_winstmt_pixel_resize_edge_name(IntPtr name, int x, int y);
+    private static string? PtrName(IntPtr p) => p == IntPtr.Zero ? null : (Marshal.PtrToStringUTF8(p) ?? null);
+    public static string? ControlName(string? name, int x, int y)
+    { var n = A(name); try { return PtrName(gmb_winstmt_pixel_control_name(n, x, y)); } finally { F(n); } }
+    public static string? ResizeEdgeName(string? name, int x, int y)
+    { var n = A(name); try { return PtrName(gmb_winstmt_pixel_resize_edge_name(n, x, y)); } finally { F(n); } }
 
     public static void ClientRect(string name, int[] out4)
     { var n = A(name); try { gmb_winstmt_pixel_client_rect(n, out4); } finally { F(n); } }

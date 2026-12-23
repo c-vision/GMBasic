@@ -27,6 +27,10 @@ public class PixelWindowCBackedTests
             Assert.Equal((16, 44, 188, 120), w.ClientRect);
             Assert.Equal(24, w.TitleHeight);
             Assert.Equal(6, w.ClientPadding);
+            Assert.Equal("close", wm.ControlAt(w, 190, 30));
+            Assert.Equal("minimize", wm.ControlAt(w, 150, 30));
+            Assert.Equal("maximize", wm.ControlAt(w, 170, 30));
+            Assert.Null(wm.ControlAt(w, 0, 0));
             Assert.True(w.Closable);
             Assert.True(w.Draggable);
             Assert.True(w.Resizable);
@@ -109,6 +113,13 @@ public class PixelWindowCBackedTests
         {
             var w = wm.Get(id)!;
             Assert.Equal("e", wm.ResizeEdgeAt(w, 210, 100));
+            Assert.Equal("n", wm.ResizeEdgeAt(w, 100, 20));
+            Assert.Equal("s", wm.ResizeEdgeAt(w, 100, 170));
+            Assert.Equal("w", wm.ResizeEdgeAt(w, 10, 100));
+            Assert.Equal("ne", wm.ResizeEdgeAt(w, 210, 20));
+            Assert.Equal("nw", wm.ResizeEdgeAt(w, 10, 20));
+            Assert.Equal("se", wm.ResizeEdgeAt(w, 210, 170));
+            Assert.Equal("sw", wm.ResizeEdgeAt(w, 10,170));
             w.Resizable = false;
             Assert.Null(wm.ResizeEdgeAt(w, 210, 100));
             w.Resizable = true;

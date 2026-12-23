@@ -313,25 +313,10 @@ public sealed class GfxWindowManager
     public void EndResize() => GfxWmNative.gmb_window_manager_end_resize(M);
 
     /// <summary>Controllo titlebar sotto il punto: "close" / "maximize" / "minimize" / null (C).</summary>
-    public string? ControlAt(PixelWindow w, int x, int y) =>
-        GfxWmNative.ControlAt(w.Name, x, y) switch
-        {
-            1 => "close",
-            2 => "minimize",
-            3 => "maximize",
-            _ => null
-        };
+    public string? ControlAt(PixelWindow w, int x, int y) => GfxWmNative.ControlName(w.Name, x, y);
 
     /// <summary>Bordo di resize sotto il cursore: "n"/"s"/"e"/"w"/"ne"/... o null (C).</summary>
-    public string? ResizeEdgeAt(PixelWindow w, int x, int y)
-    {
-        return GfxWmNative.ResizeEdgeAt(M, w.Name, x, y) switch
-        {
-            1 => "n", 2 => "s", 4 => "e", 8 => "w",
-            5 => "ne", 9 => "nw", 6 => "se", 10 => "sw",
-            _ => null
-        };
-    }
+    public string? ResizeEdgeAt(PixelWindow w, int x, int y) => GfxWmNative.ResizeEdgeName(w.Name, x, y);
 
     /// <summary>Gestisce un evento mouse (coordinate LOGICHE). True se consumato (C).</summary>
     public bool HandleMouse(int kind, int x, int y) => GfxWmNative.gmb_winstmt_pixel_handle_mouse(kind, x, y) != 0;

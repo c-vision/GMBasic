@@ -2872,3 +2872,14 @@ ritornando l'id o -1). `WindowManager.Select(string)`/`MoveWindowToDesktop(strin
 `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`.
 Verifica: `TuiWindowManagerCBackedTests` 18/18 (nuovo test helper per titolo); build
 standard verdi.
+
+## commonlib/graphics/ — nomi controllo/bordo PIXEL e FindPixel nel runtime C
+
+`gmb_winstmt_pixel_control_name` ("close"/"minimize"/"maximize") e
+`gmb_winstmt_pixel_resize_edge_name` ("n"/"s"/"e"/"w"/"ne"/"nw"/"se"/"sw") in
+`gmb_tui_windowstmt.c` mappano i codici C; `GfxWindowManager.ControlAt/ResizeEdgeAt`
+rimuovono i due switch managed. `GfxWmNative.FindPixel` rimuove il pre-check
+`IsNullOrEmpty` (C ritorna -1 su nome null/vuoto). Originali in
+`deprecated/commonlib/graphics/GfxWindowManager.cs` e `GfxWmNative.cs`.
+Verifica: `PixelWindowCBackedTests` 5/5 (casi controllo titlebar e 8 bordi); build
+standard verdi.
