@@ -19,10 +19,36 @@ static int ntf_header_ieq(const char* a, const char* b)
     return *a == '\0' && *b == '\0';
 }
 
+/* URL absolute per il client HTTP comune: http:// o https://, host non vuoto, niente
+ * spazi/controlli. Prima la validazione era il `new Uri(url, UriKind.Absolute)` managed. */
+static int ntf_url_ok(const char* url)
+{
+    if (!url || !*url) return 0;
+    int https;
+    if (strncmp(url, "http://", 7) == 0) https = 0;
+    else if (strncmp(url, "https://", 8) == 0) https = 1;
+    else return 0;
+    const char* host = url + (https ? 8 : 7);
+    if (!*host || *host == '/') return 0;
+    for (const unsigned char* p = (const unsigned char*)url; *p; p++)
+        if (*p <= 0x20 || *p == 0x7f) return 0;
+    return 1;
+}
+
 int gmb_ntf_request(const char* url, const gmb_ntf_options_t* o,
                     int* out_status, void** out_body, uint64_t* out_body_len,
                     char** out_error, char** out_headers, char** out_url)
 {
+    if (!ntf_url_ok(url))
+    {
+        if (out_status) *out_status = 0;
+        if (out_body) *out_body = NULL;
+        if (out_body_len) *out_body_len = 0;
+        if (out_error) *out_error = strdup("Invalid URL: absolute http:// or https:// required");
+        if (out_headers) *out_headers = NULL;
+        if (out_url) *out_url = NULL;
+        return -1;
+    }
     gmb_net_http_options_t opts;
     memset(&opts, 0, sizeof opts);
     const char* const* hnames = o ? o->header_names : NULL;

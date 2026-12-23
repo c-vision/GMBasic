@@ -2852,3 +2852,11 @@ standard verdi.
 `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`.
 Verifica: `TuiWindowManagerCBackedTests` 17/17 (nuovo test mapping stato); build standard
 verdi.
+
+## commonlib/http/ — validazione URL del client HTTP nel runtime C
+
+`gmb_network_flat.c`: `ntf_url_ok` valida l'URL assoluto `http://`/`https://` con host
+non vuoto e senza spazi/controlli; `gmb_ntf_request` ritorna un errore esplicito se non
+valido. `HttpClientHelper.PerformSync` rimuove il `new Uri(url, UriKind.Absolute)`
+managed. Originale già in `deprecated/commonlib/http/HttpClientHelper.cs`.
+Verifica: `HttpClientCBackedTests` 6/6 (nuovo test URL invalidi); build standard verdi.

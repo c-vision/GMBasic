@@ -216,6 +216,22 @@ public class HttpClientCBackedTests
     }
 
     [Fact]
+    public async Task Invalid_Url_Validation_In_C()
+    {
+        var helper = new CommonLib.Http.HttpClientHelper();
+        foreach (var bad in new[] { "", "not a url", "http://", "ftp://example.com/x",
+                     "http://bad host/x", "http://example.com/a b" })
+        {
+            var res = await helper.PerformRequestAsync(bad, new CommonLib.Http.HttpOptions
+            {
+                Method = "GET", Timeout = 1000
+            });
+            Assert.Equal(0, res.StatusCode);
+            Assert.Contains("Invalid URL", res.ErrorMessage);
+        }
+    }
+
+    [Fact]
     public async Task Network_Error_Returns_Status_0()
     {
         var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);

@@ -86,7 +86,6 @@ public sealed class HttpClientHelper
     private FetchResult PerformSync(string url, HttpOptions options, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var uri = new Uri(url, UriKind.Absolute);
         var cookieJar = options.CookieJar ?? (options.UseCookies ? _cookies : null);
 
         var strings = new List<IntPtr>();
