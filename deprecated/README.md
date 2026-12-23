@@ -2716,3 +2716,16 @@ C0/DEL/C1) → NONE, altrimenti TEXT. `LineEditor.HandleKey` e
 rendering host. Originali in `deprecated/commonlib/keyboard/ConsoleKeyboardService.cs`,
 `LineEditor.cs` e `LineEditorNative.cs`. Verifica: `KeyboardLineEditorCBackedTests` 2/2
 (nuovo test classificazione tasti, controlli, edit/move); build standard verdi.
+
+## commonlib/bundle/ — assets e cervelli di ProgramBundle nel runtime C
+
+`gmb_settings_abi.c`: nuove `gmb_settingsabi_bundle_copy_resources` e
+`gmb_settingsabi_bundle_prepare_brains` che copiano i file top-level di
+`shared Resources` in `<out>/Resources`, il manifest `settings/brains-manifest.json`, e
+emettono l'indice `<out>/brains.txt` con `gmb_brains_emit_index` (più copia in
+`<exe>.brains.txt` se `exePath` è dato), ritornando `written` e `index` come stringhe heap.
+`ProgramBundle.CopyNextTo` rimuove le fasi 2/3 managed e il metodo `CopyIfNewer` non più
+usato; in C# restano settings JSON formattati, fixtures e logging/decodifica liste.
+Originali in `deprecated/commonlib/bundle/ProgramBundle.cs` e `ProgramBundleNative.cs`.
+Verifica: `ProgramBundleCBackedTests` 8/8 (nuovo test assets/cervelli: indice, beside,
+manifest); build standard verdi.

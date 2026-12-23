@@ -90,6 +90,39 @@ public class ProgramBundleCBackedTests
     }
 
     [Fact]
+    public void Bundle_Assets_E_Cervelli_Sul_C()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gmb_bundle_assets_" + Guid.NewGuid().ToString("N"));
+        var appDir = Path.Combine(root, "src");
+        Directory.CreateDirectory(appDir);
+        try
+        {
+            var app = Path.Combine(appDir, "app.settings.json");
+            File.WriteAllText(app, """{"brains":["locale"]}""");
+            var main = Path.Combine(appDir, "Main.bas");
+            File.WriteAllText(main, "PRINT 1\n");
+            var outDir = Path.Combine(root, "out");
+            var exePath = Path.Combine(outDir, "app-exe");
+            var log = new List<string>();
+            var written = ProgramBundle.CopyNextTo(outDir, main, log.Add, exePath);
+            var index = Path.Combine(outDir, "brains.txt");
+            Assert.True(File.Exists(index));
+            Assert.Contains(index, written);
+            var beside = exePath + ".brains.txt";
+            Assert.True(File.Exists(beside));
+            Assert.Contains(beside, written);
+            Assert.Contains(log, s => s.Contains("indice cervelli ->"));
+            var srcManifest = Path.Combine(GmbiPaths.SharedConfigDir, "brains-manifest.json");
+            if (File.Exists(srcManifest))
+                Assert.True(File.Exists(Path.Combine(outDir, "settings", "brains-manifest.json")));
+            var resSrc = GmbiPaths.SharedResourcesDir;
+            if (Directory.Exists(resSrc) && File.Exists(Path.Combine(resSrc, "font.ttf")))
+                Assert.True(File.Exists(Path.Combine(outDir, "Resources", "font.ttf")));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void CopyTree_And_TopFiles_Newer_Sul_C()
     {
         var root = Path.Combine(Path.GetTempPath(), "gmb_bundle_tree_" + Guid.NewGuid().ToString("N"));

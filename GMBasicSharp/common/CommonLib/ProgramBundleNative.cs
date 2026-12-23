@@ -56,4 +56,15 @@ internal static class ProgramBundleNative
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? outputDir,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? kind,
         out IntPtr written, out IntPtr missing);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_copy_resources", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CopyResources([MarshalAs(UnmanagedType.LPUTF8Str)] string? sharedResourcesDir,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? outputDir, out IntPtr written);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_prepare_brains", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int PrepareBrains([MarshalAs(UnmanagedType.LPUTF8Str)] string? appPath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? sharedConfigDir,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? outputDir,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? exePath,
+        out IntPtr written, out IntPtr indexPath);
 }

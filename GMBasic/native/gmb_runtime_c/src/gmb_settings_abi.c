@@ -5,6 +5,7 @@
 #include "gmb_runtime.h"
 #include "gmb_fs_abi.h"
 #include "gmb_color_palette.h"
+#include "gmb_brains.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -352,6 +353,75 @@ int gmb_settingsabi_bundle_copy_declared(const char* app_path, const char* key,
     if (!w || !m) { free(w); free(m); return -1; }
     *out_written = w;
     *out_missing = m;
+    return 0;
+}
+
+int gmb_settingsabi_bundle_copy_resources(const char* shared_resources_dir,
+                                          const char* output_dir, char** out_written)
+{
+    if (out_written) *out_written = NULL;
+    if (!out_written || !output_dir) return -1;
+    *out_written = strdup("");
+    if (!*out_written) return -1;
+    if (!shared_resources_dir || !gmb_fsabi_dir_exists(shared_resources_dir)) return 0;
+    char dst[4096];
+    sa_join(output_dir, "Resources", dst, sizeof(dst));
+    char* lines = gmb_fsabi_copy_top_files_newer(shared_resources_dir, dst);
+    if (!lines) return 0;
+    char* copy = strdup(lines);
+    gmb_fsabi_free(lines);
+    if (!copy) return -1;
+    free(*out_written);
+    *out_written = copy;
+    return 0;
+}
+
+int gmb_settingsabi_bundle_prepare_brains(const char* app_path, const char* shared_config_dir,
+                                          const char* output_dir, const char* exe_path,
+                                          char** out_written, char** out_index)
+{
+    if (out_written) *out_written = NULL;
+    if (out_index) *out_index = NULL;
+    if (!out_written || !out_index || !output_dir) return -1;
+    sab_lines_t written = {0};
+    written.ok = 1;
+    char manifest_dst[4096] = "", settings_dst[4096] = "";
+    sa_join(output_dir, "settings", settings_dst, sizeof(settings_dst));
+    sa_join(settings_dst, "brains-manifest.json", manifest_dst, sizeof(manifest_dst));
+    const char* manifest_for_index = NULL;
+    if (shared_config_dir && *shared_config_dir)
+    {
+        char manifest_src[4096];
+        sa_join(shared_config_dir, "brains-manifest.json", manifest_src, sizeof(manifest_src));
+        if (sa_file(manifest_src))
+        {
+            manifest_for_index = manifest_dst;
+            if (gmb_fsabi_copy_if_newer(manifest_src, manifest_dst) == 1)
+                sab_lines_add(&written, manifest_dst);
+        }
+    }
+    char index_path[4096] = "";
+    if (app_path && *app_path && sa_file(app_path))
+    {
+        sa_join(output_dir, "brains.txt", index_path, sizeof(index_path));
+        if (gmb_brains_emit_index(app_path, manifest_for_index, index_path) > 0)
+        {
+            sab_lines_add(&written, index_path);
+            if (exe_path && *exe_path)
+            {
+                char beside[4096];
+                snprintf(beside, sizeof(beside), "%s.brains.txt", exe_path);
+                if (sa_file(index_path) && gmb_fsabi_copy_file(index_path, beside, 1) == 0)
+                    sab_lines_add(&written, beside);
+            }
+        }
+    }
+    char* w = sab_lines_take(&written);
+    if (!w) return -1;
+    char* idx = strdup(index_path);
+    if (!idx) { free(w); return -1; }
+    *out_written = w;
+    *out_index = idx;
     return 0;
 }
 

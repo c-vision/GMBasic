@@ -78,11 +78,12 @@ public static class ProgramBundle
         //    disegna nulla: si copia la cartella intera invece di indovinare cosa usa il programma.
         try
         {
-            var resSrc = GmbiPaths.SharedResourcesDir;
-            if (FileSystemUtilsNative.DirExists(resSrc))
+            if (ProgramBundleNative.CopyResources(GmbiPaths.SharedResourcesDir, outputDir,
+                    out var resWrittenPtr) == 0)
             {
-                var resDst = Path.Combine(outputDir, "Resources");
-                AddCopiedLines(FileSystemUtilsNative.CopyTopFilesNewer(resSrc, resDst), written, log);
+                var lines = DecodeLines(resWrittenPtr);
+                if (lines.Length > 0)
+                    AddCopiedLines(string.Join('\n', lines), written, log);
             }
         }
         catch { /* niente asset condivisi: si compila comunque */ }
@@ -95,27 +96,19 @@ public static class ProgramBundle
         //    li porta in `<exe>/brains`, dove la risoluzione li trova senza rete.
         try
         {
-            var manifestSrc = Path.Combine(GmbiPaths.SharedConfigDir, "brains-manifest.json");
-            string? manifestDst = null;
-            if (FileSystemUtilsNative.FileExists(manifestSrc))
+            if (ProgramBundleNative.PrepareBrains(appPath, GmbiPaths.SharedConfigDir, outputDir,
+                    exePath, out var brainsWrittenPtr, out var indexPathPtr) == 0)
             {
-                var settingsDst = Path.Combine(outputDir, "settings");
-                manifestDst = Path.Combine(settingsDst, "brains-manifest.json");
-                CopyIfNewer(manifestSrc, manifestDst, written, log);
-            }
-            if (appPath is not null && FileSystemUtilsNative.FileExists(appPath))
-            {
-                var index = Path.Combine(outputDir, "brains.txt");
-                if (NativeBrains.EmitIndex(appPath, manifestDst, index))
+                var lines = DecodeLines(brainsWrittenPtr);
+                var indexPath = DecodeLines(indexPathPtr).FirstOrDefault() ?? "";
+                foreach (var line in lines)
                 {
-                    written.Add(index);
-                    log?.Invoke($"[bundle] indice cervelli -> {index}");
-                    if (!string.IsNullOrEmpty(exePath))
-                    {
-                        var beside = exePath + ".brains.txt";
-                        if (FileSystemUtilsNative.CopyFile(index, beside, true) == 0) written.Add(beside);
-                    }
+                    written.Add(line);
+                    if (line.EndsWith("brains-manifest.json", StringComparison.Ordinal))
+                        log?.Invoke($"[bundle] {Path.GetFileName(line)}");
                 }
+                if (indexPath.Length > 0)
+                    log?.Invoke($"[bundle] indice cervelli -> {indexPath}");
             }
         }
         catch (Exception ex) { log?.Invoke($"[bundle] cervelli non indicizzati: {ex.Message}"); }
@@ -274,16 +267,4 @@ public static class ProgramBundle
         catch (Exception ex) { log?.Invoke($"[bundle] non scritto {dst}: {ex.Message}"); }
     }
 
-    private static void CopyIfNewer(string src, string dst, List<string> written, Action<string>? log)
-    {
-        try
-        {
-            var rc = FileSystemUtilsNative.CopyIfNewer(src, dst);
-            if (rc < 0) { log?.Invoke($"[bundle] non copiato {src}"); return; }
-            if (rc == 0) return;
-            written.Add(dst);
-            log?.Invoke($"[bundle] {Path.GetFileName(dst)}");
-        }
-        catch (Exception ex) { log?.Invoke($"[bundle] non copiato {src}: {ex.Message}"); }
-    }
 }

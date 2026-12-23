@@ -81,6 +81,15 @@ int gmb_settingsabi_bundle_copy_declared(const char* app_path, const char* key,
                                          const char* src_root, const char* output_dir,
                                          const char* kind, char** out_written,
                                          char** out_missing);
+/* Bundle ProgramBundle: copia i file top-level di shared Resources in <out>/Resources e
+ * prepara settings/brains-manifest.json + <out>/brains.txt (+ <exe>.brains.txt). Output:
+ * stringhe heap con voci '\n' (free con gmb_settingsabi_free). out_index = path dell'indice
+ * creato (stringa vuota se non emesso). Ritorno 0 ok, -1 errore. */
+int gmb_settingsabi_bundle_copy_resources(const char* shared_resources_dir,
+                                          const char* output_dir, char** out_written);
+int gmb_settingsabi_bundle_prepare_brains(const char* app_path, const char* shared_config_dir,
+                                          const char* output_dir, const char* exe_path,
+                                          char** out_written, char** out_index);
 
 #ifdef __cplusplus
 }
