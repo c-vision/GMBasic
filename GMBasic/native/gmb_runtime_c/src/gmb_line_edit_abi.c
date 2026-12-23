@@ -209,3 +209,74 @@ char* gmb_line_edit_abi_text(void* h)
 }
 
 void gmb_line_edit_abi_free_str(char* s) { free(s); }
+
+int gmb_kbd_abi_key_for_char(unsigned int ch)
+{
+    if (ch == '\r' || ch == '\n') return 13; /* ConsoleKey.Enter */
+    if (ch == '\b') return 8;                /* ConsoleKey.Backspace */
+    return 0;
+}
+
+int gmb_kbd_abi_split_input(const unsigned short* keys, size_t len,
+                            unsigned short** out_keys, size_t* out_key_count,
+                            unsigned short** out_lines, size_t** out_line_lens,
+                            size_t* out_line_count)
+{
+    if (out_keys) *out_keys = NULL;
+    if (out_key_count) *out_key_count = 0;
+    if (out_lines) *out_lines = NULL;
+    if (out_line_lens) *out_line_lens = NULL;
+    if (out_line_count) *out_line_count = 0;
+    if (!out_keys || !out_key_count || !out_lines || !out_line_lens || !out_line_count)
+        return 0;
+    if (len > 0 && !keys) return 0;
+
+    unsigned short* kbuf = len ? (unsigned short*)malloc(len * sizeof(unsigned short)) : NULL;
+    unsigned short* lbuf = len ? (unsigned short*)malloc(len * sizeof(unsigned short)) : NULL;
+    size_t* llens = len ? (size_t*)malloc(len * sizeof(size_t)) : NULL;
+    if (len && (!kbuf || !lbuf || !llens))
+    {
+        free(kbuf);
+        free(lbuf);
+        free(llens);
+        return 0;
+    }
+
+    size_t klen = 0, llen = 0, lcount = 0, line_start = 0;
+    for (size_t i = 0; i < len; i++)
+    {
+        unsigned short ch = keys[i];
+        if (ch == '\r' || ch == '\n')
+        {
+            if (llen > line_start)
+            {
+                llens[lcount++] = llen - line_start;
+                line_start = llen;
+            }
+        }
+        else
+        {
+            kbuf[klen++] = ch;
+            lbuf[llen++] = ch;
+        }
+    }
+    if (llen > line_start)
+        llens[lcount++] = llen - line_start;
+
+    if (klen == 0) { free(kbuf); kbuf = NULL; }
+    if (lcount == 0) { free(lbuf); lbuf = NULL; free(llens); llens = NULL; }
+
+    *out_keys = kbuf;
+    *out_key_count = klen;
+    *out_lines = lbuf;
+    *out_line_lens = llens;
+    *out_line_count = lcount;
+    return 1;
+}
+
+void gmb_kbd_abi_free_split(unsigned short* keys, unsigned short* lines, size_t* line_lens)
+{
+    free(keys);
+    free(lines);
+    free(line_lens);
+}

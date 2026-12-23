@@ -38,6 +38,23 @@ enum {
 };
 int   gmb_line_edit_abi_handle_key(void* h, int key_code, unsigned int key_char);
 
+/* Input tastiera iniettato (CONSOLE.SENDKEY / headless):
+ * mappa un carattere nel ConsoleKey .NET (Enter=13 per CR/LF, Backspace=8 per BS,
+ * 0 per gli altri caratteri). */
+int   gmb_kbd_abi_key_for_char(unsigned int ch);
+
+/* Divide una stringa di input (unità UTF-16, come i char C#) secondo la policy headless:
+ * ogni unità diversa da CR/LF diventa un tasto; CR o LF termina la riga corrente, emessa
+ * solo se non vuota; la riga residua non vuota è emessa in coda.
+ * out_keys: buffer UTF-16 dei tasti; out_lines: buffer piatto concatenato delle righe;
+ * out_line_lens: lunghezze (unità UTF-16) di ciascuna riga; out_line_count: numero righe.
+ * Ritorna 1 su successo (liberare con gmb_kbd_abi_free_split), 0 su errore. */
+int   gmb_kbd_abi_split_input(const unsigned short* keys, size_t len,
+                              unsigned short** out_keys, size_t* out_key_count,
+                              unsigned short** out_lines, size_t** out_line_lens,
+                              size_t* out_line_count);
+void  gmb_kbd_abi_free_split(unsigned short* keys, unsigned short* lines, size_t* line_lens);
+
 #ifdef __cplusplus
 }
 #endif

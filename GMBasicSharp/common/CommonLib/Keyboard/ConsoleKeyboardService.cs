@@ -150,12 +150,7 @@ namespace CommonLib.Keyboard;
         {
             foreach (var c in keys)
             {
-                var key = c switch
-                {
-                    '\r' or '\n' => ConsoleKey.Enter,
-                    '\b' => ConsoleKey.Backspace,
-                    _ => default
-                };
+                var key = (ConsoleKey)KeyboardInputNative.KeyForChar(c);
                 _keyBuffer.Writer.TryWrite(new ConsoleKeyInfo(c, key, false, false, false));
             }
         }

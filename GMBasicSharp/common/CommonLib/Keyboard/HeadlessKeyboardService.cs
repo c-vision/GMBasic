@@ -83,25 +83,11 @@ public sealed class HeadlessKeyboardService : IKeyboardService, IDisposable
     {
         lock (_lock)
         {
-            var currentLine = new System.Text.StringBuilder();
-            foreach (var c in keys)
-            {
-                if (c == '\r' || c == '\n')
-                {
-                    if (currentLine.Length > 0)
-                    {
-                        _inputQueue.Enqueue(currentLine.ToString());
-                        currentLine.Clear();
-                    }
-                }
-                else
-                {
-                    _keyQueue.Enqueue(new ConsoleKeyInfo(c, (ConsoleKey)c, false, false, false));
-                    currentLine.Append(c);
-                }
-            }
-            if (currentLine.Length > 0)
-                _inputQueue.Enqueue(currentLine.ToString());
+            if (!KeyboardInputNative.SplitInput(keys, out var keyChars, out var lines)) return;
+            foreach (var c in keyChars)
+                _keyQueue.Enqueue(new ConsoleKeyInfo(c, (ConsoleKey)c, false, false, false));
+            foreach (var line in lines)
+                _inputQueue.Enqueue(line);
         }
     }
 

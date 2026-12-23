@@ -2759,3 +2759,16 @@ normalizzata; `gmb_settingsabi_bundle_write_runtime_settings` riceve le director
 (`sharedConfigDir`, `outputDir`) e compone in C i path di `system.settings.json` e
 `app.settings.json`; `ProgramBundle.CopyNextTo` rimuove i `Path.*` per app e settings.
 Verifica: `ProgramBundleCBackedTests` 8/8; build standard verdi.
+
+## commonlib/keyboard/ — policy input tastiera iniettato nel runtime C
+
+`gmb_line_edit_abi.c`: nuove `gmb_kbd_abi_split_input`/`gmb_kbd_abi_free_split`
+(split su unità UTF-16 come i char C#: le unità non CR/LF diventano tasti, CR/LF chiude
+la riga corrente solo se non vuota, la riga residua non vuota è emessa in coda) e
+`gmb_kbd_abi_key_for_char` (CR/LF→Enter 13, BS→Backspace 8, altri→0).
+`HeadlessKeyboardService.QueueInputString` rimuove StringBuilder e ciclo managed;
+`KeyboardServiceConsole.SendKeys` rimuove lo switch su ConsoleKey; nuovo bridge
+`KeyboardInputNative.cs`. Originali in `deprecated/commonlib/keyboard/
+HeadlessKeyboardService.cs` e `ConsoleKeyboardService.cs`.
+Verifica: `KeyboardInputCBackedTests` 2/2 + `KeyboardLineEditorCBackedTests` 2/2; build
+standard verdi.
