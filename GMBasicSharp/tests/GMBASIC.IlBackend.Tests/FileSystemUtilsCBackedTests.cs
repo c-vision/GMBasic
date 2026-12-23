@@ -131,5 +131,64 @@ public class FileSystemUtilsCBackedTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Fact]
+    public void Stringhe_Percorso_Sul_C()
+    {
+        var root = Tmp();
+        try
+        {
+            var deep = Path.Combine(root, "a", "b", "c.txt");
+            Assert.Equal(Path.Combine(root, "a"), FileSystemUtils.CoreGetParentDirectoryFromFilePath(deep));
+            Assert.Throws<ArgumentException>(() =>
+                FileSystemUtils.CoreGetParentDirectoryFromFilePath("   "));
+            Assert.Throws<InvalidOperationException>(() =>
+                FileSystemUtils.CoreGetParentDirectoryFromFilePath("file.txt"));
+            Assert.Throws<InvalidOperationException>(() =>
+                FileSystemUtils.CoreGetParentDirectoryFromFilePath("/a"));
+
+            Assert.Equal(Path.GetDirectoryName(deep),
+                FileSystemUtils.CoreCompilationProjectPathNormalized(deep));
+            Assert.Throws<ArgumentException>(() =>
+                FileSystemUtils.CoreCompilationProjectPathNormalized("   "));
+            Assert.Equal(Path.GetDirectoryName(deep), FileSystemUtils.CoreSourceCodeDirectory(deep));
+            Assert.Equal("", FileSystemUtils.CoreSourceCodeDirectory("   "));
+            if (FileSystemUtils.CoreAppPath().Length > 1)
+                Assert.False(FileSystemUtils.CoreAppPath().EndsWith(Path.DirectorySeparatorChar));
+
+            string[] samples =
+            [
+                "", "/", "//", "///", "a", "a/", "a//", "/a", "/a/", "/a/b", "/a/b/",
+                "a/b", "a/b/", "a//b", "/a//b", "./a", "../a", "a/.", "/a/.", "a/..",
+                ".bashrc", "dir/.x", "dir/x.", "a.", "a.tar.gz", "dir/x.y/z"
+            ];
+            foreach (var s in samples)
+            {
+                Assert.Equal(Path.GetExtension(s), FileSystemUtils.CoreGetExtension(s));
+                Assert.Equal(Path.GetFileName(s), FileSystemUtils.CoreGetFileName(s));
+                Assert.Equal(Path.GetFileNameWithoutExtension(s),
+                    FileSystemUtils.CoreGetFileNameWithoutExtension(s));
+                Assert.Equal(Path.GetDirectoryName(s) ?? "", FileSystemUtils.CoreGetDirectoryName(s));
+                Assert.Equal(Path.ChangeExtension(s, ".x"), FileSystemUtils.CoreChangeExtension(s, ".x"));
+                Assert.Equal(Path.ChangeExtension(s, null), FileSystemUtils.CoreChangeExtension(s, null));
+                Assert.Equal(Path.ChangeExtension(s, ""), FileSystemUtils.CoreChangeExtension(s, ""));
+                Assert.Equal(Path.IsPathRooted(s), FileSystemUtils.CoreIsPathRooted(s));
+            }
+            Assert.Null(FileSystemUtils.CoreGetExtension(null!));
+            Assert.Null(FileSystemUtils.CoreGetFileName(null!));
+            Assert.Null(FileSystemUtils.CoreGetFileNameWithoutExtension(null!));
+            Assert.Null(FileSystemUtils.CoreChangeExtension(null!, ".x"));
+            Assert.Equal("", FileSystemUtils.CoreCombinePaths());
+
+            string[][] combos =
+            [
+                ["a", "b"], ["a/", "b"], ["a", "/b", "c"], ["a", "", "b"], ["", "a"],
+                ["", ""], ["/", "a"], ["a", "b.txt"]
+            ];
+            foreach (var c in combos)
+                Assert.Equal(Path.Combine(c), FileSystemUtils.CoreCombinePaths(c));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     private static void CoreFileCreate(string path) => File.WriteAllText(path, "x");
 }

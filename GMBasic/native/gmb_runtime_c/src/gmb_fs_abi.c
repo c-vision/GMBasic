@@ -439,6 +439,203 @@ int gmb_fsabi_mkdir_p(const char* path)
     return gmb_fs_mkdir_p(path) ? 1 : 0;
 }
 
+static int fs_is_sep(char c)
+{
+#if defined(_WIN32) || defined(_WIN64)
+    return c == '/' || c == '\\';
+#else
+    return c == '/';
+#endif
+}
+
+/* Parità System.IO.Path.GetDirectoryName (ritorna 1 se la directory non è vuota). */
+static int fs_path_dirname_net(const char* path, char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    if (!path || !*path) return 0;
+    size_t n = strlen(path);
+    if (fs_is_sep(path[n - 1]))
+    {
+        size_t e = n;
+        while (e > 0 && fs_is_sep(path[e - 1])) e--;
+        if (e == 0)
+        {
+            if (n == 1) return 0;
+            snprintf(out, cap, "%c", path[0]);
+            return 1;
+        }
+        snprintf(out, cap, "%.*s", (int)e, path);
+        return 1;
+    }
+    size_t i = n;
+    while (i > 0 && !fs_is_sep(path[i - 1])) i--;
+    if (i == 0) return 0;
+    size_t cut = i - 1;
+    while (cut > 0 && fs_is_sep(path[cut - 1])) cut--;
+    if (cut == 0) { snprintf(out, cap, "%c", path[0]); return 1; }
+    snprintf(out, cap, "%.*s", (int)cut, path);
+    return 1;
+}
+
+int gmb_fsabi_trim_trailing_seps(const char* path, char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    if (!path) return 0;
+    size_t n = strlen(path);
+    while (n > 0 && fs_is_sep(path[n - 1])) n--;
+    snprintf(out, cap, "%.*s", (int)n, path);
+    return 1;
+}
+
+int gmb_fsabi_path_dirname(const char* path, char* out, size_t cap)
+{
+    return fs_path_dirname_net(path, out, cap);
+}
+
+int gmb_fsabi_path_parent_of_file_dir(const char* path, char* out, size_t cap)
+{
+    if (!out || !cap) return 1;
+    out[0] = '\0';
+    if (fs_all_space(path)) return 1;
+    char dir[4096];
+    if (!fs_path_dirname_net(path, dir, sizeof(dir)) || fs_all_space(dir)) return 2;
+    char parent[4096];
+    if (!fs_path_dirname_net(dir, parent, sizeof(parent)) || fs_all_space(parent)) return 3;
+    snprintf(out, cap, "%s", parent);
+    return 0;
+}
+
+int gmb_fsabi_path_extension(const char* path, char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    if (!path || !*path) return 0;
+    size_t n = strlen(path);
+    if (fs_is_sep(path[n - 1])) return 0;
+    size_t start = n;
+    while (start > 0 && !fs_is_sep(path[start - 1])) start--;
+    const char* base = path + start;
+    size_t blen = n - start;
+    if (blen == 0) return 0;
+    size_t dot = blen;
+    for (size_t i = blen; i > 0; i--)
+        if (base[i - 1] == '.') { dot = i - 1; break; }
+    if (dot == blen || dot + 1 == blen) return 0;
+    snprintf(out, cap, "%s", base + dot);
+    return 1;
+}
+
+int gmb_fsabi_path_filename(const char* path, char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    if (!path || !*path) return 0;
+    size_t n = strlen(path);
+    if (fs_is_sep(path[n - 1])) return 0;
+    size_t start = n;
+    while (start > 0 && !fs_is_sep(path[start - 1])) start--;
+    snprintf(out, cap, "%s", path + start);
+    return 1;
+}
+
+int gmb_fsabi_path_filename_noext(const char* path, char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    if (!path || !*path) return 0;
+    size_t n = strlen(path);
+    if (fs_is_sep(path[n - 1])) return 0;
+    size_t start = n;
+    while (start > 0 && !fs_is_sep(path[start - 1])) start--;
+    const char* base = path + start;
+    size_t blen = n - start;
+    if (blen == 0) return 0;
+    size_t dot = blen;
+    for (size_t i = blen; i > 0; i--)
+        if (base[i - 1] == '.') { dot = i - 1; break; }
+    size_t len = dot;
+    snprintf(out, cap, "%.*s", (int)len, base);
+    return 1;
+}
+
+int gmb_fsabi_path_change_extension(const char* path, const char* ext, char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    if (!path || !*path) return 0;
+    size_t n = strlen(path);
+    size_t cut = n;
+    for (size_t i = n; i > 0; i--)
+    {
+        char c = path[i - 1];
+        if (fs_is_sep(c)) break;
+        if (c == '.') { cut = i - 1; break; }
+    }
+    if (!ext)
+        snprintf(out, cap, "%.*s", (int)cut, path);
+    else
+        snprintf(out, cap, "%.*s%s%s", (int)cut, path, ext[0] == '.' ? "" : ".", ext);
+    return 1;
+}
+
+int gmb_fsabi_path_is_rooted(const char* path)
+{
+    if (!path || !*path) return 0;
+    if (fs_is_sep(path[0])) return 1;
+#if defined(_WIN32) || defined(_WIN64)
+    if (((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) && path[1] == ':')
+        return 1;
+#endif
+    return 0;
+}
+
+int gmb_fsabi_path_combine_joined(const char* joined, char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    if (!joined || !*joined) return 1;
+    const char* p = joined;
+    while (*p)
+    {
+        const char* end = strchr(p, '\n');
+        size_t len = end ? (size_t)(end - p) : strlen(p);
+        if (len > 0)
+        {
+            char seg[4096];
+            if (len >= sizeof(seg)) len = sizeof(seg) - 1;
+            memcpy(seg, p, len);
+            seg[len] = '\0';
+            size_t olen = strlen(out);
+            if (gmb_fsabi_path_is_rooted(seg))
+                snprintf(out, cap, "%s", seg);
+            else
+            {
+                size_t slen = strlen(seg);
+                if (slen > 0)
+                {
+                    if (olen == 0) snprintf(out, cap, "%s", seg);
+                    else if (olen < cap)
+                    {
+                        int outSep = fs_is_sep(out[olen - 1]);
+                        int segSep = fs_is_sep(seg[0]);
+#if defined(_WIN32) || defined(_WIN64)
+                        const char* sep = "\\";
+#else
+                        const char* sep = "/";
+#endif
+                        snprintf(out + olen, cap - olen, "%s%s", (outSep || segSep) ? "" : sep, seg);
+                    }
+                }
+            }
+        }
+        if (!end) break;
+        p = end + 1;
+    }
+    return 1;
+}
+
 int gmb_fsabi_same_path(const char* a, const char* b)
 {
     if (!a || !b) return 0;

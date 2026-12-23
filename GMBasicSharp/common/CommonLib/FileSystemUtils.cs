@@ -98,14 +98,7 @@ public static class FileSystemUtils
     /// </summary>
     /// <returns>The application's base directory path.</returns>
     public static string CoreAppPath()
-    {
-        var path = AppContext.BaseDirectory;
-        if (path.EndsWith(Path.DirectorySeparatorChar) || path.EndsWith(Path.AltDirectorySeparatorChar))
-        {
-            path = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        }
-        return path;
-    }
+        => FileSystemUtilsNative.TrimTrailingSeps(AppContext.BaseDirectory);
     
     /// <summary>
     /// Returns the application base directory (same as <see cref="AppContext.BaseDirectory"/>).
@@ -153,17 +146,16 @@ public static class FileSystemUtils
     /// <exception cref="InvalidOperationException">Thrown if the file's directory or its parent cannot be determined.</exception>
     public static string CoreGetParentDirectoryFromFilePath(string filePath)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        var rc = FileSystemUtilsNative.ParentOfFileDir(filePath, out var parent);
+        if (rc == 1)
             throw new ArgumentException("Il percorso del file non può essere vuoto.", nameof(filePath));
-        var directory = Path.GetDirectoryName(filePath);
-        if (string.IsNullOrWhiteSpace(directory))
+        if (rc == 2)
             throw new InvalidOperationException(
                 "Impossibile determinare la directory del file (percorso radice?)");
-        var parentDirectory = Path.GetDirectoryName(directory);
-        if (string.IsNullOrWhiteSpace(parentDirectory))
+        if (rc != 0)
             throw new InvalidOperationException(
-                $"Impossibile determinare la directory padre di: {directory}");
-        return parentDirectory;
+                $"Impossibile determinare la directory padre di: {filePath}");
+        return parent;
     }
 
     // ========================================================================
@@ -231,7 +223,7 @@ public static class FileSystemUtils
         var normalizedPath = CoreNormalizePath(filePath);
         if (string.IsNullOrWhiteSpace(normalizedPath))
             throw new ArgumentException("Il percorso filePath non è valido.", nameof(filePath));
-        var directory = Path.GetDirectoryName(normalizedPath);
+        var directory = FileSystemUtilsNative.PathDirName(normalizedPath);
         if (string.IsNullOrWhiteSpace(directory))
             throw new InvalidOperationException(
                 $"Impossibile determinare la directory per: '{normalizedPath}'");
@@ -248,7 +240,7 @@ public static class FileSystemUtils
         var normalizedPath = CoreNormalizePath(filePath);
         if (string.IsNullOrWhiteSpace(normalizedPath))
             return string.Empty;
-        return Path.GetDirectoryName(normalizedPath) ?? string.Empty;
+        return FileSystemUtilsNative.PathDirName(normalizedPath);
     }
     
     /// <summary>
@@ -557,30 +549,32 @@ public static class FileSystemUtils
     /// </summary>
     /// <param name="filePath">The file path.</param>
     /// <returns>The file extension (e.g., ".txt"), or <see cref="string.Empty"/> if none.</returns>
-    public static string CoreGetExtension(string filePath) => Path.GetExtension(filePath);
+    public static string CoreGetExtension(string filePath)
+        => filePath is null ? null! : FileSystemUtilsNative.PathExtension(filePath);
 
     /// <summary>
     /// Returns the file name and extension of the specified file path.
     /// </summary>
     /// <param name="filePath">The file path.</param>
     /// <returns>The file name with extension.</returns>
-    public static string CoreGetFileName(string filePath) => Path.GetFileName(filePath);
+    public static string CoreGetFileName(string filePath)
+        => filePath is null ? null! : FileSystemUtilsNative.PathFileName(filePath);
 
     /// <summary>
     /// Returns the file name without the extension of the specified file path.
     /// </summary>
     /// <param name="filePath">The file path.</param>
     /// <returns>The file name without the extension.</returns>
-    public static string CoreGetFileNameWithoutExtension(string filePath) => 
-        Path.GetFileNameWithoutExtension(filePath);
+    public static string CoreGetFileNameWithoutExtension(string filePath)
+        => filePath is null ? null! : FileSystemUtilsNative.PathFileNameNoExt(filePath);
 
     /// <summary>
     /// Returns the directory portion of the specified file path.
     /// </summary>
     /// <param name="filePath">The file path.</param>
     /// <returns>The directory path, or <see cref="string.Empty"/> if none.</returns>
-    public static string CoreGetDirectoryName(string filePath) => 
-        Path.GetDirectoryName(filePath) ?? string.Empty;
+    public static string CoreGetDirectoryName(string filePath)
+        => FileSystemUtilsNative.PathDirName(filePath);
 
     /// <summary>
     /// Changes the extension of the specified file path.
@@ -588,8 +582,8 @@ public static class FileSystemUtils
     /// <param name="filePath">The original file path.</param>
     /// <param name="newExtension">The new extension (with or without the leading period), or <c>null</c> to remove the extension.</param>
     /// <returns>The file path with the new extension.</returns>
-    public static string CoreChangeExtension(string filePath, string? newExtension) => 
-        Path.ChangeExtension(filePath, newExtension);
+    public static string CoreChangeExtension(string filePath, string? newExtension)
+        => filePath is null ? null! : FileSystemUtilsNative.PathChangeExtension(filePath, newExtension);
 
     // ========================================================================
     // SEZIONE 11: Combinazione e Costruzione Percorsi
@@ -602,9 +596,10 @@ public static class FileSystemUtils
     /// <returns>The combined path, or <see cref="string.Empty"/> if no segments are provided.</returns>
     public static string CoreCombinePaths(params string[] paths)
     {
+        if (paths is null) throw new ArgumentNullException(nameof(paths));
         if (paths.Length == 0)
             return string.Empty;
-        return Path.Combine(paths);
+        return FileSystemUtilsNative.PathCombineJoined(string.Join('\n', paths));
     }
 
     /// <summary>
@@ -612,7 +607,8 @@ public static class FileSystemUtils
     /// </summary>
     /// <param name="path">The path to test.</param>
     /// <returns><c>true</c> if the path is rooted; otherwise <c>false</c>.</returns>
-    public static bool CoreIsPathRooted(string path) => Path.IsPathRooted(path);
+    public static bool CoreIsPathRooted(string path)
+        => FileSystemUtilsNative.PathIsRooted(path);
 
     /// <summary>
     /// Returns a relative path from one path to another.

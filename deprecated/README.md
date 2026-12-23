@@ -2602,3 +2602,21 @@ pre-check `Get(id)`/`Focused` e i confronti managed, limitandosi a emettere gli 
 Originali in `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`.
 Verifica: `TuiWindowManagerCBackedTests` 15/15 (nuovo test transizioni focus/stato: select,
 raise, deactivate, minimize/unminimize, maximize toggle, id inesistenti); build standard verdi.
+
+## commonlib/fs/ — utility di stringhe percorso di FileSystemUtils nel runtime C
+
+`gmb_fs_abi.c`: nuove `gmb_fsabi_trim_trailing_seps`, `gmb_fsabi_path_dirname`,
+`gmb_fsabi_path_parent_of_file_dir`, `gmb_fsabi_path_extension`,
+`gmb_fsabi_path_filename`, `gmb_fsabi_path_filename_noext`,
+`gmb_fsabi_path_change_extension`, `gmb_fsabi_path_combine_joined` e
+`gmb_fsabi_path_is_rooted` che replicano la semantica di `System.IO.Path` sui separatori
+della piattaforma (inclusi root/trailing separator, dotfile ed estensioni vuote).
+`FileSystemUtils` delega a `FileSystemUtilsNative` per `CoreAppPath`,
+`CoreGetParentDirectoryFromFilePath` (status 1/2/3), `CoreCompilationProjectPathNormalized`,
+`CoreSourceCodeDirectory`, `CoreGetExtension/FileName/FileNameWithoutExtension/
+DirectoryName/ChangeExtension`, `CoreCombinePaths` e `CoreIsPathRooted`; restano in C#
+solo i tipi host e la delega a `Path.GetRelativePath`/`Path.GetTemp*`.
+Originali in `deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`.
+Verifica: `FileSystemUtilsCBackedTests` 4/4 (nuovo test stringhe percorso con parity
+contro `System.IO.Path`, casi root/trailing separator/dotfile, errori parent); build
+standard verdi.

@@ -34,6 +34,18 @@ int       gmb_fsabi_create_empty_file(const char* path);
 /* Crea la directory e i genitori (mkdir -p). Ritorna 1 ok, 0 errore/argomento vuoto. */
 int       gmb_fsabi_mkdir_p(const char* path);
 int       gmb_fsabi_same_path(const char* a, const char* b);
+/* Utility di manipolazione percorsi (parità CommonLib.FileSystemUtils con System.IO.Path):
+ * trim separatori finali, dirname/filename/extension/noext/changeExtension, combine da lista
+ * separata da '\n', is_rooted e parent della directory che contiene il file. */
+int       gmb_fsabi_trim_trailing_seps(const char* path, char* out, size_t cap);
+int       gmb_fsabi_path_dirname(const char* path, char* out, size_t cap);
+int       gmb_fsabi_path_parent_of_file_dir(const char* path, char* out, size_t cap);
+int       gmb_fsabi_path_extension(const char* path, char* out, size_t cap);
+int       gmb_fsabi_path_filename(const char* path, char* out, size_t cap);
+int       gmb_fsabi_path_filename_noext(const char* path, char* out, size_t cap);
+int       gmb_fsabi_path_change_extension(const char* path, const char* ext, char* out, size_t cap);
+int       gmb_fsabi_path_combine_joined(const char* joined, char* out, size_t cap);
+int       gmb_fsabi_path_is_rooted(const char* path);
 int       gmb_fsabi_write_if_changed(const char* dst, const char* content, size_t len);
 int       gmb_fsabi_copy_if_newer(const char* src, const char* dst);
 

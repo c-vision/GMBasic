@@ -119,6 +119,25 @@ internal static class FileSystemUtilsNative
     internal static int CreateEmptyFile(string path) => p_create_empty_file(path);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_same_path", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_same_path([MarshalAs(UnmanagedType.LPUTF8Str)] string a, [MarshalAs(UnmanagedType.LPUTF8Str)] string b);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_trim_trailing_seps", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_trim_trailing_seps([MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte[] buf, nuint cap);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_path_dirname", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_path_dirname([MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte[] buf, nuint cap);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_path_parent_of_file_dir", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_path_parent_of_file_dir([MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte[] buf, nuint cap);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_path_extension", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_path_extension([MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte[] buf, nuint cap);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_path_filename", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_path_filename([MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte[] buf, nuint cap);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_path_filename_noext", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_path_filename_noext([MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte[] buf, nuint cap);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_path_change_extension", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_path_change_extension([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? ext, byte[] buf, nuint cap);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_path_combine_joined", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_path_combine_joined([MarshalAs(UnmanagedType.LPUTF8Str)] string joined, byte[] buf, nuint cap);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_path_is_rooted", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_path_is_rooted([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_write_if_changed", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_write_if_changed([MarshalAs(UnmanagedType.LPUTF8Str)] string dst, byte[] content, nuint len);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_copy_if_newer", CallingConvention = CallingConvention.Cdecl)]
@@ -130,6 +149,22 @@ internal static class FileSystemUtilsNative
     [DllImport(Lib, EntryPoint = "gmb_fsabi_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void p_fsabi_free(IntPtr p);
     internal static bool SamePath(string a, string b) => p_same_path(a, b) != 0;
+    internal static string TrimTrailingSeps(string? path) => Read((b, c) => p_trim_trailing_seps(path ?? "", b, c));
+    internal static string PathDirName(string? path) => Read((b, c) => p_path_dirname(path ?? "", b, c));
+    internal static int ParentOfFileDir(string? path, out string parent)
+    {
+        var buf = new byte[4096];
+        var rc = p_path_parent_of_file_dir(path ?? "", buf, (nuint)buf.Length);
+        parent = Utf8(buf);
+        return rc;
+    }
+    internal static string PathExtension(string? path) => Read((b, c) => p_path_extension(path ?? "", b, c));
+    internal static string PathFileName(string? path) => Read((b, c) => p_path_filename(path ?? "", b, c));
+    internal static string PathFileNameNoExt(string? path) => Read((b, c) => p_path_filename_noext(path ?? "", b, c));
+    internal static string PathChangeExtension(string? path, string? ext)
+        => Read((b, c) => p_path_change_extension(path ?? "", ext, b, c));
+    internal static string PathCombineJoined(string joined) => Read((b, c) => p_path_combine_joined(joined, b, c));
+    internal static bool PathIsRooted(string? path) => p_path_is_rooted(path ?? "") != 0;
     internal static int WriteIfChanged(string dst, byte[] content) => p_write_if_changed(dst, content, (nuint)content.Length);
     internal static int CopyIfNewer(string src, string dst) => p_copy_if_newer(src, dst);
     internal static string? CopyTreeNewer(string src, string dst)
