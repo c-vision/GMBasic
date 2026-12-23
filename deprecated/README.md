@@ -2729,3 +2729,13 @@ usato; in C# restano settings JSON formattati, fixtures e logging/decodifica lis
 Originali in `deprecated/commonlib/bundle/ProgramBundle.cs` e `ProgramBundleNative.cs`.
 Verifica: `ProgramBundleCBackedTests` 8/8 (nuovo test assets/cervelli: indice, beside,
 manifest); build standard verdi.
+
+## commonlib/bundle/ — fixture dichiarate di ProgramBundle nel runtime C
+
+`gmb_settings_abi.c`: nuova `gmb_settingsabi_bundle_ensure_fixtures(app_path)` che verifica
+l'esistenza del file settings e chiama `gmb_fixtures_ensure_declared` con `gmb_fetch_opts`
+quiet (best-effort, 0 se app assente oppure nessuna fixture dichiarata).
+`ProgramBundle.CopyNextTo` rimuove il pre-check `FileExists` managed e delega via
+`ProgramBundleNative.EnsureFixtures`. Originali in `deprecated/commonlib/bundle/
+ProgramBundle.cs` e `ProgramBundleNative.cs`. Verifica: `ProgramBundleCBackedTests` 8/8
+(incluso percorso app senza fixture); build standard verdi.

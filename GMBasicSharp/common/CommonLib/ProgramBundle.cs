@@ -119,11 +119,8 @@ public static class ProgramBundle
         //    mancante, non qui.
         try
         {
-            if (appPath is not null && FileSystemUtilsNative.FileExists(appPath))
-            {
-                var n = NativeFixtures.EnsureDeclared(appPath);
-                if (n > 0) log?.Invoke($"[bundle] fixture scaricate: {n}");
-            }
+            var n = ProgramBundleNative.EnsureFixtures(appPath);
+            if (n > 0) log?.Invoke($"[bundle] fixture scaricate: {n}");
         }
         catch (Exception ex) { log?.Invoke($"[bundle] fixture non scaricate: {ex.Message}"); }
 

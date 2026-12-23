@@ -6,6 +6,7 @@
 #include "gmb_fs_abi.h"
 #include "gmb_color_palette.h"
 #include "gmb_brains.h"
+#include "gmb_fixtures.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -423,6 +424,15 @@ int gmb_settingsabi_bundle_prepare_brains(const char* app_path, const char* shar
     *out_written = w;
     *out_index = idx;
     return 0;
+}
+
+int gmb_settingsabi_bundle_ensure_fixtures(const char* app_path)
+{
+    if (!app_path || !*app_path || !sa_file(app_path)) return 0;
+    gmb_fetch_opts op;
+    gmb_fetch_opts_default(&op);
+    op.quiet = 1;
+    return gmb_fixtures_ensure_declared(app_path, NULL, &op, NULL, 0);
 }
 
 char* gmb_settingsabi_build_runtime_settings(const char* system_path, const char* app_path)

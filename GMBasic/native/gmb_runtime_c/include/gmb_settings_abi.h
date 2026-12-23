@@ -90,6 +90,8 @@ int gmb_settingsabi_bundle_copy_resources(const char* shared_resources_dir,
 int gmb_settingsabi_bundle_prepare_brains(const char* app_path, const char* shared_config_dir,
                                           const char* output_dir, const char* exe_path,
                                           char** out_written, char** out_index);
+/* Assicura (best-effort, quiet) le fixture dichiarate dall'app; 0 se manca/non dichiarate. */
+int gmb_settingsabi_bundle_ensure_fixtures(const char* app_path);
 
 #ifdef __cplusplus
 }

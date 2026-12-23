@@ -85,6 +85,7 @@ public class ProgramBundleCBackedTests
             Assert.Contains(copied, written);
             Assert.Equal("contenuto", File.ReadAllText(copied));
             Assert.Empty(copiedLog);
+            Assert.DoesNotContain(log, s => s.Contains("fixture"));
         }
         finally { Directory.Delete(root, true); }
     }

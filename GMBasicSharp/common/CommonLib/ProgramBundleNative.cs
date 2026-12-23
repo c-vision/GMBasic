@@ -67,4 +67,7 @@ internal static class ProgramBundleNative
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? outputDir,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? exePath,
         out IntPtr written, out IntPtr indexPath);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_ensure_fixtures", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int EnsureFixtures([MarshalAs(UnmanagedType.LPUTF8Str)] string? appPath);
 }
