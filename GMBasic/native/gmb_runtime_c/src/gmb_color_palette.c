@@ -130,3 +130,19 @@ int gmb_color_palette_get(const char* name, unsigned char* out, int cap_colors)
     pthread_mutex_unlock(&g_pal_lock);
     return n;
 }
+
+void gmb_color_palette_flatten_rows(const unsigned char* const* rows, const int* lens,
+                                    int count, unsigned char* out)
+{
+    if (!out || count <= 0) return;
+    for (int i = 0; i < count; i++) {
+        size_t off = (size_t)i * 3;
+        out[off] = out[off + 1] = out[off + 2] = 0;
+        const unsigned char* c = rows ? rows[i] : NULL;
+        int len = lens ? lens[i] : 0;
+        if (!c || len <= 0) continue;
+        out[off] = c[0];
+        if (len > 1) out[off + 1] = c[1];
+        if (len > 2) out[off + 2] = c[2];
+    }
+}

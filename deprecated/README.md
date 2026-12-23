@@ -2883,3 +2883,14 @@ rimuovono i due switch managed. `GfxWmNative.FindPixel` rimuove il pre-check
 `deprecated/commonlib/graphics/GfxWindowManager.cs` e `GfxWmNative.cs`.
 Verifica: `PixelWindowCBackedTests` 5/5 (casi controllo titlebar e 8 bordi); build
 standard verdi.
+
+## commonlib/screens/ e settings/ — flatten righe RGB palette nel runtime C
+
+`gmb_color_palette_flatten_rows` in `gmb_color_palette.c` appiattisce righe RGB
+(puntatori + lunghezze) in `count*3` byte: riga null/vuota → nero, canali mancanti → 0.
+`PaletteNative.FlattenRows` pinna le righe e delega; `PaletteManager.RegisterPalette`
+e `SettingsLoader.Merge` rimuovono i due loop di packing managed duplicati. Originali
+in `deprecated/commonlib/screens/PaletteManager.cs`, `PaletteNative.cs` e
+`deprecated/commonlib/settings/SettingsLoader.cs`.
+Verifica: `PaletteManagerCBackedTests` + `SettingsLoaderCBackedTests` 6/6 (nuovo caso
+righe corte/vuote/null); build standard verdi.

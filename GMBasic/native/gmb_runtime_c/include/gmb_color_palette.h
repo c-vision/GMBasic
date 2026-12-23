@@ -17,6 +17,10 @@ int gmb_color_palette_register(const char* name, const unsigned char* rgb, int c
 int gmb_color_palette_count(const char* name);
 /* Copia fino a cap_colors colori in out (rgb piatto). Ritorna colori copiati o -1. */
 int gmb_color_palette_get(const char* name, unsigned char* out, int cap_colors);
+/* Appiattisce righe RGB (puntatori + lunghezze, count righe) in out (count*3 byte):
+ * riga null/vuota → nero (0,0,0), canali mancanti → 0. */
+void gmb_color_palette_flatten_rows(const unsigned char* const* rows, const int* lens,
+                                    int count, unsigned char* out);
 
 #ifdef __cplusplus
 }

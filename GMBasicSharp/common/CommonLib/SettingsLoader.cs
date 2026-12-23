@@ -124,15 +124,7 @@ public static class SettingsLoader
             if (inline is not null)
             {
                 inlineCount = inline.Length;
-                inlineFlat = new byte[inlineCount * 3];
-                for (var i = 0; i < inlineCount; i++)
-                {
-                    var c = inline[i];
-                    if (c is null || c.Length == 0) continue;
-                    inlineFlat[i * 3] = c[0];
-                    inlineFlat[i * 3 + 1] = c.Length > 1 ? c[1] : (byte)0;
-                    inlineFlat[i * 3 + 2] = c.Length > 2 ? c[2] : (byte)0;
-                }
+                inlineFlat = PaletteNative.FlattenRows(inline);
             }
             var status = SettingsLoaderNative.ResolvePalette(config.PaletteName, inline is not null ? 1 : 0,
                 inlineFlat, inlineCount, out var rgbPtr, out var rgbCount);

@@ -55,6 +55,16 @@ public class PaletteManagerCBackedTests
         Assert.Equal(new byte[] { 1, 2, 3 }, got[0]);
         Assert.Equal(new byte[] { 4, 5, 6 }, got[1]);
 
+        byte[][] sparse = [[], [7], [8, 9], [10, 11, 12], null!];
+        PaletteManager.RegisterPalette("SparsePal", sparse);
+        var gotSparse = PaletteManager.GetPalette("SparsePal");
+        Assert.Equal(5, gotSparse.Length);
+        Assert.Equal(new byte[] { 0, 0, 0 }, gotSparse[0]);
+        Assert.Equal(new byte[] { 7, 0, 0 }, gotSparse[1]);
+        Assert.Equal(new byte[] { 8, 9, 0 }, gotSparse[2]);
+        Assert.Equal(new byte[] { 10, 11, 12 }, gotSparse[3]);
+        Assert.Equal(new byte[] { 0, 0, 0 }, gotSparse[4]);
+
         PaletteManager.RegisterPalette("MYPAL", [[9, 8, 7]]);
         var overwritten = PaletteManager.GetPalette("MyPal");
         Assert.Single(overwritten);

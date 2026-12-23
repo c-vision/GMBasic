@@ -34,4 +34,36 @@ internal static class PaletteNative
     [DllImport(Lib, EntryPoint = "gmb_color_palette_get", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int Get([MarshalAs(UnmanagedType.LPUTF8Str)] string name,
         [Out] byte[] outRgb, int capColors);
+
+    [DllImport(Lib, EntryPoint = "gmb_color_palette_flatten_rows", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FlattenRowsRaw([In] IntPtr[]? rows, [In] int[]? lens, int count,
+        [Out] byte[] outFlat);
+
+    internal static byte[] FlattenRows(byte[][]? rows)
+    {
+        var count = rows?.Length ?? 0;
+        var flat = new byte[count * 3];
+        if (count == 0) return flat;
+        var ptrs = new IntPtr[count];
+        var lens = new int[count];
+        var handles = new GCHandle[count];
+        try
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var c = rows![i];
+                if (c is null || c.Length == 0) continue;
+                handles[i] = GCHandle.Alloc(c, GCHandleType.Pinned);
+                ptrs[i] = handles[i].AddrOfPinnedObject();
+                lens[i] = c.Length;
+            }
+            FlattenRowsRaw(ptrs, lens, count, flat);
+            return flat;
+        }
+        finally
+        {
+            for (var i = 0; i < count; i++)
+                if (handles[i].IsAllocated) handles[i].Free();
+        }
+    }
 }

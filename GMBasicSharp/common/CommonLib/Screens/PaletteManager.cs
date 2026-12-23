@@ -20,15 +20,7 @@ public static class PaletteManager
             case 2: throw new ArgumentException("Il nome della palette non può essere vuoto.", nameof(name));
         }
         ArgumentNullException.ThrowIfNull(data, nameof(data));
-        var flat = new byte[data.Length * 3];
-        for (var i = 0; i < data.Length; i++)
-        {
-            var c = data[i];
-            if (c is null || c.Length == 0) continue;
-            flat[i * 3] = c[0];
-            flat[i * 3 + 1] = c.Length > 1 ? c[1] : (byte)0;
-            flat[i * 3 + 2] = c.Length > 2 ? c[2] : (byte)0;
-        }
+        var flat = PaletteNative.FlattenRows(data);
         if (PaletteNative.Register(name, flat, data.Length) == 0)
             throw new InvalidOperationException($"Registrazione palette fallita: '{name}'");
     }
