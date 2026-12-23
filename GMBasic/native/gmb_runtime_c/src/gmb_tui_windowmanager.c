@@ -1858,6 +1858,30 @@ void gmb_managed_window_set_gfx_state(gmb_managed_window_t* w, int state)
         default: w->state = 0; break; /* Floating/Minimized */
     }
 }
+int gmb_managed_window_get_tui_state(const gmb_managed_window_t* w)
+{
+    if (!w) return 0;
+    switch (w->state) {
+        case GMB_WSTATE_MAXIMIZED: return 3;
+        case GMB_WSTATE_SNAPPED_LEFT: return 1;
+        case GMB_WSTATE_SNAPPED_RIGHT: return 2;
+        case GMB_WSTATE_TILED: return 4;
+        default: return 0;
+    }
+}
+
+void gmb_managed_window_set_tui_state(gmb_managed_window_t* w, int state)
+{
+    if (!w) return;
+    switch (state) {
+        case 3: w->state = GMB_WSTATE_MAXIMIZED; break;
+        case 1: w->state = GMB_WSTATE_SNAPPED_LEFT; break;
+        case 2: w->state = GMB_WSTATE_SNAPPED_RIGHT; break;
+        case 4: w->state = GMB_WSTATE_TILED; break;
+        default: w->state = GMB_WSTATE_FLOATING; break;
+    }
+}
+
 /* field 0 = title, 1 = name */
 const char* gmb_managed_window_get_str(const gmb_managed_window_t* w, int field)
 { if (!w) return ""; return field == 1 ? w->name : w->title; }

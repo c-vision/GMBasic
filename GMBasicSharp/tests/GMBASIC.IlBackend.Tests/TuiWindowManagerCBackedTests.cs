@@ -257,6 +257,27 @@ public class TuiWindowManagerCBackedTests
     }
 
     [Fact]
+    public void ManagedWindow_State_Mapping_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id = wm.AddWindow("StateMap", new ScreenRect(2, 2, 20, 8));
+        Assert.True(id > 0);
+        try
+        {
+            var w = wm.Get(id)!;
+            Assert.Equal(WindowState.Floating, w.State);
+            foreach (var st in new[] { WindowState.SnappedLeft, WindowState.SnappedRight,
+                WindowState.Maximized, WindowState.Tiled, WindowState.Floating })
+            {
+                w.State = st;
+                Assert.Equal(st, w.State);
+                Assert.Equal(st, wm.Get(id)!.State);
+            }
+        }
+        finally { wm.Close(id); }
+    }
+
+    [Fact]
     public void Move_Resize_And_StartDrag_Checked_Sul_C()
     {
         var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));

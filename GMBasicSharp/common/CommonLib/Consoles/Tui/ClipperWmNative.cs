@@ -162,6 +162,10 @@ public static class ClipperWmNative
     [DllImport(Lib)] public static extern void gmb_window_manager_remove(IntPtr m, int id);
     [DllImport(Lib)] public static extern int gmb_managed_window_get_int(IntPtr w, int field);
     [DllImport(Lib)] public static extern void gmb_managed_window_set_int(IntPtr w, int field, int v);
+    [DllImport(Lib)] private static extern int gmb_managed_window_get_tui_state(IntPtr w);
+    [DllImport(Lib)] private static extern void gmb_managed_window_set_tui_state(IntPtr w, int state);
+    public static int GetTuiState(IntPtr w) => gmb_managed_window_get_tui_state(w);
+    public static void SetTuiState(IntPtr w, int state) => gmb_managed_window_set_tui_state(w, state);
     [DllImport(Lib)] public static extern IntPtr gmb_managed_window_get_str(IntPtr w, int field);
     [DllImport(Lib)] public static extern void gmb_managed_window_set_str(IntPtr w, int field, IntPtr v);
     [DllImport(Lib)] public static extern IntPtr gmb_managed_window_get_line(IntPtr w, int i);

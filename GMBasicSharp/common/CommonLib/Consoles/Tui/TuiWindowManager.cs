@@ -104,22 +104,8 @@ public class ManagedWindow : IDisposable
     public int Z { get => Get(F_Z); set => Set(F_Z, value); }
     public WindowState State
     {
-        get => Get(F_STATE) switch
-        {
-            1 => WindowState.Maximized,
-            3 => WindowState.SnappedLeft,
-            4 => WindowState.SnappedRight,
-            5 => WindowState.Tiled,
-            _ => WindowState.Floating,
-        };
-        set => Set(F_STATE, value switch
-        {
-            WindowState.Maximized => 1,
-            WindowState.SnappedLeft => 3,
-            WindowState.SnappedRight => 4,
-            WindowState.Tiled => 5,
-            _ => 0,
-        });
+        get => (WindowState)ClipperWmNative.GetTuiState(C);
+        set => ClipperWmNative.SetTuiState(C, (int)value);
     }
     public ScreenRect RestoreRect
     {

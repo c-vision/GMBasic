@@ -1678,6 +1678,10 @@ void gmb_managed_window_set_int(gmb_managed_window_t* w, int field, int v);
  * 0 Floating, 1 SnappedLeft, 2 SnappedRight, 3 Maximized, 4 Tiled, 5 Minimized. */
 int  gmb_managed_window_get_gfx_state(const gmb_managed_window_t* w);
 void gmb_managed_window_set_gfx_state(gmb_managed_window_t* w, int state);
+/* Mappatura dello stato pubblico TUI (WindowState: 0 Floating, 1 SnappedLeft,
+ * 2 SnappedRight, 3 Maximized, 4 Tiled) sugli stati C GMB_WSTATE_*. */
+int  gmb_managed_window_get_tui_state(const gmb_managed_window_t* w);
+void gmb_managed_window_set_tui_state(gmb_managed_window_t* w, int state);
 const char* gmb_managed_window_get_str(const gmb_managed_window_t* w, int field);
 void gmb_managed_window_set_str(gmb_managed_window_t* w, int field, const char* v);
 const char* gmb_managed_window_get_line(const gmb_managed_window_t* w, int index);

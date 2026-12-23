@@ -2841,3 +2841,14 @@ magic field 27 e le costanti managed usando `GfxWmNative`. Originali in
 `deprecated/commonlib/graphics/GfxWindowManager.cs` e `GfxWmNative.cs`.
 Verifica: `PixelWindowCBackedTests` 5/5 + `TuiWindowManagerCBackedTests` 16/16; build
 standard verdi.
+
+## commonlib/tui/ — mappatura stato TUI ManagedWindow.State nel runtime C
+
+`gmb_tui_windowmanager.c`: nuove `gmb_managed_window_get_tui_state` e
+`gmb_managed_window_set_tui_state` che mappano lo stato pubblico TUI (`WindowState`:
+0 Floating, 1 SnappedLeft, 2 SnappedRight, 3 Maximized, 4 Tiled) sugli stati C
+`GMB_WSTATE_*`. `ManagedWindow.State` rimuove il doppio switch managed e usa i wrapper
+`ClipperWmNative.GetTuiState/SetTuiState`. Originali in
+`deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`.
+Verifica: `TuiWindowManagerCBackedTests` 17/17 (nuovo test mapping stato); build standard
+verdi.
