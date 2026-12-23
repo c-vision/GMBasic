@@ -166,8 +166,8 @@ public sealed class MouseAction
     public static MouseAction None(int x, int y, KeyModifiers mods = KeyModifiers.None) => new(MouseActionKind.None, x, y, mods);
     public static MouseAction Move(int x, int y, KeyModifiers mods = KeyModifiers.None) => new(MouseActionKind.Move, x, y, mods);
 
-    /// <summary>INKEY sentinel coerente con <see cref="KeyConstants.K_MOUSE_BASE"/>.</summary>
-    public int InkeyCode => KeyConstants.K_MOUSE_BASE - (int)Kind;
+    /// <summary>INKEY sentinel coerente con <see cref="KeyConstants.K_MOUSE_BASE"/> (formula C).</summary>
+    public int InkeyCode => TuiPrimitivesNative.MouseInkeyFromKind((int)Kind);
 
     /// <summary>Ricostruisce l'azione da un codice INKEY leggendo le coordinate dallo stato.</summary>
     public static MouseAction? FromInkeyCode(int inkey)

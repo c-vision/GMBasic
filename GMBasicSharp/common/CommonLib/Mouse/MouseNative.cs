@@ -39,11 +39,8 @@ internal static class MouseNative
     [DllImport(Lib, EntryPoint = "gmb_mouse_input_has_moved", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int HasMoved();
 
-    [DllImport(Lib, EntryPoint = "gmb_mouse_input_enable", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern void Enable();
-
-    [DllImport(Lib, EntryPoint = "gmb_mouse_input_disable", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern void Disable();
+    [DllImport(Lib, EntryPoint = "gmb_mouse_input_set_enabled", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int SetEnabled(int on);
 
     [DllImport(Lib, EntryPoint = "gmb_mouse_input_process", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Process(byte[] buffer, int count);

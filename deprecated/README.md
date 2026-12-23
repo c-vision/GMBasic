@@ -2795,3 +2795,16 @@ Minkowski richiede `p > 0` e non NaN) sopra i kernel `gmb_vector_*_flat`.
 `VectorMetrics` rimuove `CheckPair` e i pre-check managed e delega con lunghezze a
 `VectorMetricsNative`. Originali in `deprecated/commonlib/numerics/VectorMetrics.cs` e
 `VectorMetricsNative.cs`. Verifica: `VectorMetricsCBackedTests` 1/1; build standard verdi.
+
+## commonlib/mouse/ e tui/ — transizione enabled e InkeyCode nel runtime C
+
+`gmb_mouse_input.c`: nuova `gmb_mouse_input_set_enabled(int on)` che ritorna 1 solo quando
+lo stato cambia (abilitato→disabilitato o viceversa), 0 se era già nello stato richiesto;
+`MouseInput.Enable/Disable` rimuovono il pre-check `Enabled` managed e avviano/fermano il
+thread reader solo sulla transizione (via `MouseNative.SetEnabled`).
+`gmb_primitives_abi.c`: nuova `gmb_tui_mouse_inkey_from_kind` che delega a
+`gmb_mouse_action_inkey`; `MouseAction.InkeyCode` usa il wrapper C invece della formula
+managed. Originali in `deprecated/commonlib/mouse/MouseInput.cs`, `MouseNative.cs`,
+`deprecated/commonlib/tui/TuiPrimitives.cs` e `TuiPrimitivesNative.cs`.
+Verifica: `MouseInputCBackedTests` 2/2 + `TuiPrimitivesCBackedTests` 22/22; build standard
+verdi.

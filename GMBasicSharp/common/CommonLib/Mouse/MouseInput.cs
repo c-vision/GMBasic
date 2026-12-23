@@ -22,22 +22,16 @@ public static class MouseInput
 
     public static void Enable()
     {
-        lock (Gate)
-        {
-            if (MouseNative.Enabled() != 0) return;
-            MouseNative.Enable();
-        }
-        StartBackgroundReader();
+        bool changed;
+        lock (Gate) changed = MouseNative.SetEnabled(1) != 0;
+        if (changed) StartBackgroundReader();
     }
 
     public static void Disable()
     {
-        lock (Gate)
-        {
-            if (MouseNative.Enabled() == 0) return;
-            MouseNative.Disable();
-        }
-        StopBackgroundReader();
+        bool changed;
+        lock (Gate) changed = MouseNative.SetEnabled(0) != 0;
+        if (changed) StopBackgroundReader();
     }
 
     private static Thread? _readerThread;

@@ -21,6 +21,8 @@ int gmb_tui_mouse_from_inkey_flags(int inkey, int mouse_x, int mouse_y,
                                    int sh0, int sh1, int sh2,
                                    int ct0, int ct1, int ct2,
                                    int* out_kind, int* out_x, int* out_y, int* out_mods);
+/* MouseActionKind (GMB_MA_*) → codice INKEY (GMB_MOUSE_BASE - kind). */
+int  gmb_tui_mouse_inkey_from_kind(int kind);
 void gmb_tui_tilegrid_init(int rows, int cols, int* out_rows, int* out_cols);
 int  gmb_tui_tilegrid_cells(int rows, int cols);
 void gmb_tui_tilegrid_rowcol(int rows, int cols, int index, int* out_row, int* out_col);

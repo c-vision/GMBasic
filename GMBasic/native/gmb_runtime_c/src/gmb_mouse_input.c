@@ -51,6 +51,19 @@ void gmb_mouse_input_disable(void)
     g_mi.enabled = 0;
 }
 
+int gmb_mouse_input_set_enabled(int on)
+{
+    if (on)
+    {
+        if (g_mi.enabled) return 0;
+        gmb_mouse_input_enable();
+        return 1;
+    }
+    if (!g_mi.enabled) return 0;
+    gmb_mouse_input_disable();
+    return 1;
+}
+
 /* ProcessInput (MouseInput.cs:81-133): cerca ESC[<cb;cx;cyM|m */
 void gmb_mouse_input_process(const char* buf, int count)
 {

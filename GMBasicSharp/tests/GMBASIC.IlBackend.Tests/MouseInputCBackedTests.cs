@@ -18,6 +18,22 @@ public class MouseInputCBackedTests
     }
 
     [Fact]
+    public void MouseInput_SetEnabled_Transizione_Sul_C()
+    {
+        var t = typeof(CommonLib.MouseInput).Assembly.GetType("CommonLib.MouseNative")!;
+        var m = t.GetMethod("SetEnabled", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+        int Set(int on) => (int)m.Invoke(null, new object[] { on })!;
+
+        Set(0);
+        Assert.Equal(0, Set(0));   // già disabilitato
+        Assert.Equal(1, Set(1));   // transizione spento → acceso
+        Assert.Equal(0, Set(1));   // già acceso
+        Assert.Equal(1, Set(0));   // transizione acceso → spento
+        Assert.Equal(0, Set(0));   // già spento
+        Assert.False(CommonLib.MouseInput.Enabled);
+    }
+
+    [Fact]
     public void MouseInput_Uses_C_Kernel()
     {
         CommonLib.MouseInput.Limit(15, 15, 5, 5);

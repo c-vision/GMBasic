@@ -20,6 +20,9 @@ int gmb_mouse_input_has_moved(void);
 /* Enable/Disable (MouseInput.cs:16-32): ANSI ?1000h?1003h?1006h / l */
 void gmb_mouse_input_enable(void);
 void gmb_mouse_input_disable(void);
+/* Cambia lo stato di abilitazione in modo idempotente: ritorna 1 se è cambiato
+ * (il chiamante host avvia/ferma il lettore), 0 se era già nello stato richiesto. */
+int  gmb_mouse_input_set_enabled(int on);
 
 /* ProcessInput (MouseInput.cs:81-133): parse sequenze SGR ESC[<cb;cx;cyM/m → coda */
 void gmb_mouse_input_process(const char* buf, int count);

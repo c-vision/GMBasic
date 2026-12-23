@@ -137,6 +137,16 @@ public class TuiPrimitivesCBackedTests
     }
 
     [Fact]
+    public void MouseAction_InkeyCode_Sul_C()
+    {
+        foreach (var kind in Enum.GetValues<MouseActionKind>())
+        {
+            var act = new MouseAction(kind, 0, 0);
+            Assert.Equal(KeyConstants.K_MOUSE_BASE - (int)kind, act.InkeyCode);
+        }
+    }
+
+    [Fact]
     public void MouseAction_FromInkeyCode_Sul_C()
     {
         var st = TuiClipper.State;

@@ -78,6 +78,13 @@ int gmb_tui_mouse_from_inkey_flags(int inkey, int mouse_x, int mouse_y,
                                           out_kind, out_x, out_y, out_mods);
 }
 
+int gmb_tui_mouse_inkey_from_kind(int kind)
+{
+    gmb_mouse_action_t a = {0};
+    a.kind = kind;
+    return gmb_mouse_action_inkey(&a);
+}
+
 void gmb_tui_tilegrid_init(int rows, int cols, int* out_rows, int* out_cols)
 {
     gmb_tile_grid_t g;
