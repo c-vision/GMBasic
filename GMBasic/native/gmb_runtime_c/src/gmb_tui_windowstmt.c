@@ -329,6 +329,18 @@ int gmb_winstmt_define(const char* name, const char* title,
     return w->id;
 }
 
+int gmb_winstmt_pixel_define(const char* name, const char* title,
+                             int x, int y, int w, int h, int shadow)
+{
+    int id = gmb_winstmt_define(name, title, y, x, y + h, x + w,
+                                GMB_WINSTMT_PIXEL | (shadow ? GMB_WINSTMT_SHADOW : 0));
+    if (id < 0) return -1;
+    gmb_window_manager_t* m = gmb_window_manager_static();
+    gmb_window_manager_init_pixel(m, id);
+    gmb_window_manager_raise(m, id);
+    return id;
+}
+
 void gmb_winstmt_select(const char* name)
 {
     gmb_window_manager_t* m = gmb_window_manager_static();

@@ -223,13 +223,7 @@ public sealed class GfxWindowManager
     public int? ActiveId => FocusedId;
 
     public int AddWindow(string name, string title, int x, int y, int w, int h, bool shadow = true)
-    {
-        var id = GfxWmNative.Define(name, title, x, y, w, h, shadow);
-        if (id < 0) return -1;
-        GfxWmNative.gmb_window_manager_init_pixel(M, id);
-        GfxWmNative.gmb_window_manager_raise(M, id);
-        return id;
-    }
+        => GfxWmNative.DefinePixel(name, title, x, y, w, h, shadow);
 
     public PixelWindow? Get(int id)
     {

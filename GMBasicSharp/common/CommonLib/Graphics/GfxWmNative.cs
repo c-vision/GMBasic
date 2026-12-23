@@ -84,8 +84,14 @@ internal static class GfxWmNative
     public static bool HasStatus(IntPtr m) => gmb_window_manager_has_status(m) != 0;
 
     // Window-statement model (finestre PIXEL: define/render/hit-test/mouse/colori)
-    [DllImport(Lib)] public static extern int gmb_winstmt_define(IntPtr name, IntPtr title,
-        int top, int left, int bottom, int right, int flags);
+    [DllImport(Lib)] private static extern int gmb_winstmt_pixel_define(IntPtr name, IntPtr title,
+        int x, int y, int w, int h, int shadow);
+    public static int DefinePixel(string name, string title, int x, int y, int w, int h, bool shadow)
+    {
+        var n = A(name); var t = A(title);
+        try { return gmb_winstmt_pixel_define(n, t, x, y, w, h, shadow ? 1 : 0); }
+        finally { F(n); F(t); }
+    }
     [DllImport(Lib)] public static extern int gmb_winstmt_id(IntPtr name);
     [DllImport(Lib)] public static extern void gmb_winstmt_render_all();
     [DllImport(Lib)] public static extern void gmb_winstmt_desktop(int desktop);
@@ -121,17 +127,6 @@ internal static class GfxWmNative
     [DllImport(Lib)] public static extern IntPtr gmb_managed_window_pixel_say_at(IntPtr w, int row, int col, IntPtr text, int charW);
     [DllImport(Lib)] public static extern void gmb_managed_window_pixel_box_at(IntPtr w, int top, int left, int bottom,
         int right, IntPtr border, int charW);
-
-    public static int Define(string name, string title, int x, int y, int w, int h, bool shadow)
-    {
-        var n = A(name); var t = A(title);
-        try
-        {
-            const int PIXEL = 4, SHADOW = 2;
-            return gmb_winstmt_define(n, t, y, x, y + h, x + w, PIXEL | (shadow ? SHADOW : 0));
-        }
-        finally { F(n); F(t); }
-    }
 
     public static int Id(string? name) { var n = A(name); try { return gmb_winstmt_id(n); } finally { F(n); } }
 

@@ -30,6 +30,10 @@ enum {
 /* WINDOW DEFINE nome FROM t,l TO b,r [TITLE ...] [DOUBLE|SINGLE|ROUNDED] [SHADOW] [PIXEL] */
 int  gmb_winstmt_define(const char* name, const char* title,
                         int top, int left, int bottom, int right, int flags);
+/* Crea/aggiorna una finestra PIXEL da rect logico (x,y,w,h): imposta i flag PIXEL|SHADOW,
+ * applica il default pixel (closable/draggable/resizable/radius) e la alza in z. */
+int  gmb_winstmt_pixel_define(const char* name, const char* title,
+                              int x, int y, int w, int h, int shadow);
 /* WINDOW nome SELECT */
 void gmb_winstmt_select(const char* name);
 /* WINDOW nome SET TITLE / WINDOW SET TITLE (name="") */

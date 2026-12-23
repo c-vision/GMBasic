@@ -2894,3 +2894,13 @@ in `deprecated/commonlib/screens/PaletteManager.cs`, `PaletteNative.cs` e
 `deprecated/commonlib/settings/SettingsLoader.cs`.
 Verifica: `PaletteManagerCBackedTests` + `SettingsLoaderCBackedTests` 6/6 (nuovo caso
 righe corte/vuote/null); build standard verdi.
+
+## commonlib/graphics/ — creazione finestra PIXEL di GfxWindowManager nel runtime C
+
+`gmb_winstmt_pixel_define` in `gmb_tui_windowstmt.c` converte il rect logico
+(x,y,w,h) negli estremi di DEFINE, imposta `GMB_WINSTMT_PIXEL|SHADOW`, applica il
+default pixel (`init_pixel`: closable/draggable/resizable/radius) e alza la finestra
+in z. `GfxWindowManager.AddWindow` usa `GfxWmNative.DefinePixel`, rimuovendo mapping
+coordinate/flag e chiamate init/raise managed. Originali in
+`deprecated/commonlib/graphics/GfxWindowManager.cs` e `GfxWmNative.cs`.
+Verifica: `PixelWindowCBackedTests` 5/5; build standard verdi.
