@@ -3272,6 +3272,13 @@ void gmb_first_use_forget(void);   /* --force: dimentica i marker (tutti i RID) 
  * `$LLMDESC_ABI_DIR` per prima, poi `gmb_paths_llm_root` + `ABI|lib/llmenv/ABI|share/llmenv/ABI`.
  * 1 = trovata (`how` = fonte). La usa `gmbadmin first-use --abi-dir` e la stampa il primo uso. */
 int  gmb_first_use_abi_dir(char* out, size_t cap, char* how, size_t howcap);
+/* Bootstrap del client C# (`gmbcs`): cerca `gmbadmin` (layout relativi di `app_base`, poi
+ * `path_env`) e decide se avviarlo. 0 = niente (`no_bootstrap` o marker presente),
+ * 1 = avviare l'admin scritto in `out`, 2 = `gmbadmin` assente. */
+int  gmb_first_use_marker_present(void);
+int  gmb_first_use_find_admin(const char* app_base, const char* path_env, char* out, size_t cap);
+int  gmb_first_use_host_admin(const char* app_base, const char* path_env, int no_bootstrap,
+                              char* out, size_t cap);
 void gmb_progress(const char* label, double frac01);
 
 const char* gmb_libs_rid(void);

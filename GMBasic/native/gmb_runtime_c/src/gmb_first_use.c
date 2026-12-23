@@ -427,3 +427,109 @@ void gmb_first_use_forget(void)
 
 /* Compatibilità: senza override lo scope è quello dei settings (`bootstrapScope`). */
 int gmb_first_use_ensure(int dry) { return gmb_first_use_ensure_scope(dry, NULL); }
+
+/* ── bootstrap del client C# (gmbcs): ricerca gmbadmin / marker ─────────────────────────── */
+
+/* 1 se esiste almeno un marker di primo uso (per QUALUNQUE RID) nella root ~/.gmbasic. */
+int gmb_first_use_marker_present(void)
+{
+    char root[2048];
+    if (!fu_root(root, sizeof root) || !root[0]) return 0;
+    DIR* d = opendir(root);
+    if (!d) return 0;
+    int found = 0;
+    struct dirent* e;
+    while ((e = readdir(d)) != NULL)
+    {
+        if (strncmp(e->d_name, ".first-use-", 11) == 0) { found = 1; break; }
+    }
+    closedir(d);
+    return found;
+}
+
+static void fu_dirname_trim(const char* in, char* out, size_t cap)
+{
+    snprintf(out, cap, "%s", in ? in : "");
+    size_t n = strlen(out);
+    while (n > 1 && (out[n - 1] == '/' || out[n - 1] == '\\')) out[--n] = '\0';
+    char* sl = strrchr(out, '/');
+#if defined(_WIN32)
+    char* bs = strrchr(out, '\\');
+    if (bs && (!sl || bs > sl)) sl = bs;
+#endif
+    if (!sl) { out[0] = '\0'; return; }
+    if (sl == out) { out[1] = '\0'; return; }
+    *sl = '\0';
+}
+
+static int fu_is_regular_file(const char* p)
+{
+    struct stat st;
+    return p && *p && stat(p, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+/* Cerca `gmbadmin` (nome piattaforma) nei layout relativi a `app_base` (stesso ordine del
+ * vecchio FindAdmin C#: `.`, `bin`, `../gmbadmin`, ... salendo fino a 7 livelli), poi nel
+ * `path_env` (separatore `:` su Unix, `;` su Windows). 1 = trovato (path in `out`). */
+int gmb_first_use_find_admin(const char* app_base, const char* path_env, char* out, size_t cap)
+{
+    if (out && cap) out[0] = '\0';
+    if (!out || !cap) return 0;
+#if defined(_WIN32)
+    const char* exe = "gmbadmin.exe";
+    const char psep = ';';
+#else
+    const char* exe = "gmbadmin";
+    const char psep = ':';
+#endif
+    static const char* rel[] = {
+        ".", "bin", "../gmbadmin", "../gmbadmin/build",
+        "../native/gmbadmin/build", "../../gmbadmin/build",
+        "../../../gmbadmin/build", "../../../bin"
+    };
+    char here[4096];
+    snprintf(here, sizeof here, "%s", app_base ? app_base : "");
+    for (int up = 0; up < 7 && here[0]; up++)
+    {
+        for (size_t i = 0; i < sizeof rel / sizeof rel[0]; i++)
+        {
+            char cand[4600];
+            if (strcmp(rel[i], ".") == 0)
+                snprintf(cand, sizeof cand, "%s/%s", here, exe);
+            else
+                snprintf(cand, sizeof cand, "%s/%s/%s", here, rel[i], exe);
+            if (fu_is_regular_file(cand)) { snprintf(out, cap, "%s", cand); return 1; }
+        }
+        char parent[4096];
+        fu_dirname_trim(here, parent, sizeof parent);
+        if (strcmp(parent, here) == 0) break;
+        snprintf(here, sizeof here, "%s", parent);
+    }
+    if (path_env && *path_env)
+    {
+        const char* start = path_env;
+        while (*start)
+        {
+            const char* end = start;
+            while (*end && *end != psep) end++;
+            if (end > start)
+            {
+                char cand[4600];
+                snprintf(cand, sizeof cand, "%.*s/%s", (int)(end - start), start, exe);
+                if (fu_is_regular_file(cand)) { snprintf(out, cap, "%s", cand); return 1; }
+            }
+            if (!*end) break;
+            start = end + 1;
+        }
+    }
+    return 0;
+}
+
+int gmb_first_use_host_admin(const char* app_base, const char* path_env, int no_bootstrap,
+                             char* out, size_t cap)
+{
+    if (out && cap) out[0] = '\0';
+    if (no_bootstrap) return 0;
+    if (gmb_first_use_marker_present()) return 0;
+    return gmb_first_use_find_admin(app_base, path_env, out, cap) ? 1 : 2;
+}

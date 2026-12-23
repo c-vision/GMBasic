@@ -2772,3 +2772,16 @@ la riga corrente solo se non vuota, la riga residua non vuota è emessa in coda)
 HeadlessKeyboardService.cs` e `ConsoleKeyboardService.cs`.
 Verifica: `KeyboardInputCBackedTests` 2/2 + `KeyboardLineEditorCBackedTests` 2/2; build
 standard verdi.
+
+## commonlib/ — discovery gmbadmin e marker di primo uso nel runtime C
+
+`gmb_first_use.c`: nuove `gmb_first_use_marker_present` (scan di `.first-use-*` nella
+root della cache), `gmb_first_use_find_admin` (cerca `gmbadmin` nei layout relativi a
+`app_base`: `.`, `bin`, `../gmbadmin`, `../gmbadmin/build`, `../native/gmbadmin/build`,
+`../../gmbadmin/build`, `../../../gmbadmin/build`, `../../../bin`, risalendo fino a 7
+livelli, poi nel `path_env`) e `gmb_first_use_host_admin` (esito 0 skip/marker, 1 avviare
+admin, 2 assente). `FirstUseBootstrap` rimuove `MarkerPresent`/`FindAdmin` managed e usa
+nuovo `FirstUseBootstrapNative.cs`; restano host `Process.Start`, `--no-bootstrap` e
+logging. Originale in `deprecated/commonlib/FirstUseBootstrap.cs`.
+Verifica: `FirstUseBootstrapCBackedTests` 2/2 + `GmbiPathsCBackedTests`/`GmbEnvCBackedTests`
+6/6; build standard verdi.
