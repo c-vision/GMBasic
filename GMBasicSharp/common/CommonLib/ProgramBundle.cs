@@ -49,21 +49,15 @@ public static class ProgramBundle
             throw new IOException($"Impossibile creare la cartella di output: {outputDir}");
 
         // app.settings.json DEL PROGRAMMA (serve ai settings minimi e ai cervelli dichiarati)
-        string? appPath = null;
-        try
-        {
-            var srcDir = Path.GetDirectoryName(Path.GetFullPath(basFile));
-            if (!string.IsNullOrEmpty(srcDir)) appPath = Path.Combine(srcDir, "app.settings.json");
-        }
-        catch { /* percorso virtuale */ }
+        var appPathC = ProgramBundleNative.BundleAppPath(basFile);
+        string? appPath = appPathC.Length > 0 ? appPathC : null;
 
         // 1) Settings: shared/settings/system.settings.json ∩ (override) app.settings.json del
         //    programma → SOLO le sezioni di runtime, in un unico `app.settings.json`.
         try
         {
-            var sysPath = Path.Combine(GmbiPaths.SharedConfigDir, "system.settings.json");
             var dest = Path.Combine(outputDir, "app.settings.json");
-            var rc = ProgramBundleNative.WriteRuntimeSettings(sysPath, appPath, dest);
+            var rc = ProgramBundleNative.WriteRuntimeSettings(GmbiPaths.SharedConfigDir, appPath, outputDir);
             if (rc < 0) log?.Invoke($"[bundle] non scritto {dest}");
             else if (rc > 0)
             {

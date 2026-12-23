@@ -436,12 +436,28 @@ int gmb_settingsabi_bundle_ensure_fixtures(const char* app_path)
     return gmb_fixtures_ensure_declared(app_path, NULL, &op, NULL, 0);
 }
 
-int gmb_settingsabi_bundle_write_runtime_settings(const char* system_path, const char* app_path,
-                                                  const char* dest_path)
+int gmb_settingsabi_bundle_app_path(const char* bas_file, char* out, size_t cap)
 {
-    if (!dest_path || !*dest_path) return -1;
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    if (!bas_file || !*bas_file) return 0;
+    char norm[4096], dir[4096];
+    if (!gmb_fsabi_normalize(bas_file, norm, sizeof(norm)) || !norm[0]) return 0;
+    if (!gmb_fsabi_path_dirname(norm, dir, sizeof(dir)) || !dir[0]) return 0;
+    sa_join(dir, "app.settings.json", out, cap);
+    return out[0] ? 1 : 0;
+}
+
+int gmb_settingsabi_bundle_write_runtime_settings(const char* shared_config_dir, const char* app_path,
+                                                  const char* output_dir)
+{
+    if (!output_dir || !*output_dir) return -1;
+    char sys_path[4096] = "", dest_path[4096] = "";
+    if (shared_config_dir && *shared_config_dir)
+        sa_join(shared_config_dir, "system.settings.json", sys_path, sizeof(sys_path));
+    sa_join(output_dir, "app.settings.json", dest_path, sizeof(dest_path));
     if (app_path && *app_path && gmb_fsabi_same_path(dest_path, app_path)) return 0;
-    char* compact = gmb_settingsabi_build_runtime_settings(system_path, app_path);
+    char* compact = gmb_settingsabi_build_runtime_settings(sys_path, app_path);
     if (!compact) return 0;
     char* pretty = gmb_json_pretty_csharp(compact);
     free(compact);

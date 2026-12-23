@@ -72,7 +72,20 @@ internal static class ProgramBundleNative
     internal static extern int EnsureFixtures([MarshalAs(UnmanagedType.LPUTF8Str)] string? appPath);
 
     [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_write_runtime_settings", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern int WriteRuntimeSettings([MarshalAs(UnmanagedType.LPUTF8Str)] string? systemPath,
+    internal static extern int WriteRuntimeSettings([MarshalAs(UnmanagedType.LPUTF8Str)] string? sharedConfigDir,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? appPath,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string? destPath);
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? outputDir);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_app_path", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_bundle_app_path([MarshalAs(UnmanagedType.LPUTF8Str)] string? basFile,
+        byte[] buf, nuint cap);
+
+    internal static string BundleAppPath(string? basFile)
+    {
+        var buf = new byte[4096];
+        if (p_bundle_app_path(basFile, buf, (nuint)buf.Length) == 0) return "";
+        var len = Array.IndexOf(buf, (byte)0);
+        if (len < 0) len = buf.Length;
+        return System.Text.Encoding.UTF8.GetString(buf, 0, len);
+    }
 }

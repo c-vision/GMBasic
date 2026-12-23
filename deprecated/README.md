@@ -2753,3 +2753,9 @@ La facciata pubblica `ProgramBundle.BuildRuntimeSettings` resta per l'API JsonOb
 Originali in `deprecated/commonlib/bundle/ProgramBundle.cs` e `ProgramBundleNative.cs`.
 Verifica: `ProgramBundleCBackedTests` 8/8 (merge e scrittura settings del bundle); build
 standard verdi.
+
+`gmb_settingsabi_bundle_app_path` deriva in C il path `app.settings.json` dalla entry
+normalizzata; `gmb_settingsabi_bundle_write_runtime_settings` riceve le directory
+(`sharedConfigDir`, `outputDir`) e compone in C i path di `system.settings.json` e
+`app.settings.json`; `ProgramBundle.CopyNextTo` rimuove i `Path.*` per app e settings.
+Verifica: `ProgramBundleCBackedTests` 8/8; build standard verdi.
