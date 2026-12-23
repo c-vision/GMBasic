@@ -616,8 +616,8 @@ public static class FileSystemUtils
     /// <param name="relativeTo">The base path.</param>
     /// <param name="path">The target path.</param>
     /// <returns>The relative path from <paramref name="relativeTo"/> to <paramref name="path"/>.</returns>
-    public static string CoreGetRelativePath(string relativeTo, string path) => 
-        Path.GetRelativePath(relativeTo, path);
+    public static string CoreGetRelativePath(string relativeTo, string path)
+        => FileSystemUtilsNative.RelativePath(relativeTo, path);
 
     // ========================================================================
     // SEZIONE 12: Enumerazione Directory

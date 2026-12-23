@@ -591,6 +591,49 @@ int gmb_fsabi_path_is_rooted(const char* path)
     return 0;
 }
 
+int gmb_fsabi_relative_path(const char* relative_to, const char* path, char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    gmb_string_t a_in = gmb_string_alloc(relative_to ? relative_to : "");
+    gmb_string_t a_norm = gmb_fs_normalize_path(a_in);
+    gmb_string_t b_in = gmb_string_alloc(path ? path : "");
+    gmb_string_t b_norm = gmb_fs_normalize_path(b_in);
+    char abuf[2048], bbuf[2048];
+    snprintf(abuf, sizeof(abuf), "%s", a_norm.data ? a_norm.data : "/");
+    snprintf(bbuf, sizeof(bbuf), "%s", b_norm.data ? b_norm.data : "/");
+    free(a_norm.data); free(a_in.data);
+    free(b_norm.data); free(b_in.data);
+
+    char* as[256]; char* bs[256];
+    int an = 0, bn = 0;
+    char* save = NULL;
+    for (char* tok = strtok_r(abuf, "/", &save); tok && an < 256; tok = strtok_r(NULL, "/", &save))
+        as[an++] = tok;
+    save = NULL;
+    for (char* tok = strtok_r(bbuf, "/", &save); tok && bn < 256; tok = strtok_r(NULL, "/", &save))
+        bs[bn++] = tok;
+
+    int common = 0;
+    while (common < an && common < bn && strcmp(as[common], bs[common]) == 0) common++;
+    size_t o = 0;
+    for (int i = common; i < an; i++)
+    {
+        if (o > 0 && o < cap) out[o++] = '/';
+        if (o + 3 > cap) break;
+        out[o++] = '.'; out[o++] = '.'; out[o] = '\0';
+    }
+    for (int i = common; i < bn; i++)
+    {
+        if (o > 0 && o < cap) out[o++] = '/';
+        size_t l = strlen(bs[i]);
+        if (o + l + 1 > cap) break;
+        memcpy(out + o, bs[i], l); o += l; out[o] = '\0';
+    }
+    if (o == 0) snprintf(out, cap, ".");
+    return 1;
+}
+
 int gmb_fsabi_path_combine_joined(const char* joined, char* out, size_t cap)
 {
     if (!out || !cap) return 0;

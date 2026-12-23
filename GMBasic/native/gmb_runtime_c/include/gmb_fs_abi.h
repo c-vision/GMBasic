@@ -46,6 +46,7 @@ int       gmb_fsabi_path_filename_noext(const char* path, char* out, size_t cap)
 int       gmb_fsabi_path_change_extension(const char* path, const char* ext, char* out, size_t cap);
 int       gmb_fsabi_path_combine_joined(const char* joined, char* out, size_t cap);
 int       gmb_fsabi_path_is_rooted(const char* path);
+int       gmb_fsabi_relative_path(const char* relative_to, const char* path, char* out, size_t cap);
 int       gmb_fsabi_write_if_changed(const char* dst, const char* content, size_t len);
 int       gmb_fsabi_copy_if_newer(const char* src, const char* dst);
 

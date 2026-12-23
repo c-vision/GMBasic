@@ -186,6 +186,19 @@ public class FileSystemUtilsCBackedTests
             ];
             foreach (var c in combos)
                 Assert.Equal(Path.Combine(c), FileSystemUtils.CoreCombinePaths(c));
+
+            (string Base, string Target)[] rels =
+            [
+                (Path.Combine(root, "a", "b"), Path.Combine(root, "a", "b", "c", "d")),
+                (Path.Combine(root, "a", "b"), Path.Combine(root, "a", "x")),
+                ("rel/a/b", "rel/a/b/c"),
+                ("rel/a/b", "rel/a"),
+                (root, Path.Combine(root, "a")),
+                (Path.Combine(root, "a"), root),
+                (root, root),
+            ];
+            foreach (var (b, t) in rels)
+                Assert.Equal(Path.GetRelativePath(b, t), FileSystemUtils.CoreGetRelativePath(b, t));
         }
         finally { Directory.Delete(root, true); }
     }

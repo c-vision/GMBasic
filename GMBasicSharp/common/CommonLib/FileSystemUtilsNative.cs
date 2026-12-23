@@ -138,6 +138,9 @@ internal static class FileSystemUtilsNative
     private static extern int p_path_combine_joined([MarshalAs(UnmanagedType.LPUTF8Str)] string joined, byte[] buf, nuint cap);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_path_is_rooted", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_path_is_rooted([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_relative_path", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_relative_path([MarshalAs(UnmanagedType.LPUTF8Str)] string relativeTo,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte[] buf, nuint cap);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_write_if_changed", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_write_if_changed([MarshalAs(UnmanagedType.LPUTF8Str)] string dst, byte[] content, nuint len);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_copy_if_newer", CallingConvention = CallingConvention.Cdecl)]
@@ -165,6 +168,8 @@ internal static class FileSystemUtilsNative
         => Read((b, c) => p_path_change_extension(path ?? "", ext, b, c));
     internal static string PathCombineJoined(string joined) => Read((b, c) => p_path_combine_joined(joined, b, c));
     internal static bool PathIsRooted(string? path) => p_path_is_rooted(path ?? "") != 0;
+    internal static string RelativePath(string? relativeTo, string? path)
+        => Read((b, c) => p_relative_path(relativeTo ?? "", path ?? "", b, c));
     internal static int WriteIfChanged(string dst, byte[] content) => p_write_if_changed(dst, content, (nuint)content.Length);
     internal static int CopyIfNewer(string src, string dst) => p_copy_if_newer(src, dst);
     internal static string? CopyTreeNewer(string src, string dst)

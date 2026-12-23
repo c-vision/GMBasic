@@ -2614,9 +2614,19 @@ della piattaforma (inclusi root/trailing separator, dotfile ed estensioni vuote)
 `FileSystemUtils` delega a `FileSystemUtilsNative` per `CoreAppPath`,
 `CoreGetParentDirectoryFromFilePath` (status 1/2/3), `CoreCompilationProjectPathNormalized`,
 `CoreSourceCodeDirectory`, `CoreGetExtension/FileName/FileNameWithoutExtension/
-DirectoryName/ChangeExtension`, `CoreCombinePaths` e `CoreIsPathRooted`; restano in C#
-solo i tipi host e la delega a `Path.GetRelativePath`/`Path.GetTemp*`.
+DirectoryName/ChangeExtension`, `CoreCombinePaths`, `CoreIsPathRooted` e
+`CoreGetRelativePath`; restano in C# solo i tipi host e `Path.GetTemp*`.
 Originali in `deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`.
 Verifica: `FileSystemUtilsCBackedTests` 4/4 (nuovo test stringhe percorso con parity
-contro `System.IO.Path`, casi root/trailing separator/dotfile, errori parent); build
-standard verdi.
+contro `System.IO.Path` e `Path.GetRelativePath`, casi root/trailing separator/dotfile,
+errori parent); build standard verdi.
+
+## commonlib/fs/ — percorso relativo FileSystemUtils nel runtime C
+
+`gmb_fs_abi.c`: nuova `gmb_fsabi_relative_path` che normalizza base e target con
+`gmb_fs_normalize_path`, trova il prefisso comune dei segmenti e costruisce il percorso
+relativo (con `..` e `.` nei casi corretti). `CoreGetRelativePath` delega a
+`FileSystemUtilsNative.RelativePath`; non resta più alcun `Path.GetRelativePath` managed.
+Originali in `deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`.
+Verifica: `FileSystemUtilsCBackedTests` 4/4 (parity con `Path.GetRelativePath` su cartelle
+annidate, risalite, percorsi relativi e root); build standard verdi.
