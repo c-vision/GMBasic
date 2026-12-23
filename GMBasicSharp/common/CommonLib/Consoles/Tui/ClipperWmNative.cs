@@ -58,6 +58,13 @@ public static class ClipperWmNative
     [DllImport(Lib)] public static extern int gmb_window_manager_unminimize_tui(IntPtr m, int id);
     public const int WmKeyNone = 0, WmKeyHandled = 1, WmKeyClipboard = 2, WmKeyFocus = 3,
         WmKeyNewWindow = 4, WmKeyClose = 5, WmKeyMaximize = 6;
+    public const int ClipNone = 0, ClipCopy = 1, ClipPaste = 2, ClipCut = 3;
+    [DllImport(Lib)] private static extern int gmb_window_manager_set_focused_title_tui(IntPtr m, IntPtr title);
+    public static int SetFocusedTitle(IntPtr m, string? title)
+    {
+        var t = A(title);
+        try { return gmb_window_manager_set_focused_title_tui(m, t); } finally { Free(t); }
+    }
     public const int WmMouseNone = 0, WmMouseHandled = 1, WmMouseRaise = 2, WmMouseRaiseControl = 3,
         WmMouseRestore = 4, WmMouseMoved = 5, WmMouseResized = 6, WmMouseEndResize = 7;
     [DllImport(Lib)] public static extern int gmb_window_manager_topmost_at(IntPtr m, int x, int y);

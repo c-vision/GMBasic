@@ -1789,7 +1789,8 @@ int  gmb_window_manager_handle_mouse_tui(gmb_window_manager_t* m, int kind, int 
 /* Routing tastiera CommonLib.TuiWindowManager.HandleEvent(UiKey)/ProcessKeyOnActive: gestisce
  * clipboard CDX, editing della finestra focalizzata e (allow_shortcuts != 0) TAB/BTAB/F6,
  * PGUP/PGDN, nuova finestra n/N, chiusura DEL, massimizza m/M. Ritorna l'azione
- * GMB_WM_TUI_KEY_* con out_id (finestra o nuovo focus) e out_arg (lettera clipboard C/V/X). */
+ * GMB_WM_TUI_KEY_* con out_id (finestra o nuovo focus) e out_arg (azione clipboard
+ * GMB_WM_TUI_CLIP_* quando l'azione è CLIPBOARD). */
 enum {
     GMB_WM_TUI_KEY_NONE = 0,
     GMB_WM_TUI_KEY_HANDLED = 1,
@@ -1799,6 +1800,17 @@ enum {
     GMB_WM_TUI_KEY_CLOSE = 5,
     GMB_WM_TUI_KEY_MAXIMIZE = 6
 };
+/* Azione clipboard decisa dal C: copia sempre possibile; incolla/taglia solo su
+ * finestra modificabile. */
+enum {
+    GMB_WM_TUI_CLIP_NONE = 0,
+    GMB_WM_TUI_CLIP_COPY = 1,
+    GMB_WM_TUI_CLIP_PASTE = 2,
+    GMB_WM_TUI_CLIP_CUT = 3
+};
+/* Imposta il titolo della finestra focalizzata (WINDOW SET TITLE): -1 se nessuna
+ * finestra in focus, altrimenti l'id della finestra aggiornata. */
+int  gmb_window_manager_set_focused_title_tui(gmb_window_manager_t* m, const char* title);
 int  gmb_window_manager_handle_key_tui(gmb_window_manager_t* m, int key, int mods,
                                        int allow_shortcuts, int* out_id, int* out_arg);
 /* Varianti CommonLib.TuiWindowManager per le transizioni di focus/stato: verificano

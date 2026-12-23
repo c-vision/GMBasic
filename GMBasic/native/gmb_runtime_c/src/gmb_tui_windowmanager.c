@@ -1585,10 +1585,14 @@ int gmb_window_manager_handle_key_tui(gmb_window_manager_t* m, int key, int mods
     if ((mods & 2) != 0 && fw)
     {
         int upper = (key >= 'a' && key <= 'z') ? key - 32 : key;
-        if (upper == 'C' || ((upper == 'V' || upper == 'X') && fw->editable))
+        int clip = GMB_WM_TUI_CLIP_NONE;
+        if (upper == 'C') clip = GMB_WM_TUI_CLIP_COPY;
+        else if ((upper == 'V' || upper == 'X') && fw->editable)
+            clip = upper == 'V' ? GMB_WM_TUI_CLIP_PASTE : GMB_WM_TUI_CLIP_CUT;
+        if (clip != GMB_WM_TUI_CLIP_NONE)
         {
             if (out_id) *out_id = m->focus;
-            if (out_arg) *out_arg = upper;
+            if (out_arg) *out_arg = clip;
             return GMB_WM_TUI_KEY_CLIPBOARD;
         }
     }
@@ -1641,6 +1645,14 @@ int gmb_window_manager_handle_key_tui(gmb_window_manager_t* m, int key, int mods
         default:
             return GMB_WM_TUI_KEY_NONE;
     }
+}
+
+int gmb_window_manager_set_focused_title_tui(gmb_window_manager_t* m, const char* title)
+{
+    if (!m || m->focus < 0) return -1;
+    if (!gmb_window_manager_get(m, m->focus)) return -1;
+    gmb_window_manager_set_title(m, m->focus, title ? title : "");
+    return m->focus;
 }
 
 int gmb_window_manager_raise_tui(gmb_window_manager_t* m, int id)

@@ -360,11 +360,7 @@ public class WindowManager
     }
 
     public void SetStatusBar(string text)
-    {
-        var p = Marshal.StringToHGlobalAnsi(text ?? "");
-        try { CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_set_statusbar(_c, p); }
-        finally { Marshal.FreeHGlobal(p); }
-    }
+        => CommonLib.Consoles.Tui.ClipperWmNative.SetStatusBar(_c, text);
 
     public bool HasStatusText => CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_has_status(_c) != 0;
 
@@ -487,11 +483,8 @@ public class WindowManager
     /// <summary>Imposta il titolo della finestra focalizzata (WINDOW SET TITLE).</summary>
     public int? SetFocusedTitle(string title)
     {
-        if (Focused is not int fid || Get(fid) is null) return null;
-        var p = Marshal.StringToHGlobalAnsi(title ?? "");
-        try { CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_set_title(_c, fid, p); }
-        finally { Marshal.FreeHGlobal(p); }
-        return fid;
+        var id = CommonLib.Consoles.Tui.ClipperWmNative.SetFocusedTitle(_c, title);
+        return id >= 0 ? id : null;
     }
 
     /// <summary>Id della finestra attiva (viewport di output corrente), o null se lo schermo base.</summary>
@@ -712,7 +705,7 @@ public class WindowManager
             case ClipperWmNative.WmKeyHandled:
                 return true;
             case ClipperWmNative.WmKeyClipboard:
-                return HandleClipboardKey(arg);
+                return HandleClipboardKey(id, arg);
             case ClipperWmNative.WmKeyFocus:
                 OnWindowFocused(Args(id));
                 return true;
@@ -732,28 +725,18 @@ public class WindowManager
         }
     }
 
-    private bool HandleClipboardKey(int key)
+    private bool HandleClipboardKey(int id, int action)
     {
-        if (Focused is not int cid || Get(cid) is not { } cw) return false;
-        switch ((char)key)
+        if (Get(id) is not { } cw) return false;
+        switch (action)
         {
-            case 'C':
-            {
-                var text = cw.JoinLines(Environment.NewLine);
-                try { ClipboardService?.SetText(text); } catch { }
+            case ClipperWmNative.ClipCopy:
+                try { ClipboardService?.SetText(cw.JoinLines(Environment.NewLine)); } catch { }
                 return true;
-            }
-            case 'V':
-                if (!cw.Editable) return false;
-                try
-                {
-                    var pasted = ClipboardService?.GetText() ?? "";
-                    cw.PasteText(pasted);
-                }
-                catch { }
+            case ClipperWmNative.ClipPaste:
+                try { cw.PasteText(ClipboardService?.GetText() ?? ""); } catch { }
                 return true;
-            case 'X':
-                if (!cw.Editable) return false;
+            case ClipperWmNative.ClipCut:
                 try { ClipboardService?.SetText(cw.JoinLines(Environment.NewLine)); } catch { }
                 cw.ClearContent();
                 return true;

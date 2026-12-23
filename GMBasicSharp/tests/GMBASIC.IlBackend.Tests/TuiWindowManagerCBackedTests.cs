@@ -162,6 +162,35 @@ public class TuiWindowManagerCBackedTests
             Assert.Equal(0, w.ScrollOffset);
             Assert.Equal(0, w.CursorLine);
             Assert.Equal(0, w.CursorCol);
+
+            // C decide: copia sempre possibile; incolla/taglia solo su finestra modificabile.
+            w.Editable = false;
+            w.SetLines(["abc"]);
+            Assert.True(wm.HandleEvent(new UiKey('C', KeyModifiers.Control)));
+            Assert.Equal("abc", clip.Text);
+            Assert.False(wm.HandleEvent(new UiKey('V', KeyModifiers.Control)));
+            Assert.False(wm.HandleEvent(new UiKey('X', KeyModifiers.Control)));
+            Assert.Equal(["abc"], w.Lines);
+        }
+        finally { wm.Close(id); }
+    }
+
+    [Fact]
+    public void WindowManager_SetFocusedTitle_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id = wm.AddWindow("TitleTest", new ScreenRect(2, 2, 30, 10));
+        Assert.True(id > 0);
+        try
+        {
+            wm.Deactivate(id);
+            Assert.Null(wm.SetFocusedTitle("senza focus"));
+            Assert.Equal(id, wm.Select(id));
+            Assert.Equal(id, wm.SetFocusedTitle("Caffè"));
+            Assert.Equal("Caffè", wm.Get(id)!.Title);
+            wm.Deactivate(id);
+            Assert.Null(wm.SetFocusedTitle("ignorato"));
+            Assert.Equal("Caffè", wm.Get(id)!.Title);
         }
         finally { wm.Close(id); }
     }

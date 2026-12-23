@@ -2816,3 +2816,16 @@ verdi.
 U/L/N/C/D/A/O resta in un'unica sorgente C con VM/C e C99Native. Originale in
 `deprecated/commonlib/tui/NativeValtype.cs`. Verifica: `ValTypeCBackedTests` 1/1; build
 standard verdi.
+
+## commonlib/tui/ — azioni clipboard e titolo focalizzato nel runtime C
+
+`gmb_tui_windowmanager.c`: `gmb_window_manager_handle_key_tui` restituisce in `out_arg`
+l'azione clipboard `GMB_WM_TUI_CLIP_COPY/PASTE/CUT` (copia sempre possibile, incolla e
+taglia solo su finestra modificabile) invece della lettera C/V/X; nuova
+`gmb_window_manager_set_focused_title_tui` che aggiorna il titolo del focus e ritorna l'id
+(o -1 se nessun focus).
+`TuiWindowManager.HandleClipboardKey` usa id e azione dal C, rimuovendo i controlli
+`Editable` duplicati; `SetStatusBar`/`SetFocusedTitle` usano i wrapper tipizzati di
+`ClipperWmNative` (`SetStatusBar`/`SetFocusedTitle`). Originali in
+`deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`.
+Verifica: `TuiWindowManagerCBackedTests` 16/16; build standard verdi.
