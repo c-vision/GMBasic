@@ -2808,3 +2808,11 @@ managed. Originali in `deprecated/commonlib/mouse/MouseInput.cs`, `MouseNative.c
 `deprecated/commonlib/tui/TuiPrimitives.cs` e `TuiPrimitivesNative.cs`.
 Verifica: `MouseInputCBackedTests` 2/2 + `TuiPrimitivesCBackedTests` 22/22; build standard
 verdi.
+
+## commonlib/tui/ — lettera VALTYPE nel runtime C (`gmb_valtype_letter`)
+
+`NativeValtype.Letter` rimuove lo switch managed e chiama `gmb_valtype_letter` di
+`gmb_core.c` (esportata da `gmb_runtime_core`, con resolver CommonLib): il mapping
+U/L/N/C/D/A/O resta in un'unica sorgente C con VM/C e C99Native. Originale in
+`deprecated/commonlib/tui/NativeValtype.cs`. Verifica: `ValTypeCBackedTests` 1/1; build
+standard verdi.
