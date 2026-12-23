@@ -27,7 +27,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace CommonLib;
@@ -63,13 +62,13 @@ public static class ProgramBundle
         try
         {
             var sysPath = Path.Combine(GmbiPaths.SharedConfigDir, "system.settings.json");
-            var merged = BuildRuntimeSettings(sysPath, appPath);
             var dest = Path.Combine(outputDir, "app.settings.json");
-            // Mai sovrascrivere l'ORIGINE (quando la cartella di output è quella del sorgente).
-            if (merged != null && (appPath is null || !SamePath(dest, appPath)))
+            var rc = ProgramBundleNative.WriteRuntimeSettings(sysPath, appPath, dest);
+            if (rc < 0) log?.Invoke($"[bundle] non scritto {dest}");
+            else if (rc > 0)
             {
-                var json = merged.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
-                WriteIfChanged(dest, json, written, log);
+                written.Add(dest);
+                log?.Invoke($"[bundle] {Path.GetFileName(dest)}");
             }
         }
         catch (Exception ex) { log?.Invoke($"[bundle] settings non generati: {ex.Message}"); }
@@ -246,22 +245,6 @@ public static class ProgramBundle
             result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
         }
         return result;
-    }
-
-    private static bool SamePath(string a, string b)
-        => FileSystemUtilsNative.SamePath(a, b);
-
-    private static void WriteIfChanged(string dst, string content, List<string> written, Action<string>? log)
-    {
-        try
-        {
-            var rc = FileSystemUtilsNative.WriteIfChanged(dst, System.Text.Encoding.UTF8.GetBytes(content));
-            if (rc < 0) { log?.Invoke($"[bundle] non scritto {dst}"); return; }
-            if (rc == 0) return;
-            written.Add(dst);
-            log?.Invoke($"[bundle] {Path.GetFileName(dst)}");
-        }
-        catch (Exception ex) { log?.Invoke($"[bundle] non scritto {dst}: {ex.Message}"); }
     }
 
 }

@@ -7,6 +7,7 @@
 #include "gmb_color_palette.h"
 #include "gmb_brains.h"
 #include "gmb_fixtures.h"
+#include "gmb_json_pretty.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -433,6 +434,21 @@ int gmb_settingsabi_bundle_ensure_fixtures(const char* app_path)
     gmb_fetch_opts_default(&op);
     op.quiet = 1;
     return gmb_fixtures_ensure_declared(app_path, NULL, &op, NULL, 0);
+}
+
+int gmb_settingsabi_bundle_write_runtime_settings(const char* system_path, const char* app_path,
+                                                  const char* dest_path)
+{
+    if (!dest_path || !*dest_path) return -1;
+    if (app_path && *app_path && gmb_fsabi_same_path(dest_path, app_path)) return 0;
+    char* compact = gmb_settingsabi_build_runtime_settings(system_path, app_path);
+    if (!compact) return 0;
+    char* pretty = gmb_json_pretty_csharp(compact);
+    free(compact);
+    if (!pretty) return -1;
+    int rc = gmb_fsabi_write_if_changed(dest_path, pretty, strlen(pretty));
+    free(pretty);
+    return rc;
 }
 
 char* gmb_settingsabi_build_runtime_settings(const char* system_path, const char* app_path)

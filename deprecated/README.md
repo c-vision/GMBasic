@@ -2739,3 +2739,17 @@ quiet (best-effort, 0 se app assente oppure nessuna fixture dichiarata).
 `ProgramBundleNative.EnsureFixtures`. Originali in `deprecated/commonlib/bundle/
 ProgramBundle.cs` e `ProgramBundleNative.cs`. Verifica: `ProgramBundleCBackedTests` 8/8
 (incluso percorso app senza fixture); build standard verdi.
+
+## commonlib/bundle/ — scrittura settings runtime di ProgramBundle nel runtime C
+
+`gmb_json_pretty.h`: esposta `gmb_json_pretty_csharp` (Function resa pubblica dal file
+`gmb_brain_graph.c`, unica implementazione del pretty-print WriteIndented a 2 spazi).
+`gmb_settings_abi.c`: nuova `gmb_settingsabi_bundle_write_runtime_settings(system, app,
+dest)` che fa merge runtime (`build_runtime_settings`), pretty-print C, controllo
+`same_path(dest, app)` per non riscrivere l'origine e scrittura via `write_if_changed`;
+ritorna 1 scritto, 0 invariato/assente, <0 errore. `ProgramBundle.CopyNextTo` rimuove
+`JsonNode.Parse`/`ToJsonString`/`WriteIndented` e i helper managed `SamePath`/`WriteIfChanged`.
+La facciata pubblica `ProgramBundle.BuildRuntimeSettings` resta per l'API JsonObject.
+Originali in `deprecated/commonlib/bundle/ProgramBundle.cs` e `ProgramBundleNative.cs`.
+Verifica: `ProgramBundleCBackedTests` 8/8 (merge e scrittura settings del bundle); build
+standard verdi.

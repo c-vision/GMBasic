@@ -92,6 +92,11 @@ int gmb_settingsabi_bundle_prepare_brains(const char* app_path, const char* shar
                                           char** out_written, char** out_index);
 /* Assicura (best-effort, quiet) le fixture dichiarate dall'app; 0 se manca/non dichiarate. */
 int gmb_settingsabi_bundle_ensure_fixtures(const char* app_path);
+/* Costruisce il merge runtime system+app e lo scrive pretty (WriteIndented 2 spazi) in
+ * dest solo se cambiato, tranne quando dest coincide con app_path (mai sovrascrivere l'origine).
+ * Ritorna 1 scritto, 0 non scritto/unchanged, <0 errore. */
+int gmb_settingsabi_bundle_write_runtime_settings(const char* system_path, const char* app_path,
+                                                  const char* dest_path);
 
 #ifdef __cplusplus
 }

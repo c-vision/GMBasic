@@ -8,6 +8,7 @@
 #include "gmb_runtime.h"
 #include "gmb_graph.h"
 #include "gmb_fsutil.h"
+#include "gmb_json_pretty.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -225,7 +226,7 @@ static int64_t wg_to_handle(wgraph_t* g)
 
 /* Pretty-print in formato System.Text.Json WriteIndented: oggetti/array NON vuoti su più
  * righe (2 spazi per livello), vuoti inline. Serve a produrre stats.json uguale al C#. */
-static char* json_pretty_csharp(const char* src)
+char* gmb_json_pretty_csharp(const char* src)
 {
     if (!src) return NULL;
     size_t cap = strlen(src) * 3 + 64, n = 0;
@@ -675,7 +676,7 @@ int br_graph_write_artifacts(const char* name, const char* graphs_dir)
         }
         sb_put(&c, "}");
 
-        char* pretty = json_pretty_csharp(c.p ? c.p : "{}");
+        char* pretty = gmb_json_pretty_csharp(c.p ? c.p : "{}");
         char p[2400];
         snprintf(p, sizeof p, "%s/%s.stats.json", graphs_dir, name);
         br_write_file(p, pretty ? pretty : (c.p ? c.p : "{}"));
