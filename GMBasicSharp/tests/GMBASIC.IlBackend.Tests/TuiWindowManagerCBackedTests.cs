@@ -93,6 +93,28 @@ public class TuiWindowManagerCBackedTests
     }
 
     [Fact]
+    public void WindowManager_Title_Helpers_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id = wm.AddWindow("TitleHelper", new ScreenRect(2, 2, 20, 8));
+        Assert.True(id > 0);
+        try
+        {
+            Assert.Equal(id, wm.Select("TitleHelper"));
+            Assert.Null(wm.Select("inesistente"));
+            Assert.Null(wm.Focused);
+
+            wm.MoveWindowToDesktop("TitleHelper", 2);
+            Assert.Equal(0, wm.WindowCount);
+            wm.SwitchDesktop(2);
+            Assert.Equal(1, wm.WindowCount);
+            Assert.Contains(wm.ZOrdered, w => w.Id == id);
+            wm.MoveWindowToDesktop("inesistente", 1);
+        }
+        finally { wm.Close(id); }
+    }
+
+    [Fact]
     public void WindowManager_EditKey_Sul_C()
     {
         var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));

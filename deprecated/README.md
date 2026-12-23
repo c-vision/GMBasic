@@ -2860,3 +2860,15 @@ non vuoto e senza spazi/controlli; `gmb_ntf_request` ritorna un errore esplicito
 valido. `HttpClientHelper.PerformSync` rimuove il `new Uri(url, UriKind.Absolute)`
 managed. Originale già in `deprecated/commonlib/http/HttpClientHelper.cs`.
 Verifica: `HttpClientCBackedTests` 6/6 (nuovo test URL invalidi); build standard verdi.
+
+## commonlib/tui/ — helper titolo e fine resize di WindowManager nel runtime C
+
+`gmb_tui_windowmanager.c`: nuove `gmb_window_manager_select_by_title_tui` (seleziona per
+titolo, azzera il focus se il titolo non esiste come il vecchio `Select(FindByTitle)`),
+`gmb_window_manager_move_to_desktop_by_title_tui` e
+`gmb_window_manager_end_resize_tui` (termina il resize e alza la finestra valida,
+ritornando l'id o -1). `WindowManager.Select(string)`/`MoveWindowToDesktop(string)`/
+`EndResize` rimuovono ricerca/chiamate managed e usano `ClipperWmNative`. Originali in
+`deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`.
+Verifica: `TuiWindowManagerCBackedTests` 18/18 (nuovo test helper per titolo); build
+standard verdi.

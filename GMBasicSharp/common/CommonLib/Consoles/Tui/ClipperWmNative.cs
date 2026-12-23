@@ -65,6 +65,20 @@ public static class ClipperWmNative
         var t = A(title);
         try { return gmb_window_manager_set_focused_title_tui(m, t); } finally { Free(t); }
     }
+    [DllImport(Lib)] private static extern int gmb_window_manager_move_to_desktop_by_title_tui(IntPtr m, IntPtr title, int desktop);
+    public static int MoveWindowToDesktopByTitle(IntPtr m, string? title, int desktop)
+    {
+        var t = A(title);
+        try { return gmb_window_manager_move_to_desktop_by_title_tui(m, t, desktop); } finally { Free(t); }
+    }
+    [DllImport(Lib)] private static extern int gmb_window_manager_select_by_title_tui(IntPtr m, IntPtr title, out int changed);
+    public static int SelectByTitle(IntPtr m, string? title, out int changed)
+    {
+        var t = A(title);
+        try { return gmb_window_manager_select_by_title_tui(m, t, out changed); } finally { Free(t); }
+    }
+    [DllImport(Lib)] private static extern int gmb_window_manager_end_resize_tui(IntPtr m);
+    public static int EndResize(IntPtr m) => gmb_window_manager_end_resize_tui(m);
     public const int WmMouseNone = 0, WmMouseHandled = 1, WmMouseRaise = 2, WmMouseRaiseControl = 3,
         WmMouseRestore = 4, WmMouseMoved = 5, WmMouseResized = 6, WmMouseEndResize = 7;
     [DllImport(Lib)] public static extern int gmb_window_manager_topmost_at(IntPtr m, int x, int y);

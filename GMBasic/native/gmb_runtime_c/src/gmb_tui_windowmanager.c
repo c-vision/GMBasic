@@ -1695,6 +1695,33 @@ int gmb_window_manager_select_tui(gmb_window_manager_t* m, int id, int* out_chan
     return sel;
 }
 
+int gmb_window_manager_select_by_title_tui(gmb_window_manager_t* m, const char* title, int* out_changed)
+{
+    if (out_changed) *out_changed = 0;
+    if (!m) return -1;
+    int id = gmb_window_manager_find_by_title(m, title);
+    if (id < 0) { gmb_window_manager_clear_focus(m); return -1; }
+    return gmb_window_manager_select_tui(m, id, out_changed);
+}
+
+int gmb_window_manager_move_to_desktop_by_title_tui(gmb_window_manager_t* m, const char* title, int desktop)
+{
+    if (!m) return -1;
+    int id = gmb_window_manager_find_by_title(m, title);
+    if (id < 0) return -1;
+    gmb_window_manager_move_to_desktop(m, id, desktop);
+    return id;
+}
+
+int gmb_window_manager_end_resize_tui(gmb_window_manager_t* m)
+{
+    if (!m) return -1;
+    int id = gmb_window_manager_resize_id(m);
+    gmb_window_manager_end_resize(m);
+    if (id < 0 || !gmb_window_manager_raise_tui(m, id)) return -1;
+    return id;
+}
+
 int gmb_window_manager_maximize_toggle_tui(gmb_window_manager_t* m, int id)
 {
     if (!m || !gmb_window_manager_get(m, id)) return 0;

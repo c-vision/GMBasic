@@ -363,9 +363,7 @@ public class WindowManager
         => CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_move_to_desktop(_c, windowId, desktop);
 
     public void MoveWindowToDesktop(string name, int desktop)
-    {
-        if (FindByTitle(name) is int id) MoveWindowToDesktop(id, desktop);
-    }
+        => CommonLib.Consoles.Tui.ClipperWmNative.MoveWindowToDesktopByTitle(_c, name, desktop);
 
     public int WindowCount =>
         CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_window_count(_c,
@@ -492,7 +490,12 @@ public class WindowManager
     }
 
     public int? Select(string? title)
-        => Select(FindByTitle(title));
+    {
+        var selected = CommonLib.Consoles.Tui.ClipperWmNative.SelectByTitle(_c, title, out var changed);
+        if (selected < 0) return null;
+        if (changed != 0) OnWindowFocused(Args(selected));
+        return selected;
+    }
 
     // ── Move / Resize ──────────────────────────────────────────────
 
@@ -630,9 +633,8 @@ public class WindowManager
 
     public void EndResize()
     {
-        var id = CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_resize_id(_c);
-        CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_end_resize(_c);
-        if (id >= 0) Raise(id);
+        var id = CommonLib.Consoles.Tui.ClipperWmNative.EndResize(_c);
+        if (id >= 0) OnWindowFocused(Args(id));
     }
 
     /// <summary>Applica un'azione di controllo titlebar (min/max/close).</summary>
