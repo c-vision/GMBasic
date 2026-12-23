@@ -2577,3 +2577,16 @@ invece del cast diretto (prima Maximized/Snapped/Tiled/Minimized erano disalline
 Originali in `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`.
 Verifica: `TuiWindowManagerCBackedTests` 13/13 (nuovo test layout Snap/TileAll/
 SendToCell/Maximize); build standard verdi.
+
+## commonlib/tui/ — routing tastiera di TuiWindowManager nel runtime C
+
+`gmb_tui_windowmanager.c`: nuova `gmb_window_manager_handle_key_tui` che valuta clipboard
+CDX (precondizioni finestra focalizzata/editable), editing della finestra focalizzata
+(`gmb_managed_window_handle_edit_key`) e, con `allow_shortcuts`, TAB/BTAB/F6 (focus next),
+PGUP/PGDN, nuova finestra n/N, chiusura DEL e massimizza m/M; ritorna l'azione
+`GMB_WM_TUI_KEY_*` con id e lettera clipboard. `TuiWindowManager.HandleKey` mappa le
+azioni su eventi/operazioni managed; `HandleEditKey` privato rimosso e `HandleClipboardKey`
+usa la lettera già normalizzata dal C. Originali in `deprecated/commonlib/tui/
+TuiWindowManager.cs` e `ClipperWmNative.cs` (non sovrascritti). Verifica:
+`TuiWindowManagerCBackedTests` 14/14 (nuovo test routing tastiera: focus TAB/BTAB/F6,
+maximize, nuova finestra, DEL); build standard verdi.

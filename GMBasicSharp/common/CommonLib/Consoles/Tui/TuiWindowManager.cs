@@ -691,32 +691,7 @@ public class WindowManager
         switch (evt)
         {
             case UiKey(var key, var mods):
-                if ((mods & KeyModifiers.Control) != 0 && HandleClipboardKey(key)) return true;
-                if (HandleEditKey(key, mods)) return true;
-                switch (key)
-                {
-                    case KeyConstants.K_TAB: return FocusNext(true) != null;
-                    case KeyConstants.K_BTAB: return FocusNext(false) != null;
-                    case KeyConstants.K_F6: return FocusNext(true) != null;
-                    case KeyConstants.K_PGUP:
-                        if (Focused is int puId && Get(puId) is { } puw) { puw.ScrollPage(-1); return true; }
-                        return false;
-                    case KeyConstants.K_PGDN:
-                        if (Focused is int pdId && Get(pdId) is { } pdw) { pdw.ScrollPage(1); return true; }
-                        return false;
-                    case 'n' or 'N':
-                        if (NewWindowFactory == null) return false;
-                        var (title, rect) = NewWindowFactory();
-                        AddWindow(title, rect);
-                        return true;
-                    case KeyConstants.K_DEL:
-                        if (Focused is int delId) { Close(delId); return true; }
-                        return false;
-                    case 'm' or 'M':
-                        if (Focused is int mid) { MaximizeToggle(mid); return true; }
-                        return false;
-                }
-                return false;
+                return HandleKey(key, mods, allowShortcuts: true);
 
             case UiMouse(var ma):
                 return HandleMouse(ma);
@@ -728,16 +703,41 @@ public class WindowManager
 
     /// <summary>Processa un tasto sull'ActiveWindow (editing/clipboard).</summary>
     public bool ProcessKeyOnActive(int key, KeyModifiers mods)
+        => HandleKey(key, mods, allowShortcuts: false);
+
+    private bool HandleKey(int key, KeyModifiers mods, bool allowShortcuts)
     {
-        if ((mods & KeyModifiers.Control) != 0 && HandleClipboardKey(key)) return true;
-        return HandleEditKey(key, mods);
+        var action = ClipperWmNative.gmb_window_manager_handle_key_tui(
+            _c, key, (int)mods, allowShortcuts ? 1 : 0, out var id, out var arg);
+        switch (action)
+        {
+            case ClipperWmNative.WmKeyHandled:
+                return true;
+            case ClipperWmNative.WmKeyClipboard:
+                return HandleClipboardKey(arg);
+            case ClipperWmNative.WmKeyFocus:
+                OnWindowFocused(Args(id));
+                return true;
+            case ClipperWmNative.WmKeyNewWindow:
+                if (NewWindowFactory == null) return false;
+                var (title, rect) = NewWindowFactory();
+                AddWindow(title, rect);
+                return true;
+            case ClipperWmNative.WmKeyClose:
+                Close(id);
+                return true;
+            case ClipperWmNative.WmKeyMaximize:
+                MaximizeToggle(id);
+                return true;
+            default:
+                return false;
+        }
     }
 
     private bool HandleClipboardKey(int key)
     {
         if (Focused is not int cid || Get(cid) is not { } cw) return false;
-        var upper = (char)(key >= 'a' && key <= 'z' ? key - 32 : key);
-        switch (upper)
+        switch ((char)key)
         {
             case 'C':
             {
@@ -761,13 +761,6 @@ public class WindowManager
                 return true;
         }
         return false;
-    }
-
-    /// <summary>Editing da tastiera sulla finestra focalizzata se Editable (stato/logica nel C).</summary>
-    private bool HandleEditKey(int key, KeyModifiers mods)
-    {
-        if (Focused is not int eid || Get(eid) is not { } ew) return false;
-        return ew.HandleEditKey(key);
     }
 
     private bool HandleMouse(MouseAction ma)

@@ -49,6 +49,9 @@ public static class ClipperWmNative
     [DllImport(Lib)] public static extern int gmb_window_manager_focus_next(IntPtr m, int forward);
     [DllImport(Lib)] public static extern int gmb_window_manager_taskbar_chip_at(IntPtr m, int x, int y);
     [DllImport(Lib)] public static extern int gmb_window_manager_handle_mouse_tui(IntPtr m, int kind, int x, int y, out int id, out int arg);
+    [DllImport(Lib)] public static extern int gmb_window_manager_handle_key_tui(IntPtr m, int key, int mods, int allowShortcuts, out int id, out int arg);
+    public const int WmKeyNone = 0, WmKeyHandled = 1, WmKeyClipboard = 2, WmKeyFocus = 3,
+        WmKeyNewWindow = 4, WmKeyClose = 5, WmKeyMaximize = 6;
     public const int WmMouseNone = 0, WmMouseHandled = 1, WmMouseRaise = 2, WmMouseRaiseControl = 3,
         WmMouseRestore = 4, WmMouseMoved = 5, WmMouseResized = 6, WmMouseEndResize = 7;
     [DllImport(Lib)] public static extern int gmb_window_manager_topmost_at(IntPtr m, int x, int y);

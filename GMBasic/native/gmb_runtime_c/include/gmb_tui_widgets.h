@@ -1780,6 +1780,21 @@ enum {
 };
 int  gmb_window_manager_handle_mouse_tui(gmb_window_manager_t* m, int kind, int x, int y,
                                          int* out_id, int* out_arg);
+/* Routing tastiera CommonLib.TuiWindowManager.HandleEvent(UiKey)/ProcessKeyOnActive: gestisce
+ * clipboard CDX, editing della finestra focalizzata e (allow_shortcuts != 0) TAB/BTAB/F6,
+ * PGUP/PGDN, nuova finestra n/N, chiusura DEL, massimizza m/M. Ritorna l'azione
+ * GMB_WM_TUI_KEY_* con out_id (finestra o nuovo focus) e out_arg (lettera clipboard C/V/X). */
+enum {
+    GMB_WM_TUI_KEY_NONE = 0,
+    GMB_WM_TUI_KEY_HANDLED = 1,
+    GMB_WM_TUI_KEY_CLIPBOARD = 2,
+    GMB_WM_TUI_KEY_FOCUS = 3,
+    GMB_WM_TUI_KEY_NEW_WINDOW = 4,
+    GMB_WM_TUI_KEY_CLOSE = 5,
+    GMB_WM_TUI_KEY_MAXIMIZE = 6
+};
+int  gmb_window_manager_handle_key_tui(gmb_window_manager_t* m, int key, int mods,
+                                       int allow_shortcuts, int* out_id, int* out_arg);
 /* Render composito (desktop + cornici + titlebar + statusbar) — il contenuto resta al chiamante. */
 void gmb_window_manager_render(gmb_window_manager_t* m, gmb_screen_buffer_t* buf, const gmb_theme_t* th, const char* header);
 void gmb_window_manager_render_named(gmb_window_manager_t* m, gmb_screen_buffer_t* buf, const char* theme_name, const char* header);

@@ -455,6 +455,50 @@ public class TuiWindowManagerCBackedTests
         }
     }
 
+    [Fact]
+    public void Key_Routing_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id1 = wm.AddWindow("A", new ScreenRect(2, 2, 20, 10));
+        var id2 = wm.AddWindow("B", new ScreenRect(5, 5, 20, 10));
+        Assert.True(id1 > 0 && id2 > 0);
+        var focused = new List<int>();
+        var closed = new List<int>();
+        wm.WindowFocused += (_, e) => focused.Add(e.Id);
+        wm.WindowClosed += (_, e) => closed.Add(e.Id);
+        try
+        {
+            Assert.Equal(id1, wm.Select(id1));
+            focused.Clear();
+            Assert.True(wm.HandleEvent(new UiKey(KeyConstants.K_TAB, KeyModifiers.None)));
+            Assert.Equal(id2, wm.Focused);
+            Assert.Equal([id2], focused);
+
+            Assert.True(wm.HandleEvent(new UiKey(KeyConstants.K_BTAB, KeyModifiers.None)));
+            Assert.Equal(id1, wm.Focused);
+            Assert.True(wm.HandleEvent(new UiKey(KeyConstants.K_F6, KeyModifiers.None)));
+            Assert.Equal(id2, wm.Focused);
+
+            Assert.True(wm.HandleEvent(new UiKey('M', KeyModifiers.None)));
+            Assert.Equal(WindowState.Maximized, wm.Get(id2)!.State);
+
+            wm.NewWindowFactory = () => ("Nuova", new ScreenRect(10, 10, 15, 5));
+            Assert.True(wm.HandleEvent(new UiKey('n', KeyModifiers.None)));
+            var added = wm.FindByTitle("Nuova");
+            Assert.NotNull(added);
+
+            Assert.Equal(id2, wm.Select(id2));
+            Assert.True(wm.HandleEvent(new UiKey(KeyConstants.K_DEL, KeyModifiers.None)));
+            Assert.Null(wm.Get(id2));
+            Assert.Contains(id2, closed);
+        }
+        finally
+        {
+            wm.Close(id1);
+            if (wm.FindByTitle("Nuova") is int nid) wm.Close(nid);
+        }
+    }
+
     private sealed class FakeClipboard : CommonLib.Clipboard.IClipboardService
     {
         public string? Text { get; set; }

@@ -1551,6 +1551,75 @@ int gmb_window_manager_handle_mouse_tui(gmb_window_manager_t* m, int kind, int x
     return GMB_WM_TUI_MOUSE_NONE;
 }
 
+int gmb_window_manager_handle_key_tui(gmb_window_manager_t* m, int key, int mods,
+                                      int allow_shortcuts, int* out_id, int* out_arg)
+{
+    if (out_id) *out_id = -1;
+    if (out_arg) *out_arg = 0;
+    if (!m) return GMB_WM_TUI_KEY_NONE;
+
+    gmb_managed_window_t* fw = m->focus >= 0 ? gmb_window_manager_get(m, m->focus) : NULL;
+    if ((mods & 2) != 0 && fw)
+    {
+        int upper = (key >= 'a' && key <= 'z') ? key - 32 : key;
+        if (upper == 'C' || ((upper == 'V' || upper == 'X') && fw->editable))
+        {
+            if (out_id) *out_id = m->focus;
+            if (out_arg) *out_arg = upper;
+            return GMB_WM_TUI_KEY_CLIPBOARD;
+        }
+    }
+    if (fw && gmb_managed_window_handle_edit_key(fw, key))
+        return GMB_WM_TUI_KEY_HANDLED;
+
+    if (!allow_shortcuts) return GMB_WM_TUI_KEY_NONE;
+
+    switch (key)
+    {
+        case 9:   /* K_TAB */
+        case 305: /* K_F6 */
+        {
+            int id = gmb_window_manager_focus_next(m, 1);
+            if (id < 0) return GMB_WM_TUI_KEY_NONE;
+            if (out_id) *out_id = id;
+            return GMB_WM_TUI_KEY_FOCUS;
+        }
+        case 15:  /* K_BTAB */
+        {
+            int id = gmb_window_manager_focus_next(m, 0);
+            if (id < 0) return GMB_WM_TUI_KEY_NONE;
+            if (out_id) *out_id = id;
+            return GMB_WM_TUI_KEY_FOCUS;
+        }
+        case 18:  /* K_PGUP */
+            if (fw) { gmb_managed_window_page_scroll(fw, -1); return GMB_WM_TUI_KEY_HANDLED; }
+            return GMB_WM_TUI_KEY_NONE;
+        case 3:   /* K_PGDN */
+            if (fw) { gmb_managed_window_page_scroll(fw, 1); return GMB_WM_TUI_KEY_HANDLED; }
+            return GMB_WM_TUI_KEY_NONE;
+        case 'n':
+        case 'N':
+            return GMB_WM_TUI_KEY_NEW_WINDOW;
+        case 7:   /* K_DEL */
+            if (m->focus >= 0)
+            {
+                if (out_id) *out_id = m->focus;
+                return GMB_WM_TUI_KEY_CLOSE;
+            }
+            return GMB_WM_TUI_KEY_NONE;
+        case 'm':
+        case 'M':
+            if (m->focus >= 0)
+            {
+                if (out_id) *out_id = m->focus;
+                return GMB_WM_TUI_KEY_MAXIMIZE;
+            }
+            return GMB_WM_TUI_KEY_NONE;
+        default:
+            return GMB_WM_TUI_KEY_NONE;
+    }
+}
+
 /* Factory "ricca" (parità WindowManager.AddWindow + proprieta' ManagedWindow): nome logico,
  * border (PanelBorder), FrameStyle, shadow, desktop. Ritorna l'id (o -1). */
 int gmb_window_manager_add_ex(gmb_window_manager_t* m, const char* name, const char* title,
