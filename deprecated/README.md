@@ -2693,3 +2693,14 @@ false e double integrale 2.0→long); build standard verdi.
 (log warning mancanti). Originali in `deprecated/commonlib/bundle/ProgramBundle.cs` e
 `ProgramBundleNative.cs`. Verifica: `ProgramBundleCBackedTests` 7/7 (nuovo test config
 propria, warning mancanti, copia dichiarati via reflection e idempotenza); build standard verdi.
+
+## commonlib/graphics/ — ricerca finestra e metriche char di GfxWindowManager nel runtime C
+
+`gmb_tui_windowmanager.c`: nuove `gmb_window_manager_find_pixel_tui` (ricerca per nome
+win-statement con fallback sul titolo pixel), `gmb_window_manager_char_width` e
+`gmb_window_manager_char_height` (fallback 8/16). `GfxWindowManager.Find` e
+`GfxWindowManager.CharWidth/Height` delegano tramite `GfxWmNative` (nuovi `FindPixel`,
+`CharWidth`, `CharHeight`); restano in C# solo facade e wrapper dei modelli pixel.
+Originali in `deprecated/commonlib/graphics/GfxWindowManager.cs` e `GfxWmNative.cs`.
+Verifica: `PixelWindowCBackedTests` 5/5 (Find per nome e titolo, null/vuoto, metriche
+char); build standard verdi.

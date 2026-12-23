@@ -1695,6 +1695,12 @@ void gmb_window_manager_raise(gmb_window_manager_t* m, int id);
 void gmb_window_manager_deactivate(gmb_window_manager_t* m, int id);
 int  gmb_window_manager_find_by_title(gmb_window_manager_t* m, const char* title);
 int  gmb_window_manager_find_pixel_by_title(gmb_window_manager_t* m, const char* title);
+/* Ricerca finestra PIXEL per nome BASIC (win-statement) con fallback sul titolo pixel
+ * (parità GfxWindowManager.Find); -1 se non trovata. */
+int  gmb_window_manager_find_pixel_tui(gmb_window_manager_t* m, const char* name);
+/* Metriche carattere del renderer corrente con fallback 8/16 (GfxWindowManager). */
+int  gmb_window_manager_char_width(void);
+int  gmb_window_manager_char_height(void);
 int  gmb_window_manager_find_by_name(gmb_window_manager_t* m, const char* name);
 void gmb_window_manager_move_by(gmb_window_manager_t* m, int id, int dx, int dy);
 void gmb_window_manager_move_to(gmb_window_manager_t* m, int id, int x, int y);

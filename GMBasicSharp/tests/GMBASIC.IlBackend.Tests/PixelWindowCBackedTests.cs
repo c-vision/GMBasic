@@ -60,8 +60,11 @@ public class PixelWindowCBackedTests
                 var found = wm.Find("ptfind_title");
                 Assert.NotNull(found);
                 Assert.Equal(id2, found!.Id);
+                Assert.Equal(id2, wm.Find("ptfind_name")?.Id);
                 Assert.Null(wm.Find(""));
                 Assert.Null(wm.Find(null));
+                Assert.True(GfxWindowManager.CharWidth() > 0);
+                Assert.True(GfxWindowManager.CharHeight() > 0);
                 Assert.Equal(beforeCount + 1, wm.WindowCount);
                 var zorder = wm.ZOrdered.Select(x => x.Id).ToList();
                 Assert.True(zorder.IndexOf(id) < zorder.IndexOf(id2));

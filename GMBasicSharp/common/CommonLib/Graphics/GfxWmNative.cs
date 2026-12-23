@@ -31,6 +31,19 @@ internal static class GfxWmNative
     [DllImport(Lib)] public static extern void gmb_window_manager_resize_pixel(IntPtr m, int id, int w, int h);
     [DllImport(Lib)] public static extern IntPtr gmb_window_manager_get(IntPtr m, int id);
     [DllImport(Lib)] public static extern int gmb_window_manager_find_pixel_by_title(IntPtr m, IntPtr title);
+    [DllImport(Lib)] private static extern int gmb_window_manager_find_pixel_tui(IntPtr m, IntPtr name);
+    [DllImport(Lib)] private static extern int gmb_window_manager_char_width();
+    [DllImport(Lib)] private static extern int gmb_window_manager_char_height();
+
+    public static int FindPixel(IntPtr m, string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return -1;
+        var n = A(name);
+        try { return gmb_window_manager_find_pixel_tui(m, n); } finally { F(n); }
+    }
+
+    public static int CharWidth() => gmb_window_manager_char_width();
+    public static int CharHeight() => gmb_window_manager_char_height();
     [DllImport(Lib)] public static extern void gmb_window_manager_remove(IntPtr m, int id);
     [DllImport(Lib)] public static extern int gmb_window_manager_focused(IntPtr m);
     [DllImport(Lib)] public static extern void gmb_window_manager_raise(IntPtr m, int id);

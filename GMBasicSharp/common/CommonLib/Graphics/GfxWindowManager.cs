@@ -241,11 +241,8 @@ public sealed class GfxWindowManager
 
     public PixelWindow? Find(string? name)
     {
-        var id = GfxWmNative.Id(name);
-        var w = id >= 0 ? Get(id) : null;
-        if (w is not null) return w;
-        var titleId = GfxWmNative.FindPixelByTitle(M, name);
-        return titleId >= 0 ? Get(titleId) : null;
+        var id = GfxWmNative.FindPixel(M, name);
+        return id >= 0 ? Get(id) : null;
     }
 
     public int? FocusedId
@@ -350,16 +347,8 @@ public sealed class GfxWindowManager
     public bool HasStatusText => GfxWmNative.HasStatus(M);
 
     /// <summary>Larghezza carattere corrente (per layout colonne nel client area).</summary>
-    public static int CharWidth()
-    {
-        try { var w = GfxWmNative.gmb_gfx_text_width_logical("M"); return w > 0 ? w : 8; }
-        catch { return 8; }
-    }
+    public static int CharWidth() => GfxWmNative.CharWidth();
 
     /// <summary>Altezza riga corrente (per layout righe nel client area).</summary>
-    public static int CharHeight()
-    {
-        try { var h = GfxWmNative.gmb_gfx_text_height_logical(); return h > 0 ? h : 16; }
-        catch { return 16; }
-    }
+    public static int CharHeight() => GfxWmNative.CharHeight();
 }

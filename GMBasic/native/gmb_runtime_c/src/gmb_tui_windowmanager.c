@@ -2,6 +2,8 @@
  * gmb_tui_windowmanager.c — WindowManager.cs (specchio ClipperLib/Controls).
  * ============================================================================ */
 #include "gmb_tui_widgets.h"
+#include "gmb_tui_windowstmt.h"
+#include "gmb_graphics.h"
 #include "gmb_runtime.h"   /* gmb_window_fire: eventi MOVE/RESIZE per-handle */
 #include <stdio.h>
 #include <stdlib.h>
@@ -137,6 +139,27 @@ int gmb_window_manager_find_pixel_by_title(gmb_window_manager_t* m, const char* 
         if (m->windows[i].pixel && wm_title_iequals(m->windows[i].title, title))
             return m->windows[i].id;
     return -1;
+}
+
+int gmb_window_manager_find_pixel_tui(gmb_window_manager_t* m, const char* name)
+{
+    if (!m || !name || name[0] == 0) return -1;
+    int id = gmb_winstmt_id(name);
+    gmb_managed_window_t* w = id >= 0 ? gmb_window_manager_get(m, id) : NULL;
+    if (w && w->pixel) return id;
+    return gmb_window_manager_find_pixel_by_title(m, name);
+}
+
+int gmb_window_manager_char_width(void)
+{
+    int w = gmb_gfx_text_width_logical("M");
+    return w > 0 ? w : 8;
+}
+
+int gmb_window_manager_char_height(void)
+{
+    int h = gmb_gfx_text_height_logical();
+    return h > 0 ? h : 16;
 }
 
 /* Nome BASIC della finestra (`WINDOW DEFINE nome ...`): distinto dal titolo. Serve a
