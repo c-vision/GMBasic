@@ -2630,3 +2630,15 @@ relativo (con `..` e `.` nei casi corretti). `CoreGetRelativePath` delega a
 Originali in `deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`.
 Verifica: `FileSystemUtilsCBackedTests` 4/4 (parity con `Path.GetRelativePath` su cartelle
 annidate, risalite, percorsi relativi e root); build standard verdi.
+
+## commonlib/numerics/ — regole descrittore MatrixValue nel runtime C
+
+`gmb_matrix_flat.c` (lib `gmb_matrix_flat`): nuove `gmb_matrix_desc_fill_identity`,
+`gmb_matrix_desc_is_contiguous`, `gmb_matrix_desc_view`, `gmb_matrix_desc_transpose` e
+`gmb_matrix_desc_copy` che concentrano nel runtime C le regole di strides/offset,
+validazione view, trasposizione, continuità e copia indipendente (allineate a
+`gmb_matrix_value.c`). `MatrixValue.Create/View/TransposeView/IsContiguous/Clone` delegano
+tramite il nuovo bridge `MatrixValueNative.cs`; restano in managed solo accesso Get/Set per
+elemento e conversioni host rect/array. Originale pre-modifica archiviato in
+`deprecated/commonlib/numerics/MatrixValue.cs`. Verifica: `MatrixValueDescriptorTests`
+8/8 (nuovo test view fuori range/empty, transpose e clone vuota); build standard verdi.

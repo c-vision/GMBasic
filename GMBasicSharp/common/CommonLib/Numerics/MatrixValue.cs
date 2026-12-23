@@ -57,10 +57,8 @@ public sealed class MatrixValue : System.Collections.Generic.IEnumerable<double>
     {
         if (rows < 0 || cols < 0) throw new ArgumentOutOfRangeException(nameof(rows));
         var storage = new double[(long)rows * cols];
-        var m = new MatrixValue(storage, rows, cols, cols, 1, 0);
-        var d = Math.Min(rows, cols);
-        for (var i = 0; i < d; i++) m.Set(i, i, 1d);
-        return m;
+        MatrixValueNative.FillIdentity(storage, rows, cols, cols, 1, 0);
+        return new MatrixValue(storage, rows, cols, cols, 1, 0);
     }
 
     /// <summary>Copia contigua da una matrice rettangolare managed.</summary>
@@ -134,27 +132,25 @@ public sealed class MatrixValue : System.Collections.Generic.IEnumerable<double>
 
     /// <summary>Contiguità del DESCRITTORE (non dello storage): stesse regole del runtime C.</summary>
     public bool IsContiguous
-    {
-        get
-        {
-            if (Rows <= 1 || Cols <= 1) return true;
-            return ColStride == 1 && RowStride == Cols;
-        }
-    }
+        => MatrixValueNative.IsContiguous(Rows, Cols, RowStride, ColStride);
 
     /// <summary>View O(1): sotto-matrice righe [r0, r0+rows) e colonne [c0, c0+cols).</summary>
     public MatrixValue View(int r0, int c0, int rows, int cols)
     {
-        if (rows < 0 || cols < 0 || r0 < 0 || c0 < 0
-            || r0 + rows > Rows || c0 + cols > Cols)
+        if (!MatrixValueNative.TryView(Rows, Cols, RowStride, ColStride, _offset,
+                r0, c0, rows, cols, out var nRows, out var nCols,
+                out var nRowStride, out var nColStride, out var nOffset))
             return Empty;
-        return new MatrixValue(_storage, rows, cols, RowStride, ColStride,
-            _offset + r0 * RowStride + c0 * ColStride);
+        return new MatrixValue(_storage, nRows, nCols, nRowStride, nColStride, nOffset);
     }
 
     /// <summary>View trasposta O(1).</summary>
-    public MatrixValue TransposeView() =>
-        new(_storage, Cols, Rows, ColStride, RowStride, _offset);
+    public MatrixValue TransposeView()
+    {
+        MatrixValueNative.Transpose(Rows, Cols, RowStride, ColStride, _offset,
+            out var nRows, out var nCols, out var nRowStride, out var nColStride, out var nOffset);
+        return new MatrixValue(_storage, nRows, nCols, nRowStride, nColStride, nOffset);
+    }
 
     /// <summary>Riga come view 1×cols.</summary>
     public MatrixValue RowView(int row) => View(row, 0, 1, Cols);
@@ -166,11 +162,9 @@ public sealed class MatrixValue : System.Collections.Generic.IEnumerable<double>
     public MatrixValue Clone()
     {
         var storage = new double[(long)Rows * Cols];
-        var m = new MatrixValue(storage, Rows, Cols, Cols, 1, 0);
-        for (var r = 0; r < Rows; r++)
-            for (var c = 0; c < Cols; c++)
-                m.Set(r, c, Get(r, c));
-        return m;
+        MatrixValueNative.Copy(_storage, Rows, Cols, RowStride, ColStride, _offset,
+            storage, Cols, 1, 0);
+        return new MatrixValue(storage, Rows, Cols, Cols, 1, 0);
     }
 
     /// <summary>Enumerazione row-major degli elementi (stessa sequenza di un array flat

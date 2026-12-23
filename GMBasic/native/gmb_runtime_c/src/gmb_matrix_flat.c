@@ -683,6 +683,66 @@ int gmb_mxf_load_json_status(const char* path, double** out, int* rows, int* col
 
 void gmb_mxf_free(void* p) { free(p); }
 
+/* ── Descrittore CommonLib.MatrixValue ─────────────────────────────────────────────── */
+void gmb_matrix_desc_fill_identity(double* storage, int64_t rows, int64_t cols,
+                                   int64_t row_stride, int64_t col_stride, int64_t offset)
+{
+    if (!storage || rows <= 0 || cols <= 0) return;
+    int64_t d = rows < cols ? rows : cols;
+    for (int64_t i = 0; i < d; i++)
+        storage[offset + i * row_stride + i * col_stride] = 1.0;
+}
+
+int gmb_matrix_desc_is_contiguous(int64_t rows, int64_t cols,
+                                  int64_t row_stride, int64_t col_stride)
+{
+    if (rows <= 1 || cols <= 1) return 1;
+    return (col_stride == 1 && row_stride == cols) ? 1 : 0;
+}
+
+int gmb_matrix_desc_view(int64_t rows, int64_t cols, int64_t row_stride, int64_t col_stride,
+                         int64_t offset, int64_t r0, int64_t c0, int64_t vrows, int64_t vcols,
+                         int64_t* out_rows, int64_t* out_cols,
+                         int64_t* out_row_stride, int64_t* out_col_stride, int64_t* out_offset)
+{
+    if (out_rows) *out_rows = 0;
+    if (out_cols) *out_cols = 0;
+    if (out_row_stride) *out_row_stride = 0;
+    if (out_col_stride) *out_col_stride = 1;
+    if (out_offset) *out_offset = 0;
+    if (vrows < 0 || vcols < 0 || r0 < 0 || c0 < 0 ||
+        r0 + vrows > rows || c0 + vcols > cols) return 0;
+    if (out_rows) *out_rows = vrows;
+    if (out_cols) *out_cols = vcols;
+    if (out_row_stride) *out_row_stride = row_stride;
+    if (out_col_stride) *out_col_stride = col_stride;
+    if (out_offset) *out_offset = offset + r0 * row_stride + c0 * col_stride;
+    return 1;
+}
+
+void gmb_matrix_desc_transpose(int64_t rows, int64_t cols, int64_t row_stride, int64_t col_stride,
+                               int64_t offset, int64_t* out_rows, int64_t* out_cols,
+                               int64_t* out_row_stride, int64_t* out_col_stride, int64_t* out_offset)
+{
+    if (out_rows) *out_rows = cols;
+    if (out_cols) *out_cols = rows;
+    if (out_row_stride) *out_row_stride = col_stride;
+    if (out_col_stride) *out_col_stride = row_stride;
+    if (out_offset) *out_offset = offset;
+}
+
+void gmb_matrix_desc_copy(const double* src, int64_t rows, int64_t cols,
+                          int64_t src_row_stride, int64_t src_col_stride, int64_t src_offset,
+                          double* dst, int64_t dst_row_stride, int64_t dst_col_stride,
+                          int64_t dst_offset)
+{
+    if (!src || !dst || rows <= 0 || cols <= 0) return;
+    for (int64_t r = 0; r < rows; r++)
+        for (int64_t c = 0; c < cols; c++)
+            dst[dst_offset + r * dst_row_stride + c * dst_col_stride] =
+                src[src_offset + r * src_row_stride + c * src_col_stride];
+}
+
 /* Ancora il link della dylib con gmb_matrix_extra.o (gmb_runtime è statica: un oggetto
  * non referenziato verrebbe scartato dal linker e i suoi simboli non sarebbero esportati). */
 int64_t gmb_matrix_flat_extra_anchor(int64_t h)

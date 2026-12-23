@@ -99,6 +99,25 @@ public class MatrixValueDescriptorTests
     }
 
     [Fact]
+    public void View_Fuori_Range_Ed_Empty_Sul_C()
+    {
+        var m = MatrixValue.Create(2, 2);
+        var invalid = m.View(1, 1, 2, 2);
+        Assert.Equal(0, invalid.Rows);
+        Assert.Equal(0, invalid.Cols);
+        Assert.True(invalid.IsContiguous);
+        Assert.Equal(0d, invalid.Get(0, 0));
+
+        var t = MatrixValue.Empty.TransposeView();
+        Assert.Equal(0, t.Rows);
+        Assert.Equal(0, t.Cols);
+        var c = MatrixValue.Empty.Clone();
+        Assert.Equal(0, c.Rows);
+        Assert.Equal(0, c.Cols);
+        Assert.Equal(0, c.Storage.Length);
+    }
+
+    [Fact]
     public void Zeros_And_FromFlat()
     {
         var z = MatrixValue.Zeros(2, 3);

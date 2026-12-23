@@ -68,6 +68,25 @@ int   gmb_mxf_load_csv_status(const char* path, const char* sep, double** out, i
 int   gmb_mxf_load_json_status(const char* path, double** out, int* rows, int* cols);
 void  gmb_mxf_free(void* p);
 
+/* Descrittore CommonLib.MatrixValue (mirror di gmb_matrix_t a valore sul managed):
+ * stesse regole di gmb_matrix_is_contiguous/view/transpose/clone, senza copiare nel
+ * modello managed la logica di stride/offset. */
+void  gmb_matrix_desc_fill_identity(double* storage, int64_t rows, int64_t cols,
+                                    int64_t row_stride, int64_t col_stride, int64_t offset);
+int   gmb_matrix_desc_is_contiguous(int64_t rows, int64_t cols,
+                                    int64_t row_stride, int64_t col_stride);
+int   gmb_matrix_desc_view(int64_t rows, int64_t cols, int64_t row_stride, int64_t col_stride,
+                           int64_t offset, int64_t r0, int64_t c0, int64_t vrows, int64_t vcols,
+                           int64_t* out_rows, int64_t* out_cols,
+                           int64_t* out_row_stride, int64_t* out_col_stride, int64_t* out_offset);
+void  gmb_matrix_desc_transpose(int64_t rows, int64_t cols, int64_t row_stride, int64_t col_stride,
+                                int64_t offset, int64_t* out_rows, int64_t* out_cols,
+                                int64_t* out_row_stride, int64_t* out_col_stride, int64_t* out_offset);
+void  gmb_matrix_desc_copy(const double* src, int64_t rows, int64_t cols,
+                           int64_t src_row_stride, int64_t src_col_stride, int64_t src_offset,
+                           double* dst, int64_t dst_row_stride, int64_t dst_col_stride,
+                           int64_t dst_offset);
+
 #ifdef __cplusplus
 }
 #endif
