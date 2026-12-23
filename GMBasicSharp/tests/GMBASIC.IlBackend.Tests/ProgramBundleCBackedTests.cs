@@ -44,6 +44,52 @@ public class ProgramBundleCBackedTests
     }
 
     [Fact]
+    public void Bundle_Config_E_Dichiarati_Sul_C()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gmb_bundle_cfgs_" + Guid.NewGuid().ToString("N"));
+        var appDir = Path.Combine(root, "src");
+        Directory.CreateDirectory(Path.Combine(appDir, "config"));
+        try
+        {
+            var app = Path.Combine(appDir, "app.settings.json");
+            File.WriteAllText(app,
+                """{"config":["extra.json","missing.json"],"skills":["foo_missing_chain"]}""");
+            File.WriteAllText(Path.Combine(appDir, "config", "extra.json"), "{\"own\":1}");
+            var main = Path.Combine(appDir, "Main.bas");
+            File.WriteAllText(main, "PRINT 1\n");
+            var outDir = Path.Combine(root, "out");
+            var log = new List<string>();
+            var first = ProgramBundle.CopyNextTo(outDir, main, log.Add);
+            var outCfg = Path.Combine(outDir, "config", "extra.json");
+            Assert.Contains(outCfg, first);
+            Assert.Equal("{\"own\":1}", File.ReadAllText(outCfg));
+            Assert.Contains(log, s => s.Contains("config 'missing.json' non trovato"));
+            Assert.Contains(log, s => s.Contains("skills 'foo_missing_chain' non trovato"));
+
+            var second = ProgramBundle.CopyNextTo(outDir, main, _ => { });
+            Assert.DoesNotContain(second, p => p.EndsWith(Path.Combine("config", "extra.json")));
+
+            var src = Path.Combine(root, "srcskills");
+            Directory.CreateDirectory(Path.Combine(src, "foo_missing_chain"));
+            File.WriteAllText(Path.Combine(src, "foo_missing_chain", "SKILL.md"), "contenuto");
+            var method = typeof(ProgramBundle).GetMethod("CopyDeclared",
+                BindingFlags.Static | BindingFlags.NonPublic)!;
+            var written = new List<string>();
+            var copiedLog = new List<string>();
+            var n = (int)method.Invoke(null, new object?[]
+            {
+                app, "skills", src, outDir, "skills", written, (Action<string>)copiedLog.Add
+            })!;
+            Assert.Equal(1, n);
+            var copied = Path.Combine(outDir, "skills", "foo_missing_chain", "SKILL.md");
+            Assert.Contains(copied, written);
+            Assert.Equal("contenuto", File.ReadAllText(copied));
+            Assert.Empty(copiedLog);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void CopyTree_And_TopFiles_Newer_Sul_C()
     {
         var root = Path.Combine(Path.GetTempPath(), "gmb_bundle_tree_" + Guid.NewGuid().ToString("N"));

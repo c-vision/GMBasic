@@ -42,4 +42,18 @@ internal static class ProgramBundleNative
     [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_declared_names", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int BundleDeclaredNames([MarshalAs(UnmanagedType.LPUTF8Str)] string? appPath,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? key, out IntPtr items, out int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_copy_config", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CopyConfig([MarshalAs(UnmanagedType.LPUTF8Str)] string? appPath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? sharedConfigDir,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? outputDir,
+        out IntPtr written, out IntPtr missing);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_copy_declared", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CopyDeclared([MarshalAs(UnmanagedType.LPUTF8Str)] string? appPath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? key,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? srcRoot,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? outputDir,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? kind,
+        out IntPtr written, out IntPtr missing);
 }

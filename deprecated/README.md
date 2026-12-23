@@ -2678,3 +2678,18 @@ C e la stessa normalizzazione del JSON (double integrale dentro 1e15 → int64, 
 `Dictionary` dallo struct C. Originali già in `deprecated/commonlib/io/FileReadWriteUtils.cs`
 e `FileReadWriteNative.cs`. Verifica: `FileReadWriteCBackedTests` 4/4 (nuovi casi bool
 false e double integrale 2.0→long); build standard verdi.
+
+## commonlib/bundle/ — copia config e skills/plugins dichiarati nel runtime C
+
+`gmb_settings_abi.c`: nuove `gmb_settingsabi_bundle_copy_config` e
+`gmb_settingsabi_bundle_copy_declared` che:
+- per i config dichiarati (sempre `providers.json` + chiave `config` dell'app) scelgono
+  `<dir app>/config/<nome>` se presente, altrimenti `shared/settings/<nome>`, copiano con
+  `gmb_fsabi_copy_if_newer` in `<out>/config/` e restituiscono liste `written`/`missing`;
+- per skills/plugins dichiarati copiano l'albero dalla cartella sorgente con
+  `gmb_fsabi_copy_tree_newer` in `<out>/<kind>/<nome>` e restituiscono `written`/`missing`.
+`ProgramBundle` rimuove i loop managed di scelta/copia config e dichiarati, i metodi privati
+`ReadDeclaredNames`/`ReadConfigNames` e si limita a decodificare le liste `\n`-separate dal C
+(log warning mancanti). Originali in `deprecated/commonlib/bundle/ProgramBundle.cs` e
+`ProgramBundleNative.cs`. Verifica: `ProgramBundleCBackedTests` 7/7 (nuovo test config
+propria, warning mancanti, copia dichiarati via reflection e idempotenza); build standard verdi.

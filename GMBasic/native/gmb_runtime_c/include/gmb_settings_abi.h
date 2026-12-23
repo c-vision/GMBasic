@@ -70,6 +70,18 @@ int gmb_settingsabi_compiler_apply(const char* base_cc,
 char* gmb_settingsabi_build_runtime_settings(const char* system_path, const char* app_path);
 void  gmb_settingsabi_free(void* p);
 
+/* Bundle ProgramBundle: copia i config dichiarati (`providers.json` + app `config`) e le
+ * voci skills/plugins dichiarate dall'app (copiando l'albero dalla cartella sorgente).
+ * out_written/out_missing sono stringhe heap con voci separate da '\n' (liberare con
+ * gmb_settingsabi_free). Ritorna 0 ok, -1 errore. */
+int gmb_settingsabi_bundle_copy_config(const char* app_path, const char* shared_config_dir,
+                                       const char* output_dir, char** out_written,
+                                       char** out_missing);
+int gmb_settingsabi_bundle_copy_declared(const char* app_path, const char* key,
+                                         const char* src_root, const char* output_dir,
+                                         const char* kind, char** out_written,
+                                         char** out_missing);
+
 #ifdef __cplusplus
 }
 #endif

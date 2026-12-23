@@ -146,8 +146,8 @@ public static class ProgramBundle
         try
         {
             var n = 0;
-            n += CopyDeclared(ReadDeclaredNames(appPath, "skills"), GmbiPaths.SkillsDir, outputDir, "skills", written, log);
-            n += CopyDeclared(ReadDeclaredNames(appPath, "plugins"), GmbiPaths.PluginsDir, outputDir, "plugins", written, log);
+            n += CopyDeclared(appPath, "skills", GmbiPaths.SkillsDir, outputDir, "skills", written, log);
+            n += CopyDeclared(appPath, "plugins", GmbiPaths.PluginsDir, outputDir, "plugins", written, log);
             if (n > 0) log?.Invoke($"[bundle] skills/plugins dichiarati: {n} file");
         }
         catch (Exception ex) { log?.Invoke($"[bundle] skills/plugins non copiati: {ex.Message}"); }
@@ -163,28 +163,14 @@ public static class ProgramBundle
         //    della macchina che ha compilato.
         try
         {
-            var cfgDst = Path.Combine(outputDir, "config");
-            var appCfgSrc = appPath is not null ? Path.Combine(Path.GetDirectoryName(appPath) ?? "", "config") : null;
-            var wanted = ReadConfigNames(appPath);
-            foreach (var name in wanted)
+            if (ProgramBundleNative.CopyConfig(appPath, GmbiPaths.SharedConfigDir, outputDir,
+                    out var cfgWrittenPtr, out var cfgMissingPtr) == 0)
             {
-                string? src = null;
-                if (appCfgSrc is not null)
-                {
-                    var own = Path.Combine(appCfgSrc, name);
-                    if (FileSystemUtilsNative.FileExists(own)) src = own;
-                }
-                if (src is null)
-                {
-                    var seed = Path.Combine(GmbiPaths.SharedConfigDir, name);
-                    if (FileSystemUtilsNative.FileExists(seed)) src = seed;
-                }
-                if (src is null)
-                {
-                    if (name != "providers.json") log?.Invoke($"[bundle] config '{name}' non trovato (né in app/config né in shared/settings)");
-                    continue;
-                }
-                CopyIfNewer(src, Path.Combine(cfgDst, name), written, null);
+                var cfgWritten = DecodeLines(cfgWrittenPtr);
+                var cfgMissing = DecodeLines(cfgMissingPtr);
+                written.AddRange(cfgWritten);
+                foreach (var name in cfgMissing)
+                    log?.Invoke($"[bundle] config '{name}' non trovato (né in app/config né in shared/settings)");
             }
         }
         catch (Exception ex) { log?.Invoke($"[bundle] config non copiata: {ex.Message}"); }
@@ -196,22 +182,18 @@ public static class ProgramBundle
     /// dalla chiave <paramref name="key"/> dell'<c>app.settings.json</c> (<c>"skills": ["board"]</c>).
     /// Solo i DICHIARATI: l'archivio intero non si distribuisce. Ritorna i file copiati; una voce
     /// assente dall'archivio è un warning, non un errore (il programma gira lo stesso).</summary>
-    private static int CopyDeclared(IReadOnlyList<string> names, string srcRoot, string outputDir,
+    private static int CopyDeclared(string? appPath, string key, string srcRoot, string outputDir,
                                     string kind, List<string> written, Action<string>? log)
     {
-        var n = 0;
-        foreach (var name in names)
-        {
-            var src = Path.Combine(srcRoot, name);
-            if (!FileSystemUtilsNative.DirExists(src))
-            {
-                log?.Invoke($"[bundle] {kind} '{name}' non trovato in {srcRoot}: non copiato");
-                continue;
-            }
-            var dstRoot = Path.Combine(outputDir, kind, name);
-            n += AddCopiedLines(FileSystemUtilsNative.CopyTreeNewer(src, dstRoot), written, null);
-        }
-        return n;
+        if (ProgramBundleNative.CopyDeclared(appPath, key, srcRoot, outputDir, kind,
+                out var writtenPtr, out var missingPtr) != 0)
+            return 0;
+        var copied = DecodeLines(writtenPtr);
+        var missing = DecodeLines(missingPtr);
+        foreach (var name in missing)
+            log?.Invoke($"[bundle] {kind} '{name}' non trovato in {srcRoot}: non copiato");
+        written.AddRange(copied);
+        return copied.Length;
     }
 
     private static int AddCopiedLines(string? lines, List<string> written, Action<string>? log)
@@ -225,6 +207,17 @@ public static class ProgramBundle
             n++;
         }
         return n;
+    }
+
+    private static string[] DecodeLines(IntPtr p)
+    {
+        if (p == IntPtr.Zero) return [];
+        try
+        {
+            var s = Marshal.PtrToStringUTF8(p) ?? string.Empty;
+            return s.Length == 0 ? [] : s.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        }
+        finally { ProgramBundleNative.Free(p); }
     }
 
     /// <summary>Unisce le sezioni di RUNTIME di `system` e `app` (l'app vince chiave per chiave).
@@ -249,30 +242,6 @@ public static class ProgramBundle
         {
             if (ptr != IntPtr.Zero) ProgramBundleNative.FreeStrings(ptr, count > 0 ? count : 0);
             return [];
-        }
-        try { return DecodeNativeStrings(ptr, count); }
-        finally { ProgramBundleNative.FreeStrings(ptr, count); }
-    }
-
-    private static string[] ReadDeclaredNames(string? appPath, string key)
-    {
-        if (ProgramBundleNative.BundleDeclaredNames(appPath, key, out var ptr, out var count) == 0
-            || ptr == IntPtr.Zero || count <= 0)
-        {
-            if (ptr != IntPtr.Zero) ProgramBundleNative.FreeStrings(ptr, count > 0 ? count : 0);
-            return [];
-        }
-        try { return DecodeNativeStrings(ptr, count); }
-        finally { ProgramBundleNative.FreeStrings(ptr, count); }
-    }
-
-    private static string[] ReadConfigNames(string? appPath)
-    {
-        if (ProgramBundleNative.BundleConfigNames(appPath, out var ptr, out var count) == 0
-            || ptr == IntPtr.Zero || count <= 0)
-        {
-            if (ptr != IntPtr.Zero) ProgramBundleNative.FreeStrings(ptr, count > 0 ? count : 0);
-            return ["providers.json"];
         }
         try { return DecodeNativeStrings(ptr, count); }
         finally { ProgramBundleNative.FreeStrings(ptr, count); }

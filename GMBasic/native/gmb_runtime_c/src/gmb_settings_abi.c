@@ -209,6 +209,152 @@ static gmb_val_t* sac_dict_find(gmb_dict_t* d, const char* key)
 
 void gmb_settingsabi_free(void* p) { free(p); }
 
+typedef struct sab_lines { char* buf; size_t len, cap; int ok; } sab_lines_t;
+
+static void sab_lines_add(sab_lines_t* l, const char* s)
+{
+    if (!l || !l->ok) return;
+    if (!s) s = "";
+    size_t n = strlen(s);
+    if (l->len + n + 2 > l->cap)
+    {
+        size_t nc = l->cap ? l->cap : 256;
+        while (nc < l->len + n + 2) nc *= 2;
+        char* nb = (char*)realloc(l->buf, nc);
+        if (!nb) { l->ok = 0; return; }
+        l->buf = nb; l->cap = nc;
+    }
+    memcpy(l->buf + l->len, s, n);
+    l->len += n;
+    l->buf[l->len++] = '\n';
+    l->buf[l->len] = '\0';
+}
+
+static void sab_lines_add_raw(sab_lines_t* l, const char* lines)
+{
+    if (!l || !l->ok || !lines || !*lines) return;
+    size_t n = strlen(lines);
+    if (l->len + n + 2 > l->cap)
+    {
+        size_t nc = l->cap ? l->cap : 256;
+        while (nc < l->len + n + 2) nc *= 2;
+        char* nb = (char*)realloc(l->buf, nc);
+        if (!nb) { l->ok = 0; return; }
+        l->buf = nb; l->cap = nc;
+    }
+    memcpy(l->buf + l->len, lines, n);
+    l->len += n;
+    if (l->buf[l->len - 1] != '\n') l->buf[l->len++] = '\n';
+    l->buf[l->len] = '\0';
+}
+
+static char* sab_lines_take(sab_lines_t* l)
+{
+    if (!l) return NULL;
+    if (!l->ok) { free(l->buf); l->buf = NULL; l->len = l->cap = 0; return NULL; }
+    if (!l->buf) return strdup("");
+    char* out = l->buf;
+    l->buf = NULL; l->len = l->cap = 0;
+    return out;
+}
+
+int gmb_settingsabi_bundle_copy_config(const char* app_path, const char* shared_config_dir,
+                                       const char* output_dir, char** out_written,
+                                       char** out_missing)
+{
+    if (out_written) *out_written = NULL;
+    if (out_missing) *out_missing = NULL;
+    if (!out_written || !out_missing || !output_dir) return -1;
+    sab_lines_t written = {0}, missing = {0};
+    written.ok = missing.ok = 1;
+    char** names = NULL;
+    int n = 0;
+    if (!gmb_settingsabi_bundle_config_names(app_path, &names, &n))
+    {
+        free(written.buf); free(missing.buf);
+        return -1;
+    }
+    char app_dir[4096] = "", app_cfg[4096] = "";
+    if (app_path && *app_path && gmb_fsabi_path_dirname(app_path, app_dir, sizeof(app_dir)))
+        sa_join(app_dir, "config", app_cfg, sizeof(app_cfg));
+    for (int i = 0; i < n; i++)
+    {
+        const char* name = names[i] ? names[i] : "";
+        if (!*name) continue;
+        char own[4096] = "", seed[4096] = "", dst[4096] = "";
+        const char* src = NULL;
+        if (app_cfg[0])
+        {
+            sa_join(app_cfg, name, own, sizeof(own));
+            if (sa_file(own)) src = own;
+        }
+        if (!src && shared_config_dir && *shared_config_dir)
+        {
+            sa_join(shared_config_dir, name, seed, sizeof(seed));
+            if (sa_file(seed)) src = seed;
+        }
+        if (!src)
+        {
+            if (strcmp(name, "providers.json") != 0) sab_lines_add(&missing, name);
+            continue;
+        }
+        sa_join(output_dir, "config", dst, sizeof(dst));
+        size_t dl = strlen(dst);
+        snprintf(dst + dl, sizeof(dst) - dl, "/%s", name);
+        if (gmb_fsabi_copy_if_newer(src, dst) == 1) sab_lines_add(&written, dst);
+    }
+    gmb_settingsabi_free_strings(names, n);
+    char* w = sab_lines_take(&written);
+    char* m = sab_lines_take(&missing);
+    if (!w || !m) { free(w); free(m); return -1; }
+    *out_written = w;
+    *out_missing = m;
+    return 0;
+}
+
+int gmb_settingsabi_bundle_copy_declared(const char* app_path, const char* key,
+                                         const char* src_root, const char* output_dir,
+                                         const char* kind, char** out_written,
+                                         char** out_missing)
+{
+    if (out_written) *out_written = NULL;
+    if (out_missing) *out_missing = NULL;
+    if (!out_written || !out_missing || !key || !output_dir || !kind) return -1;
+    sab_lines_t written = {0}, missing = {0};
+    written.ok = missing.ok = 1;
+    char** names = NULL;
+    int n = 0;
+    if (!gmb_settingsabi_bundle_declared_names(app_path, key, &names, &n)) n = 0;
+    for (int i = 0; i < n; i++)
+    {
+        const char* name = names[i] ? names[i] : "";
+        if (!*name) continue;
+        char src[4096] = "", dst_root[4096] = "";
+        sa_join(src_root ? src_root : "", name, src, sizeof(src));
+        if (!gmb_fsabi_dir_exists(src))
+        {
+            sab_lines_add(&missing, name);
+            continue;
+        }
+        sa_join(output_dir, kind, dst_root, sizeof(dst_root));
+        size_t dl = strlen(dst_root);
+        snprintf(dst_root + dl, sizeof(dst_root) - dl, "/%s", name);
+        char* lines = gmb_fsabi_copy_tree_newer(src, dst_root);
+        if (lines)
+        {
+            sab_lines_add_raw(&written, lines);
+            gmb_fsabi_free(lines);
+        }
+    }
+    gmb_settingsabi_free_strings(names, n);
+    char* w = sab_lines_take(&written);
+    char* m = sab_lines_take(&missing);
+    if (!w || !m) { free(w); free(m); return -1; }
+    *out_written = w;
+    *out_missing = m;
+    return 0;
+}
+
 char* gmb_settingsabi_build_runtime_settings(const char* system_path, const char* app_path)
 {
     gmb_val_t sys = sac_parse_object(system_path);
