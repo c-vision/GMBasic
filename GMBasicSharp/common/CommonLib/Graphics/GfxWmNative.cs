@@ -27,6 +27,10 @@ internal static class GfxWmNative
     [DllImport(Lib)] public static extern int gmb_window_manager_zordered_ids(IntPtr m, int desktop, int pixelOnly, int[] ids, int cap);
     [DllImport(Lib)] public static extern int gmb_window_manager_pixel_count(IntPtr m, int desktop);
     [DllImport(Lib)] public static extern int gmb_window_manager_pixel_ids(IntPtr m, int[] ids, int cap);
+    [DllImport(Lib)] public static extern IntPtr gmb_window_manager_get_pixel(IntPtr m, int id);
+    [DllImport(Lib)] public static extern int gmb_window_manager_focused_pixel(IntPtr m);
+    [DllImport(Lib)] public static extern int gmb_winstmt_pixel_title_height();
+    [DllImport(Lib)] public static extern int gmb_winstmt_pixel_client_padding();
     [DllImport(Lib)] public static extern void gmb_window_manager_init_pixel(IntPtr m, int id);
     [DllImport(Lib)] public static extern void gmb_window_manager_resize_pixel(IntPtr m, int id, int w, int h);
     [DllImport(Lib)] public static extern IntPtr gmb_window_manager_get(IntPtr m, int id);
@@ -44,6 +48,10 @@ internal static class GfxWmNative
 
     public static int CharWidth() => gmb_window_manager_char_width();
     public static int CharHeight() => gmb_window_manager_char_height();
+    public static IntPtr GetPixel(IntPtr m, int id) => gmb_window_manager_get_pixel(m, id);
+    public static int FocusedPixel(IntPtr m) => gmb_window_manager_focused_pixel(m);
+    public static int PixelTitleHeight() => gmb_winstmt_pixel_title_height();
+    public static int PixelClientPadding() => gmb_winstmt_pixel_client_padding();
     [DllImport(Lib)] public static extern void gmb_window_manager_remove(IntPtr m, int id);
     [DllImport(Lib)] public static extern int gmb_window_manager_focused(IntPtr m);
     [DllImport(Lib)] public static extern void gmb_window_manager_raise(IntPtr m, int id);

@@ -132,8 +132,8 @@ public sealed class PixelWindow : IDisposable
     public int CursorLine { get => Get(F_CURSOR_LINE); set => Set(F_CURSOR_LINE, value); }
     public int CursorCol { get => Get(F_CURSOR_COL); set => Set(F_CURSOR_COL, value); }
 
-    public int TitleHeight => 24;
-    public int ClientPadding => 6;
+    public int TitleHeight => GfxWmNative.PixelTitleHeight();
+    public int ClientPadding => GfxWmNative.PixelClientPadding();
 
     /// <summary>Rettangolo client in pixel logici (title 24, padding 6): dal C.</summary>
     public (int x, int y, int w, int h) ClientRect
@@ -233,10 +233,8 @@ public sealed class GfxWindowManager
 
     public PixelWindow? Get(int id)
     {
-        var ptr = GfxWmNative.gmb_window_manager_get(M, id);
-        if (ptr == IntPtr.Zero) return null;
-        if (GfxWmNative.GetInt(ptr, 27 /* F_PIXEL */) == 0) return null;   // finestra TUI
-        return new PixelWindow(ptr);
+        var ptr = GfxWmNative.GetPixel(M, id);
+        return ptr == IntPtr.Zero ? null : new PixelWindow(ptr);
     }
 
     public PixelWindow? Find(string? name)
@@ -249,9 +247,8 @@ public sealed class GfxWindowManager
     {
         get
         {
-            var id = GfxWmNative.gmb_window_manager_focused(M);
-            if (id < 0) return null;
-            return GfxWmNative.GetInt(GfxWmNative.gmb_window_manager_get(M, id), 27) != 0 ? id : null;
+            var id = GfxWmNative.FocusedPixel(M);
+            return id >= 0 ? id : null;
         }
     }
 

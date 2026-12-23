@@ -2829,3 +2829,15 @@ taglia solo su finestra modificabile) invece della lettera C/V/X; nuova
 `ClipperWmNative` (`SetStatusBar`/`SetFocusedTitle`). Originali in
 `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`.
 Verifica: `TuiWindowManagerCBackedTests` 16/16; build standard verdi.
+
+## commonlib/graphics/ — accessori PIXEL di GfxWindowManager nel runtime C
+
+`gmb_tui_windowmanager.c`: nuove `gmb_window_manager_get_pixel` (finestra solo se esiste
+ed è PIXEL, NULL altrimenti) e `gmb_window_manager_focused_pixel` (id della PIXEL
+focalizzata, -1 se nessuna/TUI). `gmb_tui_windowstmt.c`: nuove
+`gmb_winstmt_pixel_title_height` e `gmb_winstmt_pixel_client_padding` (geometria 24/6).
+`GfxWindowManager.Get/FocusedId` e `PixelWindow.TitleHeight/ClientPadding` rimuovono il
+magic field 27 e le costanti managed usando `GfxWmNative`. Originali in
+`deprecated/commonlib/graphics/GfxWindowManager.cs` e `GfxWmNative.cs`.
+Verifica: `PixelWindowCBackedTests` 5/5 + `TuiWindowManagerCBackedTests` 16/16; build
+standard verdi.

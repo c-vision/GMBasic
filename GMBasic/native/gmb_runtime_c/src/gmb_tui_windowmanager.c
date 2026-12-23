@@ -1647,6 +1647,19 @@ int gmb_window_manager_handle_key_tui(gmb_window_manager_t* m, int key, int mods
     }
 }
 
+gmb_managed_window_t* gmb_window_manager_get_pixel(gmb_window_manager_t* m, int id)
+{
+    gmb_managed_window_t* w = gmb_window_manager_get(m, id);
+    return (w && w->pixel) ? w : NULL;
+}
+
+int gmb_window_manager_focused_pixel(gmb_window_manager_t* m)
+{
+    if (!m || m->focus < 0) return -1;
+    gmb_managed_window_t* w = gmb_window_manager_get(m, m->focus);
+    return (w && w->pixel) ? w->id : -1;
+}
+
 int gmb_window_manager_set_focused_title_tui(gmb_window_manager_t* m, const char* title)
 {
     if (!m || m->focus < 0) return -1;

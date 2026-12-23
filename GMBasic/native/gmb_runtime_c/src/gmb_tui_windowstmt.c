@@ -881,6 +881,9 @@ void gmb_winstmt_compose_all_pixel(void)
  * Geometria delle finistre PIXEL: coordinate in PIXEL LOGICI; layout identico al compositor
  * (title 24 px, padding client 6 px, pulsanti a destra, bordo resize 4 px). */
 
+int gmb_winstmt_pixel_title_height(void) { return GMB_WIN_TITLE_H; }
+int gmb_winstmt_pixel_client_padding(void) { return GMB_WIN_PAD; }
+
 void gmb_winstmt_pixel_client_rect(const char* name, int* out4)
 {
     if (!out4) return;

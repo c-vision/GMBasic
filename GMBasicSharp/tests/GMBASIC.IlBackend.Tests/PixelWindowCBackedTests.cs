@@ -25,6 +25,8 @@ public class PixelWindowCBackedTests
             w.Lines = ["alpha", "beta", "gamma"];
 
             Assert.Equal((16, 44, 188, 120), w.ClientRect);
+            Assert.Equal(24, w.TitleHeight);
+            Assert.Equal(6, w.ClientPadding);
             Assert.True(w.Closable);
             Assert.True(w.Draggable);
             Assert.True(w.Resizable);

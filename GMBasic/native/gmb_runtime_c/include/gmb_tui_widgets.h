@@ -1811,6 +1811,13 @@ enum {
 /* Imposta il titolo della finestra focalizzata (WINDOW SET TITLE): -1 se nessuna
  * finestra in focus, altrimenti l'id della finestra aggiornata. */
 int  gmb_window_manager_set_focused_title_tui(gmb_window_manager_t* m, const char* title);
+/* Accessori PIXEL del manager (identità e geometria dal C):
+ * get_pixel = finestra solo se esiste ed è PIXEL (NULL altrimenti);
+ * focused_pixel = id della finestra PIXEL focalizzata, -1 se nessuna/TUI. */
+gmb_managed_window_t* gmb_window_manager_get_pixel(gmb_window_manager_t* m, int id);
+int  gmb_window_manager_focused_pixel(gmb_window_manager_t* m);
+int  gmb_winstmt_pixel_title_height(void);
+int  gmb_winstmt_pixel_client_padding(void);
 int  gmb_window_manager_handle_key_tui(gmb_window_manager_t* m, int key, int mods,
                                        int allow_shortcuts, int* out_id, int* out_arg);
 /* Varianti CommonLib.TuiWindowManager per le transizioni di focus/stato: verificano
