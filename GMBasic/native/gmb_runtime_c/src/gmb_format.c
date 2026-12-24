@@ -674,6 +674,14 @@ char* gmb_fmt_number_with_mask_alloc(gmb_double_t value, const char* format)
     return gmb_fmt_value_alloc(fabs((double)value), format, GMB_FMT_NUM, NULL);
 }
 
+char* gmb_fmt_time_value_alloc(gmb_double_t total_days, const char* format)
+{
+    if (gmb_fmt_has_numeric_tokens(format))
+        return gmb_fmt_value_alloc(total_days, format, GMB_FMT_NUM, NULL);
+    double oa = (double)gmb_dt_today() + (double)total_days;
+    return gmb_fmt_value_alloc(oa, format, GMB_FMT_DATE, NULL);
+}
+
 char* gmb_fmt_value_alloc(gmb_double_t value, const char* format, int kind, const char* value_str) {
     gmb_string_t f = gmb_string_alloc(format ? format : "");
     gmb_string_t vs = gmb_string_alloc(value_str ? value_str : "");

@@ -2966,3 +2966,12 @@ controlli width/handle managed. `ConsoleRenderer.PositionCursor` usa le costanti
 `deprecated/commonlib/tui/NativeControlDraw.cs`, `TuiClipperState.cs` e `ConsoleRenderer.cs`.
 Verifica: `TuiPrimitivesCBackedTests` 23/23 (nuovo test statusbar) + `ConsoleRendererCBackedTests`
 2/2; build standard verdi.
+
+## commonlib/format/ — policy formattazione TimeOnly/TimeSpan nel runtime C
+
+`gmb_fmt_time_value_alloc` in `gmb_format.c` sceglie il numero (`total_days`, se il formato
+ha token numerici) oppure la seriale OADate `gmb_dt_today() + total_days`; `FormatNative.TimeValue`
+espone la P/Invoke; `FormatUtils.FormatValue` (TimeOnly/TimeSpan) rimuove `HasNumericTokens`
+e `DateTime.Today.Add/ToOADate` managed. Originali in `deprecated/commonlib/format/FormatUtils.cs`
+e `FormatNative.cs`. Verifica: `FormatCBackedTests` 3/3 (nuovi casi TimeOnly data e numerico);
+build standard verdi.

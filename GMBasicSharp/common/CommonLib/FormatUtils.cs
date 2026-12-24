@@ -33,17 +33,10 @@ public static class FormatUtils
                     format, FormatNative.KindDate);
 
             case TimeOnly timeOnly:
-            {
-                var ts = timeOnly.ToTimeSpan();
-                return HasNumericTokens(format)
-                    ? FormatNative.Value(ts.TotalDays, format, FormatNative.KindNum)
-                    : FormatNative.Value(DateTime.Today.Add(ts).ToOADate(), format, FormatNative.KindDate);
-            }
+                return FormatNative.TimeValue(timeOnly.ToTimeSpan().TotalDays, format);
 
             case TimeSpan ts:
-                return HasNumericTokens(format)
-                    ? FormatNative.Value(ts.TotalDays, format, FormatNative.KindNum)
-                    : FormatNative.Value(DateTime.Today.Add(ts).ToOADate(), format, FormatNative.KindDate);
+                return FormatNative.TimeValue(ts.TotalDays, format);
 
             case string str:
                 return FormatNative.Value(0.0, format, FormatNative.KindStr, str);

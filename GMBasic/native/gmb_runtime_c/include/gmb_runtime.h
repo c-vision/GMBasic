@@ -1257,6 +1257,9 @@ gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gm
 char* gmb_fmt_value_alloc(gmb_double_t value, const char* format, int kind, const char* value_str);
 /* Maschera numerica in valore assoluto (il segno è gestito dal chiamante/BASIC). */
 char* gmb_fmt_number_with_mask_alloc(gmb_double_t value, const char* format);
+/* Valore TimeOnly/TimeSpan (total_days): se il formato ha token numerici formatta il
+ * totale giorni come numero, altrimenti la seriale OADate di oggi + total_days. */
+char* gmb_fmt_time_value_alloc(gmb_double_t total_days, const char* format);
 void  gmb_fmt_free(void* p);
 int   gmb_fmt_contains_datetime_tokens(const char* fmt);
 /* Vero se il formato contiene almeno un placeholder numerico ('#' o '0'). */

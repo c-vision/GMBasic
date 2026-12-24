@@ -50,5 +50,7 @@ public class FormatCBackedTests
         Assert.Equal("1,234.50", FormatUtils.FormatNumberWithMask(-1234.5, "#,##0.00"));
         Assert.Equal("1", FormatUtils.FormatValue(TimeSpan.FromDays(1), "0"));
         Assert.Equal("00:00", FormatUtils.FormatValue(TimeSpan.FromDays(1), "HH:mm"));
+        Assert.Equal("01:02:03", FormatUtils.FormatValue(new TimeOnly(1, 2, 3), "HH:mm:ss"));
+        Assert.Equal("0.5", FormatUtils.FormatValue(new TimeOnly(12, 0), "0.0"));
     }
 }
