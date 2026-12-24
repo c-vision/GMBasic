@@ -159,17 +159,17 @@ public static class LibsResolver
     // ── manifest ────────────────────────────────────────────────────────────────────────────
     /// <summary>Percorso del manifest usato: la `config/` CONDIVISA alla radice del monorepo
     /// (una sola copia; `Resources/` è per font e immagini, non per gli indici).</summary>
-    public static string LocalManifestPath => Path.Combine(GmbiPaths.SharedConfigDir, "libs-manifest.json");
+    public static string LocalManifestPath => LibsResolverNative.ManifestLocalPath(GmbiPaths.SharedConfigDir);
 
     /// <summary>Copia spedita con l'app (distribuzione senza checkout): &lt;exe&gt;/config/libs-manifest.json
     /// (la build la prende dalla `config/` condivisa).</summary>
-    public static string ShippedManifestPath => Path.Combine(AppContext.BaseDirectory, "config", "libs-manifest.json");
+    public static string ShippedManifestPath => LibsResolverNative.ManifestShippedPath(AppContext.BaseDirectory);
 
     /// <summary>Carica il manifest: copia nel repo → copia spedita → cache locale → download da `main`.</summary>
     public static async Task<LibsManifest> LoadManifestAsync(HttpClient? http = null, Action<string>? log = null,
         CancellationToken ct = default)
     {
-        var cached = Path.Combine(CacheRoot, ".manifest.json");
+        var cached = LibsResolverNative.ManifestCachePath();
         foreach (var p in new[] { LocalManifestPath, ShippedManifestPath, cached })
         {
             if (!FileSystemUtilsNative.FileExists(p)) continue;
@@ -307,7 +307,7 @@ public static class LibsResolver
         if (string.IsNullOrEmpty(f.Url))
             throw new LibsResolutionException($"'{name}': URL assente nell'indice");
         var dest = CachePath(rid, name);
-        EnsureDir(Path.GetDirectoryName(dest)!);
+        EnsureDir(FileSystemUtilsNative.PathDirName(dest));
         var tmp = dest + ".part";
         try
         {
@@ -379,9 +379,9 @@ public static class LibsResolver
         if (string.IsNullOrEmpty(gr.Url))
             throw new LibsResolutionException($"gruppo '{group}': URL mancante per il RID '{rid}'");
 
-        var downloads = Path.Combine(CacheRoot, ".downloads");
+        var downloads = LibsResolverNative.DownloadsDir();
         EnsureDir(downloads);
-        var archive = Path.Combine(downloads, string.IsNullOrEmpty(gr.Archive) ? $"{group}.zip" : gr.Archive);
+        var archive = LibsResolverNative.DownloadArchivePath(group, gr.Archive);
         var reused = FileSystemUtilsNative.FileExists(archive) && ArchiveFetcher.VerifySha256(archive, gr.Sha256);
 
         if (!reused)
@@ -405,7 +405,7 @@ public static class LibsResolver
                     break;
                 if (attempt == attempts)
                     throw new LibsResolutionException(
-                        $"sha256 dell'archivio '{Path.GetFileName(archive)}' NON valido dopo {attempts} tentativi " +
+                        $"sha256 dell'archivio '{FileSystemUtilsNative.PathFileName(archive)}' NON valido dopo {attempts} tentativi " +
                         "(asset appena ripubblicato? la CDN può servire i byte vecchi: riprova tra 1-2 minuti)");
                 log?.Invoke($"[libs]   sha non corrispondente (CDN in aggiornamento) — riprovo tra 5s…");
                 FileSystemUtilsNative.DeleteFile(archive);
@@ -420,13 +420,12 @@ public static class LibsResolver
         foreach (var name in wanted)
         {
             ct.ThrowIfCancellationRequested();
-            var rel = name.Replace('/', '/');
             var dest = CachePath(rid, name);
-            EnsureDir(Path.GetDirectoryName(dest)!);
+            EnsureDir(FileSystemUtilsNative.PathDirName(dest));
             var tmp = dest + ".part";
-            if (LibsResolverNative.ExtractEntry(archive, rel, gr.ExtractRoot ?? "", tmp) == 0)
+            if (LibsResolverNative.ExtractEntry(archive, name, gr.ExtractRoot ?? "", tmp) == 0)
                 throw new LibsResolutionException(
-                    $"'{name}' non è dentro il bundle '{group}' ({Path.GetFileName(archive)}) — indice e asset divergono");
+                    $"'{name}' non è dentro il bundle '{group}' ({FileSystemUtilsNative.PathFileName(archive)}) — indice e asset divergono");
             if (files.TryGetValue(name, out var f) && !ArchiveFetcher.VerifySha256(tmp, f.Sha256))
             {
                 FileSystemUtilsNative.DeleteFile(tmp);

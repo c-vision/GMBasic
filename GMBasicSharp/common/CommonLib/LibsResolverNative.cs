@@ -56,6 +56,32 @@ internal static class LibsResolverNative
     private static extern int FileStatusRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? sha256);
 
+    [DllImport(Lib, EntryPoint = "gmb_libs_manifest_local_path", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ManifestLocalPathRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string? sharedConfigDir,
+        [Out] byte[] buf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_libs_manifest_shipped_path", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ManifestShippedPathRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string? appBase,
+        [Out] byte[] buf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_libs_manifest_cache_path", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ManifestCachePathRaw([Out] byte[] buf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_libs_downloads_dir", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int DownloadsDirRaw([Out] byte[] buf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_libs_download_archive_path", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int DownloadArchivePathRaw(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string group,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? archive,
+        [Out] byte[] buf, nuint cap);
+
+    private static string ReadPath(Func<byte[], nuint, int> call)
+    {
+        var buf = new byte[4096];
+        return call(buf, (nuint)buf.Length) != 0 ? ReadZ(buf) : string.Empty;
+    }
+
     private static string ReadZ(byte[] buf)
     {
         var len = Array.IndexOf(buf, (byte)0);
@@ -93,4 +119,15 @@ internal static class LibsResolverNative
 
     internal static int FileStatus(string path, string? sha256)
         => FileStatusRaw(path, sha256);
+
+    internal static string ManifestLocalPath(string? sharedConfigDir)
+        => ReadPath((b, c) => ManifestLocalPathRaw(sharedConfigDir, b, c));
+    internal static string ManifestShippedPath(string? appBase)
+        => ReadPath((b, c) => ManifestShippedPathRaw(appBase, b, c));
+    internal static string ManifestCachePath()
+        => ReadPath((b, c) => ManifestCachePathRaw(b, c));
+    internal static string DownloadsDir()
+        => ReadPath((b, c) => DownloadsDirRaw(b, c));
+    internal static string DownloadArchivePath(string group, string? archive)
+        => ReadPath((b, c) => DownloadArchivePathRaw(group, archive, b, c));
 }

@@ -43,6 +43,16 @@ int gmb_libs_cache_path(const char* rid, const char* name, char* out, size_t cap
  * 2 BadSha (esiste ma sha diverso), -1 percorso invalido. */
 int gmb_libs_file_status(const char* path, const char* sha256);
 
+/* Percorsi manifest/download di LibsResolver (Path.Combine e fallback nel C):
+ * local = <sharedConfigDir>/libs-manifest.json; shipped = <appBase>/config/libs-manifest.json;
+ * cache = <libsCacheRoot>/.manifest.json; downloads = <libsCacheRoot>/.downloads;
+ * archive = <downloads>/<archive o group.zip>. Ritorno 1 se scritto, 0 altrimenti. */
+int gmb_libs_manifest_local_path(const char* shared_config_dir, char* out, size_t cap);
+int gmb_libs_manifest_shipped_path(const char* app_base, char* out, size_t cap);
+int gmb_libs_manifest_cache_path(char* out, size_t cap);
+int gmb_libs_downloads_dir(char* out, size_t cap);
+int gmb_libs_download_archive_path(const char* group, const char* archive, char* out, size_t cap);
+
 #ifdef __cplusplus
 }
 #endif

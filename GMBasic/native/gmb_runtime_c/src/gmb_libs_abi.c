@@ -328,3 +328,57 @@ int gmb_libs_file_status(const char* path, const char* sha256)
     if (!gmb_fsabi_file_exists(path)) return 1;
     return gmb_archive_verify_sha256(path, sha256) ? 0 : 2;
 }
+
+static int libs_cache_root(const char* name, char* out, size_t cap)
+{
+    if (out && cap > 0) out[0] = '\0';
+    if (!out || cap == 0) return 0;
+    char root[4096];
+    gmb_paths_libs_cache_dir(root, sizeof(root));
+    libs_path_join(root, name, out, cap);
+    return out[0] ? 1 : 0;
+}
+
+int gmb_libs_manifest_local_path(const char* shared_config_dir, char* out, size_t cap)
+{
+    if (out && cap > 0) out[0] = '\0';
+    if (!out || cap == 0) return 0;
+    libs_path_join(shared_config_dir ? shared_config_dir : "", "libs-manifest.json", out, cap);
+    return out[0] ? 1 : 0;
+}
+
+int gmb_libs_manifest_shipped_path(const char* app_base, char* out, size_t cap)
+{
+    if (out && cap > 0) out[0] = '\0';
+    if (!out || cap == 0) return 0;
+    char base[4096];
+    snprintf(base, sizeof(base), "%s", app_base ? app_base : "");
+    libs_trim_trailing(base);
+    char cfg[4096];
+    libs_path_join(base, "config", cfg, sizeof(cfg));
+    libs_path_join(cfg, "libs-manifest.json", out, cap);
+    return out[0] ? 1 : 0;
+}
+
+int gmb_libs_manifest_cache_path(char* out, size_t cap)
+{
+    return libs_cache_root(".manifest.json", out, cap);
+}
+
+int gmb_libs_downloads_dir(char* out, size_t cap)
+{
+    return libs_cache_root(".downloads", out, cap);
+}
+
+int gmb_libs_download_archive_path(const char* group, const char* archive, char* out, size_t cap)
+{
+    if (out && cap > 0) out[0] = '\0';
+    if (!group || !*group || !out || cap == 0) return 0;
+    char dir[4096];
+    if (!libs_cache_root(".downloads", dir, sizeof(dir))) return 0;
+    char name[2048];
+    if (archive && *archive) snprintf(name, sizeof(name), "%s", archive);
+    else snprintf(name, sizeof(name), "%s.zip", group);
+    libs_path_join(dir, name, out, cap);
+    return out[0] ? 1 : 0;
+}

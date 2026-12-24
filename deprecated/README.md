@@ -3034,3 +3034,15 @@ restituiscono un array heap di stringhe; `StringUtilsNative.SplitTokens` espone 
 `io/NativeBrains.cs`, `bundle/ProgramBundle.cs`, `libs/LibsResolverNative.cs`. Verifica:
 `StringUtilsCBackedTests` 3/3 (nuovo test split), `GmbiPathsCBackedTests` 1/1,
 `ProgramBundleCBackedTests` 8/8, `LibsResolverCBackedTests` 5/5; build standard verdi.
+
+## commonlib/libs/ — percorsi manifest e download di LibsResolver nel runtime C
+
+`gmb_libs_manifest_local_path` / `gmb_libs_manifest_shipped_path` /
+`gmb_libs_manifest_cache_path`, `gmb_libs_downloads_dir` e
+`gmb_libs_download_archive_path` in `gmb_libs_abi.c` compongono i percorsi del manifest e
+dei download (incluso il fallback `<group>.zip`) tramite `libs_path_join`.
+`LibsResolverNative` espone i wrapper P/Invoke; `LibsResolver` rimuove gli ultimi
+`Path.Combine`, `Path.GetDirectoryName`/`Path.GetFileName` (sostituiti dai kernel
+`gmb_fsabi_path_dirname`/`filename`) e il no-op `name.Replace('/', '/')`. Originali in
+`deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`. Verifica:
+`LibsResolverCBackedTests` 6/6 (nuovo test percorsi manifest/download); build standard verdi.

@@ -156,6 +156,33 @@ public class LibsResolverCBackedTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Fact]
+    public void Manifest_E_Download_Path_Sul_C()
+    {
+        Assert.Equal(Path.Combine(GmbiPaths.SharedConfigDir, "libs-manifest.json"),
+            LibsResolver.LocalManifestPath);
+        Assert.Equal(Path.Combine(AppContext.BaseDirectory, "config", "libs-manifest.json"),
+            LibsResolver.ShippedManifestPath);
+
+        var nativeType = typeof(LibsResolver).Assembly.GetType("CommonLib.LibsResolverNative")!;
+        var manifestCache = nativeType.GetMethod("ManifestCachePath",
+            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+        var downloadsDir = nativeType.GetMethod("DownloadsDir",
+            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+        var root = LibsResolver.CacheRoot;
+        Assert.Equal(Path.Combine(root, ".manifest.json"),
+            (string)manifestCache.Invoke(null, null)!);
+        var downloads = Path.Combine(root, ".downloads");
+        Assert.Equal(downloads, (string)downloadsDir.Invoke(null, null)!);
+
+        var archive = nativeType.GetMethod("DownloadArchivePath",
+            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+        Assert.Equal(Path.Combine(downloads, "grp.zip"),
+            (string)archive.Invoke(null, new object?[] { "grp", null })!);
+        Assert.Equal(Path.Combine(downloads, "custom.tar.gz"),
+            (string)archive.Invoke(null, new object?[] { "grp", "custom.tar.gz" })!);
+    }
+
     private static void WriteEntry(ZipArchive zip, string name, string content)
     {
         var e = zip.CreateEntry(name);
