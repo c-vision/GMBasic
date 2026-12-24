@@ -162,12 +162,10 @@ public static class ConversionUtils
                 sb.Append(FormatNative.Value(dt.ToOADate(), "yyyy-MM-dd HH:mm:ss", FormatNative.KindDate));
                 break;
             case DateOnly dateOnly:
-                sb.Append(FormatNative.Value(dateOnly.ToDateTime(TimeOnly.MinValue).ToOADate(),
-                    "yyyy-MM-dd", FormatNative.KindDate));
+                sb.Append(FormatNative.DateYmd(dateOnly.Year, dateOnly.Month, dateOnly.Day, "yyyy-MM-dd"));
                 break;
             case TimeOnly timeOnly:
-                sb.Append(FormatNative.Value(DateTime.Today.Add(timeOnly.ToTimeSpan()).ToOADate(),
-                    "HH:mm:ss", FormatNative.KindDate));
+                sb.Append(FormatNative.TimeValue(timeOnly.ToTimeSpan().TotalDays, "HH:mm:ss"));
                 break;
             case TimeSpan ts: sb.Append(ts.ToString()); break;
             case IConvertible conv: sb.Append(conv.ToString(Inv)); break;

@@ -1260,6 +1260,8 @@ char* gmb_fmt_number_with_mask_alloc(gmb_double_t value, const char* format);
 /* Valore TimeOnly/TimeSpan (total_days): se il formato ha token numerici formatta il
  * totale giorni come numero, altrimenti la seriale OADate di oggi + total_days. */
 char* gmb_fmt_time_value_alloc(gmb_double_t total_days, const char* format);
+/* Valore DateOnly da componenti (year, month, day): seriale data e formattazione FORMAT. */
+char* gmb_fmt_date_ymd_alloc(int year, int month, int day, const char* format);
 void  gmb_fmt_free(void* p);
 int   gmb_fmt_contains_datetime_tokens(const char* fmt);
 /* Vero se il formato contiene almeno un placeholder numerico ('#' o '0'). */

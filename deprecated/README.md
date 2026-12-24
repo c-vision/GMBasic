@@ -3119,3 +3119,14 @@ sui tipi numerici host. Originali in `deprecated/commonlib/numerics/Math.cs` (ar
 preesistente) e nuovo `deprecated/commonlib/numerics/MathNative.cs`. Verifica:
 `NumericsCBackedTests` 41/41 (nuovi casi validazione stringhe numeriche e non numeriche);
 build standard verdi.
+
+## commonlib/format/ e convert/ — formattazione DateOnly/TimeOnly GFX nel runtime C
+
+`gmb_fmt_date_ymd_alloc` in `gmb_format.c` calcola la seriale data dalle componenti
+anno/mese/giorno (`gmb_dt_dateserial`) e la formatta in C; `FormatNative.DateYmd` espone la
+P/Invoke. `FormatUtils.FormatValue` (DateOnly) e `ConversionUtils.AppendFormattedGfxValue`
+(DateOnly/TimeOnly) rimuovono `DateOnly.ToDateTime(TimeOnly.MinValue).ToOADate()` e
+`DateTime.Today.Add(...).ToOADate()` managed; TimeOnly usa `FormatNative.TimeValue` già nel
+runtime C. Originali in `deprecated/commonlib/format/FormatUtils.cs`, `FormatNative.cs` e
+`deprecated/commonlib/convert/ConversionUtils.cs`. Verifica: `FormatCBackedTests` 3/3 +
+`ConversionCBackedTests` 4/4 (nuovi casi DateOnly/TimeOnly); build standard verdi.

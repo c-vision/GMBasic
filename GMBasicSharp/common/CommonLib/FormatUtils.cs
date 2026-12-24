@@ -29,8 +29,7 @@ public static class FormatUtils
                 return FormatNative.Value(dt.ToOADate(), format, FormatNative.KindDate);
 
             case DateOnly dateOnly:
-                return FormatNative.Value(dateOnly.ToDateTime(TimeOnly.MinValue).ToOADate(),
-                    format, FormatNative.KindDate);
+                return FormatNative.DateYmd(dateOnly.Year, dateOnly.Month, dateOnly.Day, format);
 
             case TimeOnly timeOnly:
                 return FormatNative.TimeValue(timeOnly.ToTimeSpan().TotalDays, format);

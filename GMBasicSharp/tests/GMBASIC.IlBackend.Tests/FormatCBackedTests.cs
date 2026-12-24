@@ -26,6 +26,7 @@ public class FormatCBackedTests
     {
         var d = new DateTime(2026, 1, 2, 3, 4, 5);
         Assert.Equal("02/01/2026 03:04:05", FormatUtils.FormatValue(d, "dd/MM/yyyy HH:mm:ss"));
+        Assert.Equal("2026-01-02", FormatUtils.FormatValue(new DateOnly(2026, 1, 2), "yyyy-MM-dd"));
         Assert.Equal("2026-01-02T03:04:05", FormatUtils.FormatValue(d, "yyyy-MM-ddTHH:mm:ss"));
         Assert.Equal("Thursday, 25 December 2025", FormatUtils.FormatValue(
             new DateTime(2025, 12, 25), "dddd, d MMMM yyyy"));

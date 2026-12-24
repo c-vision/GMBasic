@@ -76,5 +76,10 @@ public class ConversionCBackedTests
         ConversionUtils.AppendFormattedGfxValue(gfx, new DateTime(2026, 1, 2, 3, 4, 5));
         ConversionUtils.AppendFormattedGfxValue(gfx, 1.5);
         Assert.Equal("2026-01-02 03:04:051.5", gfx.ToString());
+
+        var gfx2 = new StringBuilder();
+        ConversionUtils.AppendFormattedGfxValue(gfx2, new DateOnly(2026, 1, 2));
+        ConversionUtils.AppendFormattedGfxValue(gfx2, new TimeOnly(3, 4, 5));
+        Assert.Equal("2026-01-0203:04:05", gfx2.ToString());
     }
 }

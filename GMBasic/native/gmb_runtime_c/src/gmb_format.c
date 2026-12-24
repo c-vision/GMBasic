@@ -682,6 +682,12 @@ char* gmb_fmt_time_value_alloc(gmb_double_t total_days, const char* format)
     return gmb_fmt_value_alloc(oa, format, GMB_FMT_DATE, NULL);
 }
 
+char* gmb_fmt_date_ymd_alloc(int year, int month, int day, const char* format)
+{
+    double oa = (double)gmb_dt_dateserial(year, month, day);
+    return gmb_fmt_value_alloc(oa, format, GMB_FMT_DATE, NULL);
+}
+
 char* gmb_fmt_value_alloc(gmb_double_t value, const char* format, int kind, const char* value_str) {
     gmb_string_t f = gmb_string_alloc(format ? format : "");
     gmb_string_t vs = gmb_string_alloc(value_str ? value_str : "");
