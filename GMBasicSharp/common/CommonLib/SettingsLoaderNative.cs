@@ -49,8 +49,33 @@ internal static class SettingsLoaderNative
     internal static extern int ResolvePalette([MarshalAs(UnmanagedType.LPUTF8Str)] string? name, int hasInline,
         byte[]? inlineRgb, int inlineCount, out IntPtr outRgb, out int outCount);
 
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_register_palette_status", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int RegisterPaletteStatus([MarshalAs(UnmanagedType.LPUTF8Str)] string? name,
+        byte[]? rgb, int count, int hasData);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_custom_palette_warning", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_custom_palette_warning([MarshalAs(UnmanagedType.LPUTF8Str)] string? name,
+        byte[]? rgb, int count, int hasData);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_palette_resolve_warning", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_palette_resolve_warning(int status,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? name);
+
     [DllImport(Lib, EntryPoint = "gmb_settingsabi_free", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Free(IntPtr p);
+
+    private static string? Take(IntPtr p)
+    {
+        if (p == IntPtr.Zero) return null;
+        try { return Marshal.PtrToStringUTF8(p); }
+        finally { Free(p); }
+    }
+
+    internal static string? CustomPaletteWarning(string? name, byte[]? rgb, int count, int hasData)
+        => Take(p_custom_palette_warning(name, rgb, count, hasData));
+
+    internal static string? PaletteResolveWarning(int status, string? name)
+        => Take(p_palette_resolve_warning(status, name));
 
     [DllImport(Lib, EntryPoint = "gmb_settingsabi_compiler_apply", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_compiler_apply(

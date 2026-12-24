@@ -11,18 +11,19 @@ namespace CommonLib.Screens;
 /// <summary>Registro centralizzato e thread-safe delle palette di colori (runtime C).</summary>
 public static class PaletteManager
 {
-    /// <summary>Registra una nuova palette (o aggiorna una esistente) nel registro globale.</summary>
+    /// <summary>Registra una nuova palette (o aggiorna una esistente) nel registro globale.
+    /// Validazione e registrazione in C; qui solo il mapping degli status nelle eccezioni host.</summary>
     public static void RegisterPalette(string name, byte[][] data)
     {
-        switch (PaletteNative.NameStatus(name))
+        var flat = data is null ? null : PaletteNative.FlattenRows(data);
+        switch (SettingsLoaderNative.RegisterPaletteStatus(name, flat,
+                    data?.Length ?? 0, data is not null ? 1 : 0))
         {
             case 1: throw new ArgumentNullException(nameof(name));
             case 2: throw new ArgumentException("Il nome della palette non può essere vuoto.", nameof(name));
+            case 3: throw new ArgumentNullException(nameof(data));
+            case 4: throw new InvalidOperationException($"Registrazione palette fallita: '{name}'");
         }
-        ArgumentNullException.ThrowIfNull(data, nameof(data));
-        var flat = PaletteNative.FlattenRows(data);
-        if (PaletteNative.Register(name, flat, data.Length) == 0)
-            throw new InvalidOperationException($"Registrazione palette fallita: '{name}'");
     }
 
     /// <summary>Recupera una palette dal registro per nome (case-insensitive).</summary>

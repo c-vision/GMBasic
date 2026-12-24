@@ -3223,3 +3223,16 @@ adattatori managed per `Encoding` host e stream `BinaryReader`/`BinaryWriter`);
 `libs/LibsResolver.cs`, `settings/SettingsLoader.cs`. Verifica:
 `FileReadWriteCBackedTests` 6/6 + `SettingsLoaderCBackedTests` 4/4 +
 `LibsResolverCBackedTests` 6/6; build standard verdi.
+
+## commonlib/settings/ — palette custom e warning di risoluzione nel runtime C
+
+`gmb_settingsabi_register_palette_status` in `gmb_settings_abi.c` centralizza la
+validazione (nome nullo/vuoto, data nulla) e la registrazione nel registro palette;
+`gmb_settingsabi_custom_palette_warning` e `gmb_settingsabi_palette_resolve_warning`
+formattano in C le righe di warning. `SettingsLoader.Merge` non cattura più eccezioni e
+non costruisce messaggi: `PaletteManager.RegisterPalette` mappa solo gli status C nelle
+eccezioni host. Originali in `deprecated/commonlib/settings/SettingsLoader.cs`,
+`deprecated/commonlib/screens/PaletteManager.cs` e nuovo archivio
+`deprecated/commonlib/settings/SettingsLoaderNative.cs` (copia da HEAD prima della
+modifica). Verifica: `SettingsLoaderCBackedTests` 5/5 + `PaletteManagerCBackedTests`
+2/2; build standard verdi.

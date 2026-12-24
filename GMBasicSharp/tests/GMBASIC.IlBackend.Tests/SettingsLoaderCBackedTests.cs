@@ -107,6 +107,31 @@ public class SettingsLoaderCBackedTests
     }
 
     [Fact]
+    public void Merge_Palette_Custom_Registrate_Sul_C()
+    {
+        var good = "PAL_CUSTOM_" + Guid.NewGuid().ToString("N");
+        var data = new byte[][] { [10, 20, 30], [40, 50, 60], [70, 80, 90] };
+        var sys = new SystemSettings
+        {
+            ConsoleConfiguration = [new ScreenConfig { PaletteName = good }]
+        };
+        var app = new AppSettings
+        {
+            CustomPalettes = new Dictionary<string, byte[][]>
+            {
+                [good] = data,
+                ["   "] = data,
+            }
+        };
+        var eff = SettingsLoader.Merge(sys, app);
+        Assert.Equal(3, eff.ConsoleConfiguration[0].ResolvedPalette.Length);
+        Assert.Equal(data[1], eff.ConsoleConfiguration[0].ResolvedPalette[1]);
+        Assert.Equal(data[2], eff.ConsoleConfiguration[0].ResolvedPalette[2]);
+        Assert.True(PaletteManager.TryGetPalette(good, out var registered));
+        Assert.Equal(data[2], registered![2]);
+    }
+
+    [Fact]
     public void Merge_Liste_Distinct_Sul_C()
     {
         var sys = new SystemSettings

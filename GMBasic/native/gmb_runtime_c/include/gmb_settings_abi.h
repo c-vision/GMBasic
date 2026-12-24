@@ -34,6 +34,18 @@ int gmb_settingsabi_resolve_palette(const char* name, int has_inline,
                                     const unsigned char* inline_rgb, int inline_count,
                                     unsigned char** out_rgb, int* out_count);
 
+/* Validazione+registrazione palette custom: 0 ok, 1 nome nullo, 2 nome vuoto/spazi,
+ * 3 data nulla (has_data=0), 4 registrazione fallita (count negativo o malloc). */
+int gmb_settingsabi_register_palette_status(const char* name, const unsigned char* rgb,
+                                            int count, int has_data);
+/* Registra la palette custom e ritorna la riga di warning heap (gmb_settingsabi_free) se
+ * fallita, NULL se registrata con successo. */
+char* gmb_settingsabi_custom_palette_warning(const char* name, const unsigned char* rgb,
+                                             int count, int has_data);
+/* Riga di warning heap (free con gmb_settingsabi_free) per l'esito di resolve_palette
+ * (status 2/3), NULL se lo status non produce warning. */
+char* gmb_settingsabi_palette_resolve_warning(int status, const char* name);
+
 /* Legge da un file JSONC (es. app.settings.json) l'array di stringhe `key`. Ritorna 1 se
  * l'array esiste (anche vuoto), 0 altrimenti; items sono heap (liberare con free_strings). */
 int  gmb_settingsabi_read_string_array(const char* path, const char* key,

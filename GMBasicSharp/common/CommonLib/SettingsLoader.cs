@@ -99,16 +99,16 @@ public static class SettingsLoader
     /// <summary>Merge con `app.settings` che ha la precedenza; risolve le palette in due passate.</summary>
     public static EffectiveSettings Merge(SystemSettings system, AppSettings? app)
     {
-        // PASSATA 1: palette custom dichiarate in app.settings.
+        // PASSATA 1: palette custom dichiarate in app.settings (validazione, registrazione e
+        // warning nel runtime C).
         if (app?.CustomPalettes != null)
         {
             foreach (var (name, data) in app.CustomPalettes)
             {
-                try { PaletteManager.RegisterPalette(name, data); }
-                catch (Exception ex)
-                {
-                    Console.Error.WriteLine($"[AVVISO] Impossibile registrare la palette custom '{name}': {ex.Message}");
-                }
+                var flat = data is null ? null : PaletteNative.FlattenRows(data);
+                var warning = SettingsLoaderNative.CustomPaletteWarning(name, flat,
+                    data?.Length ?? 0, data is not null ? 1 : 0);
+                if (!string.IsNullOrEmpty(warning)) Console.Error.WriteLine(warning);
             }
         }
 
@@ -128,12 +128,8 @@ public static class SettingsLoader
             }
             var status = SettingsLoaderNative.ResolvePalette(config.PaletteName, inline is not null ? 1 : 0,
                 inlineFlat, inlineCount, out var rgbPtr, out var rgbCount);
-            if (status == 2)
-                Console.Error.WriteLine(
-                    $"[AVVISO] Impossibile registrare la palette inline '{config.PaletteName}'. Verrà usata una palette di default.");
-            else if (status == 3)
-                Console.Error.WriteLine(
-                    $"[AVVISO] Palette '{config.PaletteName}' non trovata. Verrà usata Console.");
+            var warning = SettingsLoaderNative.PaletteResolveWarning(status, config.PaletteName);
+            if (!string.IsNullOrEmpty(warning)) Console.Error.WriteLine(warning);
             if (status is 0 or 4)
             {
                 SettingsLoaderNative.Free(rgbPtr);

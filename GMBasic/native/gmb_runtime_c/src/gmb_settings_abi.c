@@ -616,6 +616,66 @@ static int sac_is_list(gmb_val_t v)
     return o->type_name && strcmp(o->type_name, "gmb_list") == 0;
 }
 
+int gmb_settingsabi_register_palette_status(const char* name, const unsigned char* rgb,
+                                            int count, int has_data)
+{
+    int ns = gmb_color_palette_name_status(name);
+    if (ns != 0) return ns;
+    if (!has_data) return 3;
+    if (count < 0) return 4;
+    if (gmb_color_palette_register(name, rgb, count) == 0) return 4;
+    return 0;
+}
+
+static char* sap_custom_warn(const char* name, const char* reason)
+{
+    const char* nm = name ? name : "";
+    const char* rs = reason ? reason : "";
+    const char* pre = "[AVVISO] Impossibile registrare la palette custom '";
+    const char* mid = "': ";
+    size_t n = strlen(pre) + strlen(nm) + strlen(mid) + strlen(rs) + 1;
+    char* out = (char*)malloc(n);
+    if (!out) return NULL;
+    snprintf(out, n, "%s%s%s%s", pre, nm, mid, rs);
+    return out;
+}
+
+char* gmb_settingsabi_custom_palette_warning(const char* name, const unsigned char* rgb,
+                                             int count, int has_data)
+{
+    int st = gmb_settingsabi_register_palette_status(name, rgb, count, has_data);
+    if (st == 0) return NULL;
+    const char* nm = name ? name : "";
+    if (st == 4)
+    {
+        size_t rn = strlen(nm) + 64;
+        char* reason = (char*)malloc(rn);
+        if (!reason) return NULL;
+        snprintf(reason, rn, "Registrazione palette fallita: '%s'", nm);
+        char* out = sap_custom_warn(nm, reason);
+        free(reason);
+        return out;
+    }
+    const char* reason = st == 1 ? "Value cannot be null. (Parameter 'name')"
+                       : st == 2 ? "Il nome della palette non può essere vuoto. (Parameter 'name')"
+                                 : "Value cannot be null. (Parameter 'data')";
+    return sap_custom_warn(nm, reason);
+}
+
+char* gmb_settingsabi_palette_resolve_warning(int status, const char* name)
+{
+    if (status != 2 && status != 3) return NULL;
+    const char* nm = name ? name : "";
+    const char* fmt = status == 2
+        ? "[AVVISO] Impossibile registrare la palette inline '%s'. Verrà usata una palette di default."
+        : "[AVVISO] Palette '%s' non trovata. Verrà usata Console.";
+    size_t n = strlen(fmt) + strlen(nm) + 1;
+    char* out = (char*)malloc(n);
+    if (!out) return NULL;
+    snprintf(out, n, fmt, nm);
+    return out;
+}
+
 void gmb_settingsabi_free_strings(char** items, int count)
 {
     if (!items) return;
