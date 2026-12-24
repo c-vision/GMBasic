@@ -693,6 +693,26 @@ int gmb_fsabi_same_path(const char* a, const char* b)
 #endif
 }
 
+long long gmb_fsabi_read_slice(const char* path, long long start, long long count,
+                               unsigned char* out, int out_cap)
+{
+    if (!path || !*path || count <= 0 || !out || out_cap <= 0) return -1;
+    FILE* f = fopen(path, "rb");
+    if (!f) return -2;
+    if (start < 0) start = 0;
+    if (start > 0 && fseek(f, (long)start, SEEK_SET) != 0) { fclose(f); return -1; }
+    long long want = count < (long long)out_cap ? count : (long long)out_cap;
+    size_t got = 0;
+    while (got < (size_t)want)
+    {
+        size_t r = fread(out + got, 1, (size_t)want - got, f);
+        if (r == 0) break;
+        got += r;
+    }
+    fclose(f);
+    return (long long)got;
+}
+
 int gmb_fsabi_write_if_changed(const char* dst, const char* content, size_t len)
 {
     if (!dst || !*dst || (!content && len > 0)) return -1;

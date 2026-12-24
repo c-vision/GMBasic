@@ -2926,3 +2926,13 @@ formato `key | (modifiers << 16)` usato dallo store del dispatcher;
 bitwise managed. Originali in `deprecated/commonlib/app/EventDispatcher.cs` e
 `EventDispatcherNative.cs`. Verifica: `EventDispatcherCBackedTests` 1/1 (nuova verifica
 stessa key con modificatori diversi); build standard verdi.
+
+## commonlib/http/ — lettura fetta file di HttpRange nel runtime C
+
+`gmb_fsabi_read_slice` in `gmb_fs_abi.c` apre il file, cerca a `start` e legge fino a
+`count` nel buffer fornito; ritorna i byte letti (0..cap), -1 per argomenti/seek non
+validi, -2 se l'apertura fallisce. `FileSystemUtilsNative.ReadSlice` espone la P/Invoke;
+`HttpRange.ReadSlice` rimuove FileStream e il loop di lettura managed, mappando gli esiti
+in FileNotFoundException/IOException. Originali in `deprecated/commonlib/HttpRange.cs`
+e `FileSystemUtilsNative.cs`. Verifica: `HttpUtilsCBackedTests` 3/3 (nuovo test fette:
+inizio, fine, oltre EOF, count 0, file mancante); build standard verdi.

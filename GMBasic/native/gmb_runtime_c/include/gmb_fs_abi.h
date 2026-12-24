@@ -49,6 +49,10 @@ int       gmb_fsabi_path_is_rooted(const char* path);
 int       gmb_fsabi_relative_path(const char* relative_to, const char* path, char* out, size_t cap);
 int       gmb_fsabi_write_if_changed(const char* dst, const char* content, size_t len);
 int       gmb_fsabi_copy_if_newer(const char* src, const char* dst);
+/* Legge fino a count byte del file path partendo da start (I/O fetta HTTP Range).
+ * Ritorna byte letti (0..out_cap), -1 argomenti/seek invalidi, -2 apertura fallita. */
+long long gmb_fsabi_read_slice(const char* path, long long start, long long count,
+                               unsigned char* out, int out_cap);
 
 /* Copia albero/file top-level in dst solo se mancanti o più vecchi (stessa regola di
  * copy_if_newer). Ritorna stringa malloc con i path destinazione copiati separati da '\n'

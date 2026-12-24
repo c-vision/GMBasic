@@ -1,6 +1,6 @@
 // FILE: CommonLib.Http.HttpRange.cs
-// Range HTTP (RFC 9110 §14): il parse è delegato a gmb_http_parse_range del runtime C
-// condiviso (§0bis). ReadSlice resta I/O managed (nessuna logica di protocollo duplicata).
+// Range HTTP (RFC 9110 §14): parse e lettura della fetta delegati al runtime C
+// condiviso (`gmb_http_parse_range` / `gmb_fsabi_read_slice`, §0bis).
 
 using System;
 using System.IO;
@@ -36,23 +36,20 @@ public static class HttpRange
              : HttpRangeKind.None;
     }
 
-    /// <summary>Legge solo la fetta richiesta (nessuna copia del file intero in memoria).</summary>
+    /// <summary>Legge solo la fetta richiesta (I/O e clamp nel runtime C, nessuna copia del file intero).</summary>
     public static byte[] ReadSlice(string path, long start, long count)
     {
         if (count <= 0) return [];
-        var buffer = new byte[count];
-        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024);
-        if (start > 0) fs.Seek(start, SeekOrigin.Begin);
-        var read = 0;
-        while (read < buffer.Length)
+        var buffer = new byte[checked((int)count)];
+        var n = FileSystemUtilsNative.ReadSlice(path, start, count, buffer);
+        if (n < 0)
         {
-            var n = fs.Read(buffer, read, buffer.Length - read);
-            if (n <= 0) break;
-            read += n;
+            if (n == -2) throw new FileNotFoundException($"Could not find file '{path}'.", path);
+            throw new IOException($"Impossibile leggere la fetta del file: {path}");
         }
-        if (read == buffer.Length) return buffer;
-        var trimmed = new byte[read];
-        Array.Copy(buffer, trimmed, read);
+        if (n == buffer.Length) return buffer;
+        var trimmed = new byte[checked((int)n)];
+        Array.Copy(buffer, trimmed, trimmed.Length);
         return trimmed;
     }
 }

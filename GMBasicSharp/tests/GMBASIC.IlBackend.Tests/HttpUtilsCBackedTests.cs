@@ -36,6 +36,19 @@ public class HttpUtilsCBackedTests
             CommonLib.Http.HttpRange.Parse("", 1000, out _, out _));
         Assert.Equal(CommonLib.Http.HttpRangeKind.None,
             CommonLib.Http.HttpRange.Parse("bytes=0-10", 0, out _, out _));
+
+        var tmp = Path.Combine(Path.GetTempPath(), "gmb_range_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            File.WriteAllBytes(tmp, [0, 1, 2, 3, 4, 5, 6]);
+            Assert.Equal(new byte[] { 2, 3, 4 }, CommonLib.Http.HttpRange.ReadSlice(tmp, 2, 3));
+            Assert.Equal(new byte[] { 5, 6 }, CommonLib.Http.HttpRange.ReadSlice(tmp, 5, 10));
+            Assert.Empty(CommonLib.Http.HttpRange.ReadSlice(tmp, 99, 3));
+            Assert.Empty(CommonLib.Http.HttpRange.ReadSlice(tmp, 0, 0));
+            Assert.Throws<FileNotFoundException>(() =>
+                CommonLib.Http.HttpRange.ReadSlice(tmp + ".missing", 0, 3));
+        }
+        finally { try { File.Delete(tmp); } catch { } }
     }
 
     [Fact]
