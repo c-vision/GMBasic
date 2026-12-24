@@ -137,6 +137,15 @@ public class TuiPrimitivesCBackedTests
     }
 
     [Fact]
+    public void TuiWidgetPainter_StatusBar_Sul_C()
+    {
+        using var buf = new ScreenBuffer(20, 3);
+        Assert.False(TuiWidgetPainter.DrawStatusBar(buf, 0, 2, 0, "x"));
+        Assert.True(TuiWidgetPainter.DrawStatusBar(buf, 0, 2, 20, "status"));
+        Assert.True(TuiWidgetPainter.DrawStatusBar(buf, 0, 2, 20, null!));
+    }
+
+    [Fact]
     public void MouseAction_InkeyCode_Sul_C()
     {
         foreach (var kind in Enum.GetValues<MouseActionKind>())

@@ -88,10 +88,10 @@ public static class ConsoleRenderer
         {
             if (!visible)
             {
-                Console.Write("\x1b[?25l");
+                Console.Write(Ansi.CursorHide);
                 return;
             }
-            Console.Write("\x1b[?25h");
+            Console.Write(Ansi.CursorShow);
             Console.SetCursorPosition(Math.Max(0, x), Math.Max(0, y));
         }
         catch { }

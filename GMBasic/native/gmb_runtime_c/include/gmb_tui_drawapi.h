@@ -83,6 +83,10 @@ int gmb_tui_draw_control(gmb_screen_buffer_t* buf, const gmb_draw_req_t* req);
 /* Come sopra, ma con buffer opaco (handle IntPtr lato C#). */
 int gmb_tui_draw_control_h(void* buf, const gmb_draw_req_t* req);
 
+/* Disegna una statusbar a una riga nel buffer (GMB_DK_STATUSBAR). Ritorna 1 se
+ * disegnata, 0 se buffer/width non validi. */
+int gmb_tui_draw_statusbar(gmb_screen_buffer_t* buf, int x, int y, int width, const char* text);
+
 #ifdef __cplusplus
 }
 #endif

@@ -74,14 +74,7 @@ public static class TuiClipper
 /// <summary>Disegno di widget singoli sul buffer tramite il runtime C (gmb_tui_draw_control).</summary>
 public static class TuiWidgetPainter
 {
-    /// <summary>STATUSBAR TUI su una riga del buffer (kind GMB_DK_STATUSBAR = 15).</summary>
+    /// <summary>STATUSBAR TUI su una riga del buffer (costruzione richiesta e disegno nel C).</summary>
     public static bool DrawStatusBar(ScreenBuffer buf, int x, int y, int width, string text)
-    {
-        if (buf.Handle == IntPtr.Zero || width <= 0) return false;
-        var r = new NativeControlDraw.Req
-        {
-            Kind = 15, X = x, Y = y, W = width, H = 1, Text = text ?? ""
-        };
-        return NativeControlDraw.gmb_tui_draw_control(buf.Handle, ref r) != 0;
-    }
+        => NativeControlDraw.gmb_tui_draw_statusbar(buf.Handle, x, y, width, text ?? "") != 0;
 }

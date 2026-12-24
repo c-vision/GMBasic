@@ -28,6 +28,10 @@ public static class NativeControlDraw
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern int gmb_tui_draw_control(IntPtr buf, ref Req req);
 
+    [DllImport(Lib, EntryPoint = "gmb_tui_draw_statusbar", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int gmb_tui_draw_statusbar(IntPtr buf, int x, int y, int width,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? text);
+
     // ---- RichText / Paragraph (gmb_tui_richtext.c) ----
     // gmb_cell_color_t = { uint8 r,g,b; bool is_default; } → Pack 1.
     [StructLayout(LayoutKind.Sequential, Pack = 1)]

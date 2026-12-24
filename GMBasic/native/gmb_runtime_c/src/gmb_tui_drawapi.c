@@ -437,6 +437,17 @@ static int dk_draw(gmb_screen_buffer_t* buf, const gmb_draw_req_t* r)
     }
 }
 
+int gmb_tui_draw_statusbar(gmb_screen_buffer_t* buf, int x, int y, int width, const char* text)
+{
+    if (!buf || width <= 0) return 0;
+    gmb_draw_req_t r;
+    memset(&r, 0, sizeof r);
+    r.kind = GMB_DK_STATUSBAR;
+    r.x = x; r.y = y; r.w = width; r.h = 1;
+    r.text = text ? text : "";
+    return gmb_tui_draw_control(buf, &r);
+}
+
 int gmb_tui_draw_control(gmb_screen_buffer_t* buf, const gmb_draw_req_t* req)
 {
     return dk_draw(buf, req);

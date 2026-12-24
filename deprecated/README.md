@@ -2955,3 +2955,14 @@ un solo wrapper `ClipperWmNative.RenderWm` (rimosso `ControlStyle.SetTheme` sepa
 `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`.
 Verifica: `TuiWindowManagerCBackedTests` 18/18 + `ControlStyleCBackedTests` 3/3; build
 standard verdi.
+
+## commonlib/tui/ — statusbar TUI e costanti cursore di ConsoleRenderer
+
+`gmb_tui_draw_statusbar` in `gmb_tui_drawapi.c` costruisce la richiesta
+`GMB_DK_STATUSBAR` (kind/rect/text) e disegna nel buffer; `TuiWidgetPainter.DrawStatusBar`
+usa il wrapper `NativeControlDraw.gmb_tui_draw_statusbar` senza costruire `Req` né
+controlli width/handle managed. `ConsoleRenderer.PositionCursor` usa le costanti
+`Ansi.CursorHide/CursorShow` (rimossi gli escape letterali). Originali in
+`deprecated/commonlib/tui/NativeControlDraw.cs`, `TuiClipperState.cs` e `ConsoleRenderer.cs`.
+Verifica: `TuiPrimitivesCBackedTests` 23/23 (nuovo test statusbar) + `ConsoleRendererCBackedTests`
+2/2; build standard verdi.
