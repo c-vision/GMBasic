@@ -35,6 +35,14 @@ int gmb_libs_import_legacy(const char* rid, const char* fileName, const char* de
                            char* out_tried, size_t tried_cap);
 void gmb_libs_free(void* p);
 
+/* Percorso in cache di un file del manifest: <libsCacheRoot>/<rid>/<name>, con '/'
+ * normalizzato al separatore di piattaforma. Ritorna 1 se scritto, 0 altrimenti. */
+int gmb_libs_cache_path(const char* rid, const char* name, char* out, size_t cap);
+
+/* Stato di un file di cache: 0 Cached (esiste e sha combacia), 1 Missing (non esiste),
+ * 2 BadSha (esiste ma sha diverso), -1 percorso invalido. */
+int gmb_libs_file_status(const char* path, const char* sha256);
+
 #ifdef __cplusplus
 }
 #endif

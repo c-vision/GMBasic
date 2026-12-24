@@ -3008,3 +3008,16 @@ tentativi è unito nel C con ` · `. `LibsResolver.LegacyDirs` e `EnsureOneAsync
 `deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`. Verifica:
 `LibsResolverCBackedTests` 4/4 (nuovo test LegacyDirs + import con fallback tessdata e non
 trovato); build standard verdi.
+
+## commonlib/libs/ e commonlib/paths/ — percorso cache e stato file nel runtime C
+
+`gmb_paths_host_libs_cache_dir_for` in `gmb_paths_host_abi.c` compone `<libsCacheRoot>/<rid>`
+ed è usato da `GmbiPaths.LibsCacheDir` e `LibsResolver.CacheDir`; `gmb_libs_cache_path` in
+`gmb_libs_abi.c` compone `<cache>/<rid>/<name>` normalizzando i separatori;
+`gmb_libs_file_status` verifica esistenza e sha256 (0 Cached / 1 Missing / 2 BadSha / -1
+invalido). `LibsResolverNative.CachePath/FileStatus` espongono le P/Invoke e
+`LibsResolver.Status`/`CachePath` rimuovono `Path.Combine`, `name.Replace`, `FileExists` e
+`VerifySha256` managed. Originali in `deprecated/commonlib/paths/GmbiPaths.cs`,
+`GmbiPathsNative.cs` e `deprecated/commonlib/libs/LibsResolver.cs`, `LibsResolverNative.cs`.
+Verifica: `LibsResolverCBackedTests` 5/5 (nuovo test CacheDir/CachePath e stati
+Cached/Missing/BadSha); build standard verdi.

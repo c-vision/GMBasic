@@ -518,6 +518,16 @@ int gmb_paths_host_libs_dir(char* out, size_t cap)
     return 1;
 }
 
+int gmb_paths_host_libs_cache_dir_for(const char* rid, char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    char root[4096];
+    gmb_paths_libs_cache_dir(root, sizeof(root));
+    hp_join(root, rid ? rid : "", out, cap);
+    return out[0] ? 1 : 0;
+}
+
 int gmb_paths_host_abi_dir(char* out, size_t cap)
 {
     if (!out || !cap) return 0;

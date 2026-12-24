@@ -58,7 +58,7 @@ public static class GmbiPaths
     public static string BrainsExportsDir { get { Init(); return GmbiPathsNative.BrainsExportsDir(); } }
     public static string LibsDir { get { Init(); return GmbiPathsNative.LibsDir(); } }
     public static string LibsCacheRoot { get { Init(); return GmbiPathsNative.LibsCacheRoot(); } }
-    public static string LibsCacheDir(string rid) => Path.Combine(LibsCacheRoot, rid);
+    public static string LibsCacheDir(string rid) { Init(); return GmbiPathsNative.LibsCacheDirFor(rid); }
     public static string PackagesDir { get { Init(); return GmbiPathsNative.PackagesDir(); } }
     public static string? AbiDir { get { Init(); return GmbiPathsNative.AbiDir(); } }
     public static string RepoLibsDir { get { Init(); return GmbiPathsNative.RepoLibsDir(RepoRoot); } }

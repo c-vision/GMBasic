@@ -115,6 +115,47 @@ public class LibsResolverCBackedTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Fact]
+    public void CachePath_E_Stato_File_Sul_C()
+    {
+        var root = Tmp();
+        try
+        {
+            var rid = "rid-" + Guid.NewGuid().ToString("N");
+            var expectedDir = Path.Combine(LibsResolver.CacheRoot, rid);
+            Assert.Equal(expectedDir, LibsResolver.CacheDir(rid));
+            Assert.Equal(expectedDir, GmbiPaths.LibsCacheDir(rid));
+
+            var name = "sub/file-" + Guid.NewGuid().ToString("N") + ".bin";
+            var nativeType = typeof(LibsResolver).Assembly.GetType("CommonLib.LibsResolverNative")!;
+            var cachePath = nativeType.GetMethod("CachePath",
+                BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+            var got = (string?)cachePath.Invoke(null, new object[] { rid, name });
+            Assert.Equal(Path.Combine(expectedDir, "sub", Path.GetFileName(name)), got);
+
+            var fileStatus = nativeType.GetMethod("FileStatus",
+                BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+            var file = Path.Combine(root, "status.bin");
+            Assert.Equal(1, (int)fileStatus.Invoke(null, new object?[] { file, null })!);
+            File.WriteAllText(file, "abc");
+            Assert.Equal(0, (int)fileStatus.Invoke(null,
+                new object?[] { file, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" })!);
+            Assert.Equal(2, (int)fileStatus.Invoke(null, new object?[] { file, "0000" })!);
+
+            var manifest = new LibsManifest("test", null, new Dictionary<string, LibsRid>
+            {
+                [rid] = new LibsRid(null, new Dictionary<string, LibsManifestFile>
+                {
+                    [name] = new LibsManifestFile("dev", null, null, 10),
+                }),
+            });
+            var states = LibsResolver.Status(manifest, rid);
+            Assert.Single(states);
+            Assert.Equal(LibsFileStatus.Missing, states[0].Status);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     private static void WriteEntry(ZipArchive zip, string name, string content)
     {
         var e = zip.CreateEntry(name);

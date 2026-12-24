@@ -46,6 +46,16 @@ internal static class LibsResolverNative
     [DllImport(Lib, EntryPoint = "gmb_libs_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void Free(IntPtr p);
 
+    [DllImport(Lib, EntryPoint = "gmb_libs_cache_path", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CachePathRaw(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string rid,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string name,
+        [Out] byte[] outBuf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_libs_file_status", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int FileStatusRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? sha256);
+
     private static string ReadZ(byte[] buf)
     {
         var len = Array.IndexOf(buf, (byte)0);
@@ -74,4 +84,13 @@ internal static class LibsResolverNative
             src, (nuint)src.Length, tried, (nuint)tried.Length);
         return (rc, ReadZ(src), ReadZ(tried));
     }
+
+    internal static string? CachePath(string rid, string name)
+    {
+        var buf = new byte[4096];
+        return CachePathRaw(rid, name, buf, (nuint)buf.Length) != 0 ? ReadZ(buf) : null;
+    }
+
+    internal static int FileStatus(string path, string? sha256)
+        => FileStatusRaw(path, sha256);
 }

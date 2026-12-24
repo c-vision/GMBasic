@@ -142,7 +142,7 @@ public static class LibsResolver
     public static string CacheRoot => GmbiPaths.LibsCacheRoot;
 
     /// <summary>Cartella della cache per il RID: `<cache>/<rid>/` (piatta, nomi di file reali).</summary>
-    public static string CacheDir(string rid) => Path.Combine(CacheRoot, rid);
+    public static string CacheDir(string rid) => GmbiPaths.LibsCacheDir(rid);
 
     /// <summary>RID della macchina corrente: delega a GmbBoot (C `gmb_rid`).</summary>
     public static string Rid() => GmbBoot.Rid();
@@ -201,18 +201,21 @@ public static class LibsResolver
     }
 
     // ── stato ───────────────────────────────────────────────────────────────────────────────
-    /// <summary>Stato dei file del manifest rispetto alla cache (sha verificato).</summary>
+    /// <summary>Stato dei file del manifest rispetto alla cache (sha verificato nel C).</summary>
     public static IReadOnlyList<LibsFileState> Status(LibsManifest m, string rid)
     {
         var list = new List<LibsFileState>();
         if (m.Rids is null || !m.Rids.TryGetValue(rid, out var r) || r.Files is null) return list;
-        var dir = CacheDir(rid);
         foreach (var (name, f) in r.Files.OrderBy(k => k.Key, StringComparer.Ordinal))
         {
-            var path = Path.Combine(dir, name.Replace('/', Path.DirectorySeparatorChar));
-            var st = !FileSystemUtilsNative.FileExists(path) ? LibsFileStatus.Missing
-                   : ArchiveFetcher.VerifySha256(path, f.Sha256) ? LibsFileStatus.Cached
-                   : LibsFileStatus.BadSha;
+            var path = CachePath(rid, name);
+            var st = LibsResolverNative.FileStatus(path, f.Sha256) switch
+            {
+                0 => LibsFileStatus.Cached,
+                1 => LibsFileStatus.Missing,
+                2 => LibsFileStatus.BadSha,
+                _ => throw new IOException($"Stato cache non valido per '{path}'"),
+            };
             list.Add(new LibsFileState(name, f.Group, st, f.Size));
         }
         return list;
@@ -287,7 +290,8 @@ public static class LibsResolver
     }
 
     private static string CachePath(string rid, string name)
-        => Path.Combine(CacheDir(rid), name.Replace('/', Path.DirectorySeparatorChar));
+        => LibsResolverNative.CachePath(rid, name)
+           ?? throw new InvalidOperationException($"Percorso cache libreria non calcolabile: {rid}/{name}");
 
     private static void EnsureDir(string dir)
     {

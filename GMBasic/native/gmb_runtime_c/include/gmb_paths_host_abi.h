@@ -31,6 +31,8 @@ int  gmb_paths_host_packages_dir(char* out, size_t cap);
 int  gmb_paths_host_local_packages_dir(const char* app_base, char* out, size_t cap);
 int  gmb_paths_host_packages_search(char* out, size_t cap);
 int  gmb_paths_host_libs_dir(char* out, size_t cap);
+/* Cache del RID: <libsCacheRoot>/<rid> (stessa regola di GmbiPaths.LibsCacheDir). */
+int  gmb_paths_host_libs_cache_dir_for(const char* rid, char* out, size_t cap);
 int  gmb_paths_host_abi_dir(char* out, size_t cap);
 int  gmb_paths_host_component_dir(const char* comp, const char* rid, char* out, size_t cap);
 int  gmb_paths_host_expand(const char* path, char* out, size_t cap);

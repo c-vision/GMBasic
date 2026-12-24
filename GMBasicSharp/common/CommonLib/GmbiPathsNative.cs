@@ -94,6 +94,10 @@ internal static class GmbiPathsNative
     [DllImport(Lib, EntryPoint = "gmb_paths_host_libs_dir", CallingConvention = CallingConvention.Cdecl)]
     private static extern int HostLibsDir(byte[] buf, nuint cap);
 
+    [DllImport(Lib, EntryPoint = "gmb_paths_host_libs_cache_dir_for", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int HostLibsCacheDirFor([MarshalAs(UnmanagedType.LPUTF8Str)] string rid,
+        byte[] buf, nuint cap);
+
     [DllImport(Lib, EntryPoint = "gmb_paths_host_abi_dir", CallingConvention = CallingConvention.Cdecl)]
     private static extern int HostAbiDir(byte[] buf, nuint cap);
 
@@ -222,6 +226,7 @@ internal static class GmbiPathsNative
     internal static string RecursiveMasDir() => Read((b, c) => { P_recursivemas_dir(b, c); return 0; });
 
     internal static string LibsDir() => Read((b, c) => { HostLibsDir(b, c); return 0; });
+    internal static string LibsCacheDirFor(string rid) => Read((b, c) => { HostLibsCacheDirFor(rid, b, c); return 0; });
     internal static string PackagesDir() => Read((b, c) => { HostPackagesDir(b, c); return 0; });
     internal static string LocalPackagesDir() => Read((b, c) => { HostLocalPackagesDir(AppBase, b, c); return 0; });
     internal static string PackagesSearchRaw() => Read((b, c) => { HostPackagesSearch(b, c); return 0; }, 8192);

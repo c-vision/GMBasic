@@ -3,6 +3,7 @@
  * ============================================================================ */
 #include "gmb_libs_abi.h"
 #include "gmb_compress.h"
+#include "gmb_archive.h"
 #include "gmb_fs_abi.h"
 #include "gmb_paths_host_abi.h"
 #include "gmb_runtime.h"
@@ -290,3 +291,40 @@ int gmb_libs_import_legacy(const char* rid, const char* fileName, const char* de
 }
 
 void gmb_libs_free(void* p) { free(p); }
+
+/* ── Percorso cache e stato file (LibsResolver.CachePath/Status) ───────────────────────── */
+static void libs_normalize_rel(const char* in, char* out, size_t cap)
+{
+    if (!out || cap == 0) return;
+    size_t o = 0;
+    for (const char* p = in ? in : ""; *p && o + 1 < cap; p++)
+    {
+        char c = *p;
+#if defined(_WIN32) || defined(_WIN64)
+        if (c == '/') c = '\\';
+#endif
+        out[o++] = c;
+    }
+    out[o] = '\0';
+}
+
+int gmb_libs_cache_path(const char* rid, const char* name, char* out, size_t cap)
+{
+    if (out && cap > 0) out[0] = '\0';
+    if (!rid || !*rid || !name || !*name || !out || cap == 0) return 0;
+    char dir[4096];
+    if (!gmb_paths_host_libs_cache_dir_for(rid, dir, sizeof(dir)) || !dir[0]) return 0;
+    char rel[4096];
+    libs_normalize_rel(name, rel, sizeof(rel));
+    char joined[8192];
+    snprintf(joined, sizeof(joined), "%s\n%s", dir, rel);
+    gmb_fsabi_path_combine_joined(joined, out, cap);
+    return out[0] ? 1 : 0;
+}
+
+int gmb_libs_file_status(const char* path, const char* sha256)
+{
+    if (!path || !*path) return -1;
+    if (!gmb_fsabi_file_exists(path)) return 1;
+    return gmb_archive_verify_sha256(path, sha256) ? 0 : 2;
+}
