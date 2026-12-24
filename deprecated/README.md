@@ -3095,3 +3095,16 @@ e `SessionStoreNative.cs`. Verifica: `SessionStoreCBackedTests` 4/4 (nuovo test 
 `deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`. Verifica:
 `FileSystemUtilsCBackedTests` 6/6 (nuovo test directory/file temporanei); build standard
 verdi.
+
+## commonlib/fs/ — enumerazione directory nel runtime C
+
+`gmb_fsabi_list_dir` / `gmb_fsabi_free_list` in `gmb_fs_abi.c` elencano file, directory o
+entrambe le voci, con pattern glob (`*`/`?`, pattern nullo/vuoto = tutte) e supporto
+ricorsivo (senza seguire symlink nelle sottodirectory). `FileSystemUtilsNative.ListDir`
+espone la P/Invoke; `FileSystemUtils.CoreGetFiles`, `CoreGetDirectories`,
+`CoreEnumerateFileSystemEntries` e i `CoreGetFilesWhere` rimuovono
+`Directory.EnumerateFiles`/`GetFiles`/`GetDirectories`/`EnumerateFileSystemEntries`
+managed, mantenendo il filtro predicato e la deduplica dei pattern in C#. Originali in
+`deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`. Verifica:
+`FileSystemUtilsCBackedTests` 7/7 (nuovo test enumerazione, pattern, ricorsione,
+multi-pattern distinct e directory assente); build standard verdi.

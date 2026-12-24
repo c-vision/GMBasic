@@ -1,5 +1,6 @@
 // FILE: tests/GMBASIC.IlBackend.Tests/FileSystemUtilsCBackedTests.cs
 // Verifica FileSystemUtils sul runtime C condiviso (gmb_fsabi_*).
+using System.Linq;
 using CommonLib;
 using Xunit;
 
@@ -172,6 +173,46 @@ public class FileSystemUtilsCBackedTests
         {
             try { File.Delete(file); } catch { }
         }
+    }
+
+    [Fact]
+    public void Directory_Enumeration_Sul_C()
+    {
+        var root = Tmp();
+        try
+        {
+            var sub = Path.Combine(root, "sub");
+            var deep = Path.Combine(sub, "deep");
+            Directory.CreateDirectory(deep);
+            File.WriteAllText(Path.Combine(root, "a.txt"), "a");
+            File.WriteAllText(Path.Combine(root, "b.log"), "b");
+            File.WriteAllText(Path.Combine(sub, "d.txt"), "d");
+            File.WriteAllText(Path.Combine(deep, "e.txt"), "e");
+
+            static string[] Names(IEnumerable<string> paths)
+                => paths.Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToArray()!;
+
+            Assert.Equal(["a.txt", "b.log"], Names(FileSystemUtils.CoreGetFiles(root)));
+            Assert.Equal(["a.txt"], Names(FileSystemUtils.CoreGetFiles(root, "*.txt")));
+            Assert.Equal(["a.txt", "d.txt", "e.txt"],
+                Names(FileSystemUtils.CoreGetFiles(root, "*.txt", SearchOption.AllDirectories)));
+            Assert.Equal(["sub"], Names(FileSystemUtils.CoreGetDirectories(root)));
+            Assert.Equal(["deep", "sub"],
+                Names(FileSystemUtils.CoreGetDirectories(root, SearchOption.AllDirectories)));
+            Assert.Equal(["a.txt", "b.log", "sub"],
+                Names(FileSystemUtils.CoreEnumerateFileSystemEntries(root)));
+
+            var distinct = FileSystemUtils.CoreGetFilesWhere(new DirectoryInfo(root),
+                ["*.txt", "*.txt"], SearchOption.AllDirectories, f => true);
+            Assert.Equal(3, distinct.Length);
+            var where = FileSystemUtils.CoreGetFilesWhere(new DirectoryInfo(root),
+                ["*.txt", "*.log"], SearchOption.AllDirectories, f => f.Name == "d.txt");
+            Assert.Equal(["d.txt"], where.Select(f => f.Name).ToArray());
+            Assert.Empty(FileSystemUtils.CoreGetFiles(Path.Combine(root, "missing")));
+            Assert.Empty(FileSystemUtils.CoreGetDirectories(Path.Combine(root, "missing")));
+            Assert.Empty(FileSystemUtils.CoreGetFilesWhere(new DirectoryInfo(root), "*.log", f => f.Name == "a.txt"));
+        }
+        finally { Directory.Delete(root, true); }
     }
 
     [Fact]

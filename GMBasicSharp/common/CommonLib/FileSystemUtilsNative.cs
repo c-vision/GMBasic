@@ -119,6 +119,12 @@ internal static class FileSystemUtilsNative
     internal static int CreateEmptyFile(string path) => p_create_empty_file(path);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_same_path", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_same_path([MarshalAs(UnmanagedType.LPUTF8Str)] string a, [MarshalAs(UnmanagedType.LPUTF8Str)] string b);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_list_dir", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_list_dir([MarshalAs(UnmanagedType.LPUTF8Str)] string dir,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? pattern, int kind, int recursive,
+        out IntPtr items, out int count);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_free_list", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_free_list(IntPtr items, int count);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_trim_trailing_seps", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_trim_trailing_seps([MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte[] buf, nuint cap);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_path_dirname", CallingConvention = CallingConvention.Cdecl)]
@@ -168,6 +174,27 @@ internal static class FileSystemUtilsNative
     [DllImport(Lib, EntryPoint = "gmb_fsabi_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void p_fsabi_free(IntPtr p);
     internal static bool SamePath(string a, string b) => p_same_path(a, b) != 0;
+    internal static string[] ListDir(string directoryPath, string? searchPattern, int kind, bool recursive)
+    {
+        var rc = p_list_dir(directoryPath, searchPattern, kind, recursive ? 1 : 0,
+            out var items, out var count);
+        if (rc == 0 || items == IntPtr.Zero || count <= 0)
+        {
+            if (items != IntPtr.Zero) p_free_list(items, count > 0 ? count : 0);
+            return [];
+        }
+        try
+        {
+            var result = new string[count];
+            for (var i = 0; i < count; i++)
+            {
+                var p = Marshal.ReadIntPtr(items, i * IntPtr.Size);
+                result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+            }
+            return result;
+        }
+        finally { p_free_list(items, count); }
+    }
     internal static string TrimTrailingSeps(string? path) => Read((b, c) => p_trim_trailing_seps(path ?? "", b, c));
     internal static string PathDirName(string? path) => Read((b, c) => p_path_dirname(path ?? "", b, c));
     internal static int ParentOfFileDir(string? path, out string parent)

@@ -688,6 +688,116 @@ int gmb_fsabi_path_join(const char* a, const char* b, char* out, size_t cap)
     return gmb_fsabi_path_combine_joined(joined, out, cap);
 }
 
+static int fs_glob_match(const char* name, const char* pat)
+{
+    while (*pat)
+    {
+        if (*pat == '*')
+        {
+            while (*pat == '*') pat++;
+            if (!*pat) return 1;
+            while (*name)
+            {
+                if (fs_glob_match(name, pat)) return 1;
+                name++;
+            }
+            return 0;
+        }
+        if (!*name) return 0;
+        if (*pat != '?')
+        {
+#if defined(_WIN32) || defined(_WIN64)
+            char a = *pat, b = *name;
+            if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
+            if (b >= 'A' && b <= 'Z') b = (char)(b + 32);
+            if (a != b) return 0;
+#else
+            if (*pat != *name) return 0;
+#endif
+        }
+        pat++;
+        name++;
+    }
+    return *name == '\0';
+}
+
+typedef struct { char** items; int count; int cap; int ok; } fs_list_t;
+
+static void fs_list_add(fs_list_t* l, const char* path)
+{
+    if (!l || !l->ok) return;
+    if (l->count >= l->cap)
+    {
+        int nc = l->cap ? l->cap * 2 : 16;
+        char** ni = (char**)realloc(l->items, (size_t)nc * sizeof(char*));
+        if (!ni) { l->ok = 0; return; }
+        l->items = ni;
+        l->cap = nc;
+    }
+    char* copy = strdup(path);
+    if (!copy) { l->ok = 0; return; }
+    l->items[l->count++] = copy;
+}
+
+static void fs_list_walk(const char* dir, const char* pattern, int kind, int recursive, fs_list_t* out)
+{
+    DIR* d = opendir(dir);
+    if (!d) return;
+    struct dirent* e;
+    while ((e = readdir(d)) != NULL)
+    {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char full[4096];
+        fs_join(dir, e->d_name, full, sizeof(full));
+        struct stat st;
+        if (stat(full, &st) != 0) continue;
+        int is_dir = S_ISDIR(st.st_mode) ? 1 : 0;
+        int is_file = S_ISREG(st.st_mode) ? 1 : 0;
+        int want = (kind == 0 && is_file) || (kind == 1 && is_dir) || (kind == 2 && (is_file || is_dir));
+        if (want && fs_glob_match(e->d_name, pattern)) fs_list_add(out, full);
+        if (recursive && is_dir)
+        {
+            struct stat lst;
+            int is_link = lstat(full, &lst) == 0 && S_ISLNK(lst.st_mode);
+            if (!is_link) fs_list_walk(full, pattern, kind, recursive, out);
+        }
+        if (!out->ok) break;
+    }
+    closedir(d);
+}
+
+int gmb_fsabi_list_dir(const char* dir, const char* pattern, int kind, int recursive,
+                       char*** out_items, int* out_count)
+{
+    if (out_items) *out_items = NULL;
+    if (out_count) *out_count = 0;
+    if (!dir || !*dir || !out_items || !out_count || kind < 0 || kind > 2) return 0;
+    fs_list_t l;
+    memset(&l, 0, sizeof(l));
+    l.ok = 1;
+    const char* pat = (pattern && *pattern) ? pattern : "*";
+    fs_list_walk(dir, pat, kind, recursive != 0, &l);
+    if (!l.ok)
+    {
+        if (l.items)
+        {
+            for (int i = 0; i < l.count; i++) free(l.items[i]);
+            free(l.items);
+        }
+        return 0;
+    }
+    *out_items = l.items;
+    *out_count = l.count;
+    return 1;
+}
+
+void gmb_fsabi_free_list(char** items, int count)
+{
+    if (!items) return;
+    for (int i = 0; i < count; i++) free(items[i]);
+    free(items);
+}
+
 int gmb_fsabi_same_path(const char* a, const char* b)
 {
     if (!a || !b) return 0;

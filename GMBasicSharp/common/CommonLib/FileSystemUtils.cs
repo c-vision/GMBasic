@@ -336,6 +336,23 @@ public static class FileSystemUtils
     // SEZIONE 6: Ricerca e Filtraggio File
     // ========================================================================
 
+    private const int ListKindFiles = 0;
+    private const int ListKindDirs = 1;
+    private const int ListKindEntries = 2;
+
+    private static FileInfo[] CoreGetFilesWhereCore(DirectoryInfo directory, string? searchPattern,
+        SearchOption searchOption, Func<FileInfo, bool> predicate)
+    {
+        if (!FileSystemUtilsNative.DirExists(directory.FullName))
+            throw new DirectoryNotFoundException($"Directory non trovata: {directory.FullName}");
+        return FileSystemUtilsNative
+            .ListDir(directory.FullName, searchPattern, ListKindFiles,
+                searchOption == SearchOption.AllDirectories)
+            .Select(path => new FileInfo(path))
+            .Where(predicate)
+            .ToArray();
+    }
+
     /// <summary>
     /// Returns all files in a directory that match the given predicate.
     /// </summary>
@@ -343,13 +360,7 @@ public static class FileSystemUtils
     /// <param name="predicate">A function to test each file for inclusion.</param>
     /// <returns>An array of <see cref="FileInfo"/> objects matching the predicate.</returns>
     public static FileInfo[] CoreGetFilesWhere(DirectoryInfo directory, Func<FileInfo, bool> predicate)
-    {
-        return Directory
-            .EnumerateFiles(directory.FullName)
-            .Select(path => new FileInfo(path))
-            .Where(predicate)
-            .ToArray();
-    }
+        => CoreGetFilesWhereCore(directory, null, SearchOption.TopDirectoryOnly, predicate);
 
     /// <summary>
     /// Returns all files matching a search pattern and predicate in a directory.
@@ -360,13 +371,7 @@ public static class FileSystemUtils
     /// <returns>An array of <see cref="FileInfo"/> objects matching the pattern and predicate.</returns>
     public static FileInfo[] CoreGetFilesWhere(DirectoryInfo directory, string searchPattern,
         Func<FileInfo, bool> predicate)
-    {
-        return Directory
-            .EnumerateFiles(directory.FullName, searchPattern)
-            .Select(path => new FileInfo(path))
-            .Where(predicate)
-            .ToArray();
-    }
+        => CoreGetFilesWhereCore(directory, searchPattern, SearchOption.TopDirectoryOnly, predicate);
 
     /// <summary>
     /// Returns all files matching a search pattern and predicate in a directory, with a search option.
@@ -378,13 +383,7 @@ public static class FileSystemUtils
     /// <returns>An array of <see cref="FileInfo"/> objects matching the criteria.</returns>
     public static FileInfo[] CoreGetFilesWhere(DirectoryInfo directory, string searchPattern, SearchOption searchOption,
         Func<FileInfo, bool> predicate)
-    {
-        return Directory
-            .EnumerateFiles(directory.FullName, searchPattern, searchOption)
-            .Select(path => new FileInfo(path))
-            .Where(predicate)
-            .ToArray();
-    }
+        => CoreGetFilesWhereCore(directory, searchPattern, searchOption, predicate);
 
     /// <summary>
     /// Returns all files matching any of the given search patterns and predicate in a directory,
@@ -398,11 +397,21 @@ public static class FileSystemUtils
     public static FileInfo[] CoreGetFilesWhere(DirectoryInfo directory, string[] searchPatterns,
         SearchOption searchOption, Func<FileInfo, bool> predicate)
     {
-        return searchPatterns
-            .SelectMany(pattern => directory.GetFiles(pattern, searchOption))
-            .Distinct()
-            .Where(predicate)
-            .ToArray();
+        if (!FileSystemUtilsNative.DirExists(directory.FullName))
+            throw new DirectoryNotFoundException($"Directory non trovata: {directory.FullName}");
+        var result = new List<FileInfo>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var pattern in searchPatterns)
+        {
+            foreach (var path in FileSystemUtilsNative.ListDir(directory.FullName, pattern,
+                         ListKindFiles, searchOption == SearchOption.AllDirectories))
+            {
+                if (!seen.Add(path)) continue;
+                var info = new FileInfo(path);
+                if (predicate(info)) result.Add(info);
+            }
+        }
+        return result.ToArray();
     }
 
     // ========================================================================
@@ -635,7 +644,7 @@ public static class FileSystemUtils
     /// <param name="directoryPath">The directory to search.</param>
     /// <returns>A string array of file paths, or an empty array if the directory does not exist.</returns>
     public static string[] CoreGetFiles(string directoryPath) => 
-        !FileSystemUtilsNative.DirExists(directoryPath) ? [] : Directory.GetFiles(directoryPath);
+        FileSystemUtilsNative.ListDir(directoryPath, null, ListKindFiles, recursive: false);
 
     /// <summary>
     /// Returns the names of all files matching a search pattern in the specified directory.
@@ -646,7 +655,8 @@ public static class FileSystemUtils
     /// <returns>A string array of matching file paths, or an empty array if the directory does not exist.</returns>
     public static string[] CoreGetFiles(string directoryPath, string searchPattern, 
         SearchOption searchOption = SearchOption.TopDirectoryOnly) => 
-        !FileSystemUtilsNative.DirExists(directoryPath) ? [] : Directory.GetFiles(directoryPath, searchPattern, searchOption);
+        FileSystemUtilsNative.ListDir(directoryPath, searchPattern, ListKindFiles,
+            searchOption == SearchOption.AllDirectories);
 
     /// <summary>
     /// Returns the names of all subdirectories in the specified directory.
@@ -655,7 +665,8 @@ public static class FileSystemUtils
     /// <param name="searchOption">Specifies whether to search only the top directory or all subdirectories.</param>
     /// <returns>A string array of directory paths, or an empty array if the directory does not exist.</returns>
     public static string[] CoreGetDirectories(string directoryPath, SearchOption searchOption = SearchOption.TopDirectoryOnly) => 
-        !FileSystemUtilsNative.DirExists(directoryPath) ? [] : Directory.GetDirectories(directoryPath, "*", searchOption);
+        FileSystemUtilsNative.ListDir(directoryPath, null, ListKindDirs,
+            searchOption == SearchOption.AllDirectories);
 
     /// <summary>
     /// Enumerates all file system entries (files and directories) in the specified directory.
@@ -663,7 +674,7 @@ public static class FileSystemUtils
     /// <param name="directoryPath">The directory to enumerate.</param>
     /// <returns>An <see cref="IEnumerable{T}"/> of entry paths, or an empty collection if the directory does not exist.</returns>
     public static IEnumerable<string> CoreEnumerateFileSystemEntries(string directoryPath) => 
-        !FileSystemUtilsNative.DirExists(directoryPath) ? [] : Directory.EnumerateFileSystemEntries(directoryPath);
+        FileSystemUtilsNative.ListDir(directoryPath, null, ListKindEntries, recursive: false);
 
     // ========================================================================
     // SEZIONE 13: Creazione Directory e File

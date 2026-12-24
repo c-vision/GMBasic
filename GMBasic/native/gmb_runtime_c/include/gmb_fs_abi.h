@@ -34,6 +34,12 @@ int       gmb_fsabi_create_empty_file(const char* path);
 /* Crea la directory e i genitori (mkdir -p). Ritorna 1 ok, 0 errore/argomento vuoto. */
 int       gmb_fsabi_mkdir_p(const char* path);
 int       gmb_fsabi_same_path(const char* a, const char* b);
+/* Elenca voci di directory: kind 0=file, 1=directory, 2=entrambe; pattern glob
+ * (NULL/vuoto = tutte, supporta * e ?); recursive > 0 include sottodirectory.
+ * Output heap array liberare con gmb_fsabi_free_list; ritorna 1 ok, 0 errore. */
+int       gmb_fsabi_list_dir(const char* dir, const char* pattern, int kind, int recursive,
+                             char*** out_items, int* out_count);
+void      gmb_fsabi_free_list(char** items, int count);
 /* Utility di manipolazione percorsi (parità CommonLib.FileSystemUtils con System.IO.Path):
  * trim separatori finali, dirname/filename/extension/noext/changeExtension, combine da lista
  * separata da '\n', is_rooted e parent della directory che contiene il file. */
