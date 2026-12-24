@@ -2936,3 +2936,11 @@ validi, -2 se l'apertura fallisce. `FileSystemUtilsNative.ReadSlice` espone la P
 in FileNotFoundException/IOException. Originali in `deprecated/commonlib/HttpRange.cs`
 e `FileSystemUtilsNative.cs`. Verifica: `HttpUtilsCBackedTests` 3/3 (nuovo test fette:
 inizio, fine, oltre EOF, count 0, file mancante); build standard verdi.
+
+## commonlib/format/ — politica segno della maschera numerica nel runtime C
+
+`gmb_fmt_number_with_mask_alloc` in `gmb_format.c` applica `fabs(value)` prima della
+formattazione numerica; `FormatNative.NumberWithMask` e `FormatUtils.FormatNumberWithMask`
+rimuovono il `Math.Abs` managed. Originali in `deprecated/commonlib/format/FormatUtils.cs`
+e `FormatNative.cs`. Verifica: `FormatCBackedTests` 3/3 (nuovo caso negativo con maschera);
+build standard verdi.

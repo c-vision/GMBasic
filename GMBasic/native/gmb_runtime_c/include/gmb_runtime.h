@@ -1255,6 +1255,8 @@ gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gm
  * gmb_fmt_value_alloc ritorna una stringa mallocata da liberare con gmb_fmt_free.
  * kind: GMB_FMT_NUM/STR/DATE/BOOL. */
 char* gmb_fmt_value_alloc(gmb_double_t value, const char* format, int kind, const char* value_str);
+/* Maschera numerica in valore assoluto (il segno è gestito dal chiamante/BASIC). */
+char* gmb_fmt_number_with_mask_alloc(gmb_double_t value, const char* format);
 void  gmb_fmt_free(void* p);
 int   gmb_fmt_contains_datetime_tokens(const char* fmt);
 /* Vero se il formato contiene almeno un placeholder numerico ('#' o '0'). */

@@ -31,6 +31,10 @@ internal static class FormatNative
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? format, int kind,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? valueStr);
 
+    [DllImport(Lib, EntryPoint = "gmb_fmt_number_with_mask_alloc", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NumberWithMaskAlloc(double value,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? format);
+
     [DllImport(Lib, EntryPoint = "gmb_fmt_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void Free(IntPtr p);
 
@@ -55,6 +59,9 @@ internal static class FormatNative
 
     internal static string Value(double value, string format, int kind, string? valueStr = null)
         => Take(ValueAlloc(value, format, kind, valueStr));
+
+    internal static string NumberWithMask(double value, string format)
+        => Take(NumberWithMaskAlloc(value, format));
 
     internal static bool ContainsDateTimeTokens(string format)
         => ContainsDateTimeTokensRaw(format) != 0;

@@ -77,9 +77,9 @@ public static class FormatUtils
     public static string FormatNumericDirect(double number, string format)
         => FormatNative.Value(number, format, FormatNative.KindNum);
 
-    /// <summary>Applica una maschera numerica (runtime C); il segno lo gestisce il chiamante.</summary>
+    /// <summary>Applica una maschera numerica in valore assoluto (runtime C).</summary>
     public static string FormatNumberWithMask(double number, string mask)
-        => FormatNative.Value(Math.Abs(number), mask, FormatNative.KindNum);
+        => FormatNative.NumberWithMask(number, mask);
 
     /// <summary>Formatta un numero in notazione scientifica secondo il pattern (runtime C).</summary>
     public static string FormatScientificDirect(double number, string format)

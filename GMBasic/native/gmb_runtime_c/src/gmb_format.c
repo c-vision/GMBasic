@@ -669,6 +669,11 @@ gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gm
 /* ============================================================================
  * ABI piatta per i bridge P/Invoke (CommonLib.FormatNative.cs).
  * ============================================================================ */
+char* gmb_fmt_number_with_mask_alloc(gmb_double_t value, const char* format)
+{
+    return gmb_fmt_value_alloc(fabs((double)value), format, GMB_FMT_NUM, NULL);
+}
+
 char* gmb_fmt_value_alloc(gmb_double_t value, const char* format, int kind, const char* value_str) {
     gmb_string_t f = gmb_string_alloc(format ? format : "");
     gmb_string_t vs = gmb_string_alloc(value_str ? value_str : "");
