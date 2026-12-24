@@ -2995,3 +2995,16 @@ il calcolo `record > 0`/`(record-1)*recLen` managed. Originali in
 `deprecated/commonlib/io/RandomRecordCodec.cs` e `RandomRecordNative.cs`. Verifica:
 `RandomRecordCodecCBackedTests` 3/3 (nuove verifiche record 3 e posizione corrente con
 record 0); build standard verdi.
+
+## commonlib/libs/ — import librerie legacy di LibsResolver nel runtime C
+
+`gmb_libs_legacy_dirs_joined` in `gmb_libs_abi.c` compone le tre cartelle legacy
+(`<libsDir>/<rid>`, `<repoLibs>`, `<appBase>/libs/<rid>`); `gmb_libs_import_legacy` cerca
+`<dir>/<file>` con fallback in `<dir>/tessdata/<basename>`, copia con overwrite verso la
+cache e ritorna status 1 importato / 2 copia fallita / 0 non trovato / -1 argomenti; l'elenco
+tentativi è unito nel C con ` · `. `LibsResolver.LegacyDirs` e `EnsureOneAsync` usano
+`LibsResolverNative.LegacyDirs/ImportLegacy`, rimuovendo `Path.Combine`,
+`Path.GetFileName`, `CopyFile` e `string.Join` managed. Originali in
+`deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`. Verifica:
+`LibsResolverCBackedTests` 4/4 (nuovo test LegacyDirs + import con fallback tessdata e non
+trovato); build standard verdi.

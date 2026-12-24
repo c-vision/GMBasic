@@ -148,12 +148,12 @@ public static class LibsResolver
     public static string Rid() => GmbBoot.Rid();
 
     /// <summary>Cartelle "legacy" (checkout di sviluppo) da cui importare una libreria assente
-    /// in cache: prima di scaricare si prova a copiare da qui (una volta sola).</summary>
+    /// in cache: prima di scaricare si prova a copiare da qui (una volta sola). Ordine e
+    /// composizione nel runtime C (`gmb_libs_legacy_dirs_joined`).</summary>
     public static IEnumerable<string> LegacyDirs(string rid)
     {
-        yield return Path.Combine(GmbiPaths.LibsDir, rid);
-        yield return GmbiPaths.RepoLibsDir;
-        yield return Path.Combine(FileSystemUtils.CoreAppPath(), "libs", rid);
+        _ = GmbiPaths.RepoRoot;
+        return LibsResolverNative.LegacyDirs(rid, FileSystemUtils.CoreAppPath());
     }
 
     // ── manifest ────────────────────────────────────────────────────────────────────────────
@@ -351,21 +351,20 @@ public static class LibsResolver
 
         // non indicizzato: importo dal checkout legacy (una volta), mai silenziosamente assente
         EnsureDir(CacheDir(rid));
-        var tried = new List<string>();
-        foreach (var dir in LegacyDirs(rid))
+        _ = GmbiPaths.RepoRoot;
+        var legacy = LibsResolverNative.ImportLegacy(rid, fileName, path, FileSystemUtils.CoreAppPath());
+        if (legacy.Status == 1)
         {
-            tried.Add(dir);
-            var cand = Path.Combine(dir, fileName);
-            if (!FileSystemUtilsNative.FileExists(cand)) cand = Path.Combine(dir, "tessdata", Path.GetFileName(fileName));
-            if (!FileSystemUtilsNative.FileExists(cand)) continue;
-            if (FileSystemUtilsNative.CopyFile(cand, path, true) != 0)
-                throw new IOException($"Impossibile copiare '{cand}' in '{path}'");
-            log?.Invoke($"[libs] '{fileName}' importato dal checkout: {cand}");
+            log?.Invoke($"[libs] '{fileName}' importato dal checkout: {legacy.Source}");
             return path;
         }
+        if (legacy.Status == 2)
+            throw new IOException($"Impossibile copiare '{legacy.Source}' in '{path}'");
+        if (legacy.Status < 0)
+            throw new LibsResolutionException($"Import legacy fallito per '{fileName}'.");
         throw new LibsResolutionException(
             $"'{fileName}' non è nell'indice delle librerie (version {m.Version}) e non esiste in: " +
-            string.Join(" · ", tried) + ". Aggiungerlo a un gruppo con tools/libs_publish_gh.sh.");
+            legacy.Tried + ". Aggiungerlo a un gruppo con tools/libs_publish_gh.sh.");
     }
 
     /// <summary>Scarica (una volta) il bundle e ne estrae SOLO i file richiesti, verificando lo sha.</summary>

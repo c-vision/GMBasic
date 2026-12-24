@@ -71,6 +71,50 @@ public class LibsResolverCBackedTests
         Assert.Equal(GmbBoot.Rid(), LibsResolver.Rid());
     }
 
+    [Fact]
+    public void ImportLegacy_Copia_Dal_Checkout_Sul_C()
+    {
+        var root = Tmp();
+        try
+        {
+            var rid = "rid-" + Guid.NewGuid().ToString("N");
+            var appBase = Path.Combine(root, "app");
+            var name = "legacy-" + Guid.NewGuid().ToString("N") + ".dat";
+            var srcDir = Path.Combine(appBase, "libs", rid, "tessdata");
+            Directory.CreateDirectory(srcDir);
+            File.WriteAllText(Path.Combine(srcDir, name), "dal-checkout");
+
+            var destDir = Path.Combine(root, "cache", rid);
+            Directory.CreateDirectory(destDir);
+            var dest = Path.Combine(destDir, name);
+
+            var dirs = LibsResolver.LegacyDirs(rid).ToArray();
+            Assert.Equal(3, dirs.Length);
+            Assert.Equal(Path.Combine(GmbiPaths.LibsDir, rid), dirs[0]);
+            Assert.Equal(GmbiPaths.RepoLibsDir, dirs[1]);
+            Assert.Equal(Path.Combine(FileSystemUtils.CoreAppPath(), "libs", rid), dirs[2]);
+
+            var nativeType = typeof(LibsResolver).Assembly.GetType("CommonLib.LibsResolverNative")!;
+            var import = nativeType.GetMethod("ImportLegacy",
+                BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+            var ok = ((int Status, string Source, string Tried))import.Invoke(null,
+                new object[] { rid, name, dest, appBase })!;
+            Assert.Equal(1, ok.Status);
+            Assert.Equal("dal-checkout", File.ReadAllText(dest));
+            Assert.Contains(name, ok.Source);
+            Assert.Equal("", ok.Tried);
+
+            var missing = "missing-" + Guid.NewGuid().ToString("N") + ".dat";
+            var nf = ((int Status, string Source, string Tried))import.Invoke(null,
+                new object[] { rid, missing, Path.Combine(destDir, missing), appBase })!;
+            Assert.Equal(0, nf.Status);
+            Assert.Equal("", nf.Source);
+            Assert.Contains(Path.Combine(appBase, "libs", rid), nf.Tried);
+            Assert.Equal(3, nf.Tried.Split(" · ").Length);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     private static void WriteEntry(ZipArchive zip, string name, string content)
     {
         var e = zip.CreateEntry(name);

@@ -3,6 +3,9 @@
  * ============================================================================ */
 #include "gmb_libs_abi.h"
 #include "gmb_compress.h"
+#include "gmb_fs_abi.h"
+#include "gmb_paths_host_abi.h"
+#include "gmb_runtime.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -177,3 +180,113 @@ int gmb_libs_ensure_alias(const char* path)
     return 1;
 #endif
 }
+
+/* ── Import legacy (LibsResolver.EnsureOneAsync non indicizzato) ─────────────────────── */
+static void libs_trim_trailing(char* s)
+{
+    size_t n = strlen(s);
+    while (n > 1 && (s[n - 1] == '/' || s[n - 1] == '\\')) s[--n] = '\0';
+}
+
+static void libs_path_join(const char* a, const char* b, char* out, size_t cap)
+{
+    char joined[8192];
+    snprintf(joined, sizeof(joined), "%s\n%s", a ? a : "", b ? b : "");
+    gmb_fsabi_path_combine_joined(joined, out, cap);
+}
+
+static void libs_legacy_dirs(const char* rid, const char* app_base, char dirs[3][4096])
+{
+    char libs_dir[4096] = "";
+    gmb_paths_host_libs_dir(libs_dir, sizeof(libs_dir));
+    libs_path_join(libs_dir, rid ? rid : "", dirs[0], 4096);
+
+    char root[4096] = "", repo_libs[4096] = "";
+    gmb_paths_repo_root(root, sizeof(root));
+    gmb_paths_host_repo_libs_dir(root, repo_libs, sizeof(repo_libs));
+    snprintf(dirs[1], 4096, "%s", repo_libs);
+
+    char base[4096] = "", app_libs[4096] = "";
+    snprintf(base, sizeof(base), "%s", app_base ? app_base : "");
+    libs_trim_trailing(base);
+    libs_path_join(base, "libs", app_libs, sizeof(app_libs));
+    libs_path_join(app_libs, rid ? rid : "", dirs[2], 4096);
+}
+
+char* gmb_libs_legacy_dirs_joined(const char* rid, const char* app_base)
+{
+    if (!rid || !*rid) return strdup("");
+    char dirs[3][4096];
+    libs_legacy_dirs(rid, app_base, dirs);
+    size_t total = 0;
+    for (int i = 0; i < 3; i++) total += strlen(dirs[i]) + (i > 0 ? 1 : 0);
+    char* out = (char*)malloc(total + 1);
+    if (!out) return NULL;
+    size_t o = 0;
+    for (int i = 0; i < 3; i++)
+    {
+        if (i > 0) out[o++] = '\n';
+        size_t l = strlen(dirs[i]);
+        memcpy(out + o, dirs[i], l);
+        o += l;
+    }
+    out[o] = '\0';
+    return out;
+}
+
+int gmb_libs_import_legacy(const char* rid, const char* fileName, const char* dest,
+                           const char* app_base, char* out_src, size_t src_cap,
+                           char* out_tried, size_t tried_cap)
+{
+    if (out_src && src_cap > 0) out_src[0] = '\0';
+    if (out_tried && tried_cap > 0) out_tried[0] = '\0';
+    if (!rid || !*rid || !fileName || !*fileName || !dest || !*dest) return -1;
+
+    char dirs[3][4096];
+    libs_legacy_dirs(rid, app_base, dirs);
+    char tried[16384];
+    tried[0] = '\0';
+    size_t tl = 0;
+    const char* sep = " · ";
+    size_t sl = strlen(sep);
+
+    for (int i = 0; i < 3; i++)
+    {
+        if (i > 0 && tl + sl + 1 < sizeof(tried))
+        {
+            memcpy(tried + tl, sep, sl);
+            tl += sl;
+            tried[tl] = '\0';
+        }
+        size_t dl = strlen(dirs[i]);
+        if (tl + dl + 1 < sizeof(tried))
+        {
+            memcpy(tried + tl, dirs[i], dl);
+            tl += dl;
+            tried[tl] = '\0';
+        }
+
+        char cand[4096];
+        libs_path_join(dirs[i], fileName, cand, sizeof(cand));
+        if (!gmb_fsabi_file_exists(cand))
+        {
+            char base[1024] = "";
+            if (gmb_fsabi_path_filename(fileName, base, sizeof(base)) && base[0])
+            {
+                char tess[4096] = "", cand2[4096] = "";
+                libs_path_join(dirs[i], "tessdata", tess, sizeof(tess));
+                libs_path_join(tess, base, cand2, sizeof(cand2));
+                if (gmb_fsabi_file_exists(cand2))
+                    snprintf(cand, sizeof(cand), "%s", cand2);
+            }
+        }
+        if (!gmb_fsabi_file_exists(cand)) continue;
+        if (out_src && src_cap > 0) snprintf(out_src, src_cap, "%s", cand);
+        if (gmb_fsabi_copy_file(cand, dest, 1) != 0) return 2;
+        return 1;
+    }
+    if (out_tried && tried_cap > 0) snprintf(out_tried, tried_cap, "%s", tried);
+    return 0;
+}
+
+void gmb_libs_free(void* p) { free(p); }

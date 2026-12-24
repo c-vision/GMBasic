@@ -28,4 +28,50 @@ internal static class LibsResolverNative
 
     [DllImport(Lib, EntryPoint = "gmb_libs_ensure_alias", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int EnsureAlias([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+
+    [DllImport(Lib, EntryPoint = "gmb_libs_legacy_dirs_joined", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr LegacyDirsJoinedRaw(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string rid,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? appBase);
+
+    [DllImport(Lib, EntryPoint = "gmb_libs_import_legacy", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ImportLegacyRaw(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string rid,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string fileName,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string dest,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? appBase,
+        [Out] byte[] outSrc, nuint srcCap,
+        [Out] byte[] outTried, nuint triedCap);
+
+    [DllImport(Lib, EntryPoint = "gmb_libs_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void Free(IntPtr p);
+
+    private static string ReadZ(byte[] buf)
+    {
+        var len = Array.IndexOf(buf, (byte)0);
+        if (len < 0) len = buf.Length;
+        return System.Text.Encoding.UTF8.GetString(buf, 0, len);
+    }
+
+    internal static string[] LegacyDirs(string rid, string appBase)
+    {
+        var p = LegacyDirsJoinedRaw(rid, appBase);
+        if (p == IntPtr.Zero) return [];
+        try
+        {
+            var joined = Marshal.PtrToStringUTF8(p) ?? string.Empty;
+            return joined.Length == 0 ? [] : joined.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        }
+        finally { Free(p); }
+    }
+
+    internal static (int Status, string Source, string Tried) ImportLegacy(
+        string rid, string fileName, string dest, string appBase)
+    {
+        var src = new byte[4096];
+        var tried = new byte[16384];
+        var rc = ImportLegacyRaw(rid, fileName, dest, appBase,
+            src, (nuint)src.Length, tried, (nuint)tried.Length);
+        return (rc, ReadZ(src), ReadZ(tried));
+    }
 }

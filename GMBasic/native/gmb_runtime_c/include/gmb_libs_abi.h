@@ -21,6 +21,20 @@ int gmb_libs_extract_entry(const char* archive, const char* name,
  * non serve alias), 0 su errore. */
 int gmb_libs_ensure_alias(const char* path);
 
+/* Directory legacy di import di LibsResolver (checkout/build): <libsDir>/<rid>,
+ * <repoLibs>, <appBase>/libs/<rid>. Output heap con voci separate da '\n'
+ * (liberare con gmb_libs_free), NULL su errore. */
+char* gmb_libs_legacy_dirs_joined(const char* rid, const char* app_base);
+
+/* Importa fileName in cache dest cercandolo nelle directory legacy (anche in
+ * <dir>/tessdata/<basename> come fallback), copiandolo con overwrite. Ritorna:
+ * 1 importato (out_src), 2 trovato ma copia fallita (out_src), 0 non trovato
+ * (out_tried = dir provate separate da " · "), -1 argomenti invalidi. */
+int gmb_libs_import_legacy(const char* rid, const char* fileName, const char* dest,
+                           const char* app_base, char* out_src, size_t src_cap,
+                           char* out_tried, size_t tried_cap);
+void gmb_libs_free(void* p);
+
 #ifdef __cplusplus
 }
 #endif
