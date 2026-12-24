@@ -382,3 +382,102 @@ int gmb_libs_download_archive_path(const char* group, const char* archive, char*
     libs_path_join(dir, name, out, cap);
     return out[0] ? 1 : 0;
 }
+
+static int libs_ci_eq(const char* a, const char* b)
+{
+    if (!a) a = "";
+    if (!b) b = "";
+    for (; *a && *b; a++, b++)
+    {
+        unsigned char ca = (unsigned char)*a, cb = (unsigned char)*b;
+        if (ca >= 'A' && ca <= 'Z') ca += 32;
+        if (cb >= 'A' && cb <= 'Z') cb += 32;
+        if (ca != cb) return 0;
+    }
+    return *a == *b;
+}
+
+static int libs_cmp_str(const void* a, const void* b)
+{
+    const char* sa = *(const char* const*)a;
+    const char* sb = *(const char* const*)b;
+    return strcmp(sa ? sa : "", sb ? sb : "");
+}
+
+int gmb_libs_group_files(const char* const* names, const char* const* groups, int count,
+                         const char* group, char*** out_items, int* out_count)
+{
+    if (out_items) *out_items = NULL;
+    if (out_count) *out_count = 0;
+    if (!out_items || !out_count || count < 0 || (count > 0 && (!names || !groups))) return 0;
+    char** list = NULL;
+    int n = 0;
+    for (int i = 0; i < count; i++)
+    {
+        if (!libs_ci_eq(groups[i], group)) continue;
+        char** nl = (char**)realloc(list, (size_t)(n + 1) * sizeof(char*));
+        if (!nl) { gmb_libs_free_strings(list, n); return 0; }
+        list = nl;
+        const char* nm = names[i] ? names[i] : "";
+        list[n] = strdup(nm);
+        if (!list[n]) { gmb_libs_free_strings(list, n); return 0; }
+        n++;
+    }
+    if (n > 1) qsort(list, (size_t)n, sizeof(char*), libs_cmp_str);
+    *out_items = list;
+    *out_count = n;
+    return 1;
+}
+
+void gmb_libs_free_strings(char** items, int count)
+{
+    if (!items) return;
+    for (int i = 0; i < count; i++) free(items[i]);
+    free(items);
+}
+
+typedef struct { char* key; int files; long long bytes; } libs_grp_sum_t;
+
+static int libs_grp_cmp(const void* a, const void* b)
+{
+    return strcmp(((const libs_grp_sum_t*)a)->key, ((const libs_grp_sum_t*)b)->key);
+}
+
+char* gmb_libs_groups_summary(const char* const* groups, const long long* sizes, int count)
+{
+    if (count <= 0) return strdup("");
+    if (!groups || !sizes) return NULL;
+    libs_grp_sum_t* arr = NULL;
+    int n = 0;
+    for (int i = 0; i < count; i++)
+    {
+        const char* g = groups[i] ? groups[i] : "";
+        int idx = -1;
+        for (int k = 0; k < n; k++)
+            if (libs_ci_eq(arr[k].key, g)) { idx = k; break; }
+        if (idx < 0)
+        {
+            libs_grp_sum_t* na = (libs_grp_sum_t*)realloc(arr, (size_t)(n + 1) * sizeof(*arr));
+            if (!na) { for (int k = 0; k < n; k++) free(arr[k].key); free(arr); return NULL; }
+            arr = na;
+            arr[n].key = strdup(g);
+            if (!arr[n].key) { for (int k = 0; k < n; k++) free(arr[k].key); free(arr); return NULL; }
+            arr[n].files = 0;
+            arr[n].bytes = 0;
+            idx = n++;
+        }
+        arr[idx].files++;
+        arr[idx].bytes += sizes[i];
+    }
+    qsort(arr, (size_t)n, sizeof(*arr), libs_grp_cmp);
+    size_t need = 1;
+    for (int k = 0; k < n; k++) need += strlen(arr[k].key) + 64;
+    char* out = (char*)malloc(need);
+    if (!out) { for (int k = 0; k < n; k++) free(arr[k].key); free(arr); return NULL; }
+    size_t pos = 0;
+    for (int k = 0; k < n; k++)
+        pos += (size_t)snprintf(out + pos, need - pos, "%s\t%d\t%lld\n", arr[k].key, arr[k].files, arr[k].bytes);
+    for (int k = 0; k < n; k++) free(arr[k].key);
+    free(arr);
+    return out;
+}

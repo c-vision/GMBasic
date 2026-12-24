@@ -53,6 +53,17 @@ int gmb_libs_manifest_cache_path(char* out, size_t cap);
 int gmb_libs_downloads_dir(char* out, size_t cap);
 int gmb_libs_download_archive_path(const char* group, const char* archive, char* out, size_t cap);
 
+/* File del gruppo (match case-insensitive su group) ordinati per nome (ordinale).
+ * names/groups hanno `count` elementi; output heap liberare con gmb_libs_free_strings.
+ * Ritorna 1 ok (anche vuoto), 0 errore. */
+int gmb_libs_group_files(const char* const* names, const char* const* groups, int count,
+                         const char* group, char*** out_items, int* out_count);
+void gmb_libs_free_strings(char** items, int count);
+
+/* Riepilogo gruppi: raggruppa case-insensitive, ordina per nome gruppo (ordinale) e
+ * ritorna righe heap `gruppo\tfile\tbyte\n` (liberare con gmb_libs_free), NULL errore. */
+char* gmb_libs_groups_summary(const char* const* groups, const long long* sizes, int count);
+
 #ifdef __cplusplus
 }
 #endif

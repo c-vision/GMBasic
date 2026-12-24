@@ -3255,3 +3255,13 @@ sola chiamata; `ScreenBuffer.CopyCellsClipped` converte il risultato in `ScreenC
 `ConsoleRenderer.Write` usa il metodo bulk e non esegue più `Cells[y,x]` (una P/Invoke per
 cella) né `Math.Min` in managed. Originali già in `deprecated/commonlib/tui/ScreenBuffer.cs`
 e `ConsoleRenderer.cs`. Verifica: `ConsoleRendererCBackedTests` 3/3; build standard verdi.
+
+## commonlib/libs/ — filtro/ordinamento gruppi e riepilogo nel runtime C
+
+`gmb_libs_group_files` in `gmb_libs_abi.c` filtra i file per gruppo case-insensitive e li
+ordina per nome (ordinale); `gmb_libs_groups_summary` raggruppa case-insensitive, conta i
+file, somma i byte e ordina per chiave, restituendo righe `gruppo\tfile\tbyte`.
+`LibsResolverNative` espone `GroupFiles`/`GroupsSummary`; `LibsResolver.GroupFiles` e
+`LibsResolver.Groups` rimuovono le operazioni LINQ managed di filtro, raggruppamento,
+ordinamento e somma. Originali già in `deprecated/commonlib/libs/LibsResolver.cs` e
+`LibsResolverNative.cs`. Verifica: `LibsResolverCBackedTests` 7/7; build standard verdi.

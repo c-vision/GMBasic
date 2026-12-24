@@ -205,8 +205,16 @@ public static class LibsResolver
     public static IReadOnlyList<string> GroupFiles(LibsManifest m, string rid, string group)
     {
         if (m.Rids is null || !m.Rids.TryGetValue(rid, out var r) || r.Files is null) return [];
-        return r.Files.Where(kv => string.Equals(kv.Value.Group, group, StringComparison.OrdinalIgnoreCase))
-                      .Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        var names = new string[r.Files.Count];
+        var groups = new string[r.Files.Count];
+        var i = 0;
+        foreach (var kv in r.Files)
+        {
+            names[i] = kv.Key;
+            groups[i] = kv.Value.Group;
+            i++;
+        }
+        return LibsResolverNative.GroupFiles(names, groups, group);
     }
 
     // ── stato ───────────────────────────────────────────────────────────────────────────────
@@ -474,12 +482,30 @@ public static class LibsResolver
         LibsManifest m, string rid)
     {
         if (m.Rids is null || !m.Rids.TryGetValue(rid, out var r) || r.Files is null) return [];
-        return r.Files.GroupBy(kv => kv.Value.Group, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g =>
-            {
-                var grp = r.Groups is not null && r.Groups.TryGetValue(g.Key, out var gg) ? gg : null;
-                return (g.Key, g.Count(), g.Sum(x => x.Value.Size), grp?.Kind ?? "github-release", grp?.Tag);
-            }).ToArray();
+        var groups = new string[r.Files.Count];
+        var sizes = new long[r.Files.Count];
+        var i = 0;
+        foreach (var kv in r.Files)
+        {
+            groups[i] = kv.Value.Group;
+            sizes[i] = kv.Value.Size;
+            i++;
+        }
+        var summary = LibsResolverNative.GroupsSummary(groups, sizes);
+        if (summary.Length == 0) return [];
+        var lines = StringUtilsNative.SplitTokens(summary, "\n");
+        var result = new List<(string Group, int Files, long Bytes, string Kind, string? Tag)>(lines.Length);
+        foreach (var line in lines)
+        {
+            var p1 = line.IndexOf('\t');
+            var p2 = p1 < 0 ? -1 : line.IndexOf('\t', p1 + 1);
+            if (p1 <= 0 || p2 <= p1) continue;
+            if (!int.TryParse(line.AsSpan(p1 + 1, p2 - p1 - 1), out var files)) continue;
+            if (!long.TryParse(line.AsSpan(p2 + 1), out var bytes)) continue;
+            var key = line[..p1];
+            var grp = r.Groups is not null && r.Groups.TryGetValue(key, out var gg) ? gg : null;
+            result.Add((key, files, bytes, grp?.Kind ?? "github-release", grp?.Tag));
+        }
+        return result;
     }
 }

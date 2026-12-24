@@ -183,6 +183,37 @@ public class LibsResolverCBackedTests
             (string)archive.Invoke(null, new object?[] { "grp", "custom.tar.gz" })!);
     }
 
+    [Fact]
+    public void GroupFiles_E_Groups_Sul_C()
+    {
+        var rid = "rid-" + Guid.NewGuid().ToString("N");
+        var manifest = new LibsManifest("test", null, new Dictionary<string, LibsRid>
+        {
+            [rid] = new LibsRid(
+                new Dictionary<string, LibsGroup>
+                {
+                    ["core"] = new LibsGroup("files", "v1", null),
+                    ["dev"] = new LibsGroup(null, null, null),
+                },
+                new Dictionary<string, LibsManifestFile>
+                {
+                    ["a.so"] = new LibsManifestFile("core", null, null, 5),
+                    ["b.so"] = new LibsManifestFile("CORE", null, null, 3),
+                    ["z.so"] = new LibsManifestFile("Core", null, null, 10),
+                    ["d.bin"] = new LibsManifestFile("dev", null, null, 7),
+                })
+        });
+
+        Assert.Equal(["a.so", "b.so", "z.so"],
+            LibsResolver.GroupFiles(manifest, rid, "CORE").ToArray());
+        Assert.Empty(LibsResolver.GroupFiles(manifest, rid, "missing"));
+
+        var groups = LibsResolver.Groups(manifest, rid);
+        Assert.Equal(2, groups.Count);
+        Assert.Equal(("core", 3, 18L, "files", (string?)"v1"), groups[0]);
+        Assert.Equal(("dev", 1, 7L, "github-release", (string?)null), groups[1]);
+    }
+
     private static void WriteEntry(ZipArchive zip, string name, string content)
     {
         var e = zip.CreateEntry(name);

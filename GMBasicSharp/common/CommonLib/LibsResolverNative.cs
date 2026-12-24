@@ -76,6 +76,16 @@ internal static class LibsResolverNative
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? archive,
         [Out] byte[] buf, nuint cap);
 
+    [DllImport(Lib, EntryPoint = "gmb_libs_group_files", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int GroupFilesRaw(IntPtr names, IntPtr groups, int count,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? group, out IntPtr items, out int outCount);
+
+    [DllImport(Lib, EntryPoint = "gmb_libs_free_strings", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FreeStringsList(IntPtr items, int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_libs_groups_summary", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr GroupsSummaryRaw(IntPtr groups, long[] sizes, int count);
+
     private static string ReadPath(Func<byte[], nuint, int> call)
     {
         var buf = new byte[4096];
@@ -130,4 +140,69 @@ internal static class LibsResolverNative
         => ReadPath((b, c) => DownloadsDirRaw(b, c));
     internal static string DownloadArchivePath(string group, string? archive)
         => ReadPath((b, c) => DownloadArchivePathRaw(group, archive, b, c));
+
+    private static IntPtr[] MarshalStrings(string?[] values, out IntPtr array)
+    {
+        var ptrs = new IntPtr[values.Length];
+        array = IntPtr.Zero;
+        if (values.Length == 0) return ptrs;
+        array = Marshal.AllocHGlobal(IntPtr.Size * values.Length);
+        for (var i = 0; i < values.Length; i++)
+        {
+            ptrs[i] = Marshal.StringToCoTaskMemUTF8(values[i] ?? string.Empty);
+            Marshal.WriteIntPtr(array, i * IntPtr.Size, ptrs[i]);
+        }
+        return ptrs;
+    }
+
+    private static void FreeMarshalledStrings(IntPtr[] ptrs, IntPtr array)
+    {
+        for (var i = 0; i < ptrs.Length; i++)
+            if (ptrs[i] != IntPtr.Zero) Marshal.FreeCoTaskMem(ptrs[i]);
+        if (array != IntPtr.Zero) Marshal.FreeHGlobal(array);
+    }
+
+    internal static string[] GroupFiles(string[] names, string[] groups, string? group)
+    {
+        var namePtrs = MarshalStrings(names, out var nameArr);
+        var groupPtrs = MarshalStrings(groups, out var groupArr);
+        try
+        {
+            if (GroupFilesRaw(nameArr, groupArr, names.Length, group, out var items, out var count) == 0
+                || items == IntPtr.Zero || count <= 0)
+            {
+                if (items != IntPtr.Zero) FreeStringsList(items, count > 0 ? count : 0);
+                return [];
+            }
+            try
+            {
+                var result = new string[count];
+                for (var i = 0; i < count; i++)
+                {
+                    var p = Marshal.ReadIntPtr(items, i * IntPtr.Size);
+                    result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+                }
+                return result;
+            }
+            finally { FreeStringsList(items, count); }
+        }
+        finally
+        {
+            FreeMarshalledStrings(namePtrs, nameArr);
+            FreeMarshalledStrings(groupPtrs, groupArr);
+        }
+    }
+
+    internal static string GroupsSummary(string[] groups, long[] sizes)
+    {
+        var ptrs = MarshalStrings(groups, out var arr);
+        try
+        {
+            var p = GroupsSummaryRaw(arr, sizes, groups.Length);
+            if (p == IntPtr.Zero) return string.Empty;
+            try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+            finally { Free(p); }
+        }
+        finally { FreeMarshalledStrings(ptrs, arr); }
+    }
 }
