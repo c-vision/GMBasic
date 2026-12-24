@@ -498,7 +498,7 @@ public static class FileSystemUtils
     /// <param name="predicate">A function to test each line for inclusion.</param>
     /// <returns>The number of matching lines, or 0 if the file does not exist.</returns>
     public static int CoreCountLines(FileInfo file, Func<string, bool> predicate) => 
-        !file.Exists ? 0 : File.ReadAllLines(file.FullName).Count(predicate);
+        !file.Exists ? 0 : FileSystemUtilsNative.ReadLines(file.FullName).Count(predicate);
 
     // ========================================================================
     // SEZIONE 9: Informazioni e Metadati File

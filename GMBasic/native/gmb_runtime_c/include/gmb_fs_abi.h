@@ -39,6 +39,10 @@ int       gmb_fsabi_same_path(const char* a, const char* b);
  * Output heap array liberare con gmb_fsabi_free_list; ritorna 1 ok, 0 errore. */
 int       gmb_fsabi_list_dir(const char* dir, const char* pattern, int kind, int recursive,
                              char*** out_items, int* out_count);
+/* Legge tutte le righe UTF-8 di un file (split CR/LF/CRLF, BOM UTF-8 rimosso).
+ * Ritorna 1 ok (anche vuoto), 2 file non apribile/mancante, 0 errore memoria/lettura.
+ * Output heap liberare con gmb_fsabi_free_list. */
+int       gmb_fsabi_read_lines(const char* path, char*** out_items, int* out_count);
 void      gmb_fsabi_free_list(char** items, int count);
 /* Utility di manipolazione percorsi (parità CommonLib.FileSystemUtils con System.IO.Path):
  * trim separatori finali, dirname/filename/extension/noext/changeExtension, combine da lista

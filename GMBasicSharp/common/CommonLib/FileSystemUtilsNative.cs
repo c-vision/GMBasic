@@ -123,6 +123,9 @@ internal static class FileSystemUtilsNative
     private static extern int p_list_dir([MarshalAs(UnmanagedType.LPUTF8Str)] string dir,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? pattern, int kind, int recursive,
         out IntPtr items, out int count);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_read_lines", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_read_lines([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        out IntPtr items, out int count);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_free_list", CallingConvention = CallingConvention.Cdecl)]
     private static extern void p_free_list(IntPtr items, int count);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_trim_trailing_seps", CallingConvention = CallingConvention.Cdecl)]
@@ -195,6 +198,33 @@ internal static class FileSystemUtilsNative
         }
         finally { p_free_list(items, count); }
     }
+    internal static string[] ReadLines(string path)
+    {
+        var rc = p_read_lines(path, out var items, out var count);
+        if (rc == 2)
+        {
+            if (items != IntPtr.Zero) p_free_list(items, count > 0 ? count : 0);
+            throw new FileNotFoundException($"Could not find file '{path}'.", path);
+        }
+        if (rc != 1 || items == IntPtr.Zero || count <= 0)
+        {
+            if (items != IntPtr.Zero) p_free_list(items, count > 0 ? count : 0);
+            if (rc != 1) throw new IOException($"Impossibile leggere il file: {path}");
+            return [];
+        }
+        try
+        {
+            var result = new string[count];
+            for (var i = 0; i < count; i++)
+            {
+                var p = Marshal.ReadIntPtr(items, i * IntPtr.Size);
+                result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+            }
+            return result;
+        }
+        finally { p_free_list(items, count); }
+    }
+
     internal static string TrimTrailingSeps(string? path) => Read((b, c) => p_trim_trailing_seps(path ?? "", b, c));
     internal static string PathDirName(string? path) => Read((b, c) => p_path_dirname(path ?? "", b, c));
     internal static int ParentOfFileDir(string? path, out string parent)

@@ -98,6 +98,40 @@ public class FileReadWriteCBackedTests
     }
 
     [Fact]
+    public void ReadAllLines_And_CountLines_Sul_C()
+    {
+        var dir = NewDir();
+        try
+        {
+            var f = Path.Combine(dir, "lines.txt");
+            File.WriteAllBytes(f, new byte[]
+            {
+                0xEF, 0xBB, 0xBF, (byte)'a', (byte)'\r', (byte)'\n',
+                (byte)'b', (byte)'\n', (byte)'\r', (byte)'\n', (byte)'c'
+            });
+            Assert.Equal(["a", "b", "", "c"], FileReadWriteUtils.CoreReadAllLines(new FileInfo(f)));
+            Assert.Equal(["a", "b", "", "c"], FileReadWriteUtils.ReadAllLines(f));
+            Assert.Equal(1, FileSystemUtils.CoreCountLines(new FileInfo(f), s => s == "b"));
+            Assert.Equal(2, FileSystemUtils.CoreCountLines(new FileInfo(f),
+                s => string.IsNullOrEmpty(s) || s == "c"));
+
+            File.WriteAllText(f, "x\n" + new string('y', 9000));
+            var longLines = FileReadWriteUtils.CoreReadAllLines(new FileInfo(f));
+            Assert.Equal(2, longLines.Length);
+            Assert.Equal("x", longLines[0]);
+            Assert.Equal(9000, longLines[1].Length);
+
+            File.WriteAllText(f, "");
+            Assert.Empty(FileReadWriteUtils.CoreReadAllLines(new FileInfo(f)));
+            Assert.Throws<FileNotFoundException>(() =>
+                FileReadWriteUtils.CoreReadAllLines(new FileInfo(Path.Combine(dir, "missing"))));
+            Assert.Equal(0, FileSystemUtils.CoreCountLines(
+                new FileInfo(Path.Combine(dir, "missing")), _ => true));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void SplitCsvLine_Sul_C()
     {
         Assert.Equal(["a", "b", "c"], FileReadWriteUtils.SplitCsvLine("a,b,c"));

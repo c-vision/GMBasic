@@ -70,7 +70,7 @@ public static class FileReadWriteUtils
     /// <param name="file">The <see cref="FileInfo"/> representing the file to read.</param>
     /// <returns>A string array containing all lines of the file.</returns>
     /// <exception cref="FileNotFoundException">Thrown if the file does not exist.</exception>
-    public static string[] CoreReadAllLines(FileInfo file) => File.ReadAllLines(file.FullName);
+    public static string[] CoreReadAllLines(FileInfo file) => FileSystemUtilsNative.ReadLines(file.FullName);
 
     /// <summary>
     /// Reads all lines from the specified file using the given encoding.

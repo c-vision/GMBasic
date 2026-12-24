@@ -3174,3 +3174,16 @@ managed, `Numerics.Comb` rimuove i casi ridondanti `k == 0`/`k == n` e
 `deprecated/commonlib/numerics/Math.cs` e `MathNative.cs`. Verifica:
 `NumericsCBackedTests` 41/41 (nuovi casi Perm(171,0)=+Inf, Perm(5,0)=1,
 Comb(5,0/5)=1, Factorial(0)=1); build standard verdi.
+
+## commonlib/fs/ — lettura righe file nel runtime C
+
+`gmb_fsabi_read_lines` in `gmb_fs_abi.c` legge il file in memoria, rimuove il BOM UTF-8 e
+separa le righe su CR/LF/CRLF con buffer dinamico (nessun limite di 8192 byte per riga);
+status 1 ok (anche file vuoto), 2 file non apribile/mancante, 0 errore memoria/lettura.
+`FileSystemUtilsNative.ReadLines` espone la P/Invoke; `FileReadWriteUtils.CoreReadAllLines`
+e `FileSystemUtils.CoreCountLines(FileInfo, predicate)` rimuovono `File.ReadAllLines`
+managed, mantenendo `FileNotFoundException` sul file mancante e `0` per il conteggio.
+Originali in `deprecated/commonlib/io/FileReadWriteUtils.cs`,
+`deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`. Verifica:
+`FileReadWriteCBackedTests` 5/5 (nuovo test BOM/CRLF/riga da 9000 char/file vuoto/mancante)
++ `FileSystemUtilsCBackedTests` 7/7; build standard verdi.
