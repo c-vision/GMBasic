@@ -93,7 +93,7 @@ public static partial class Numerics
     public static bool IsNumeric(object? value)
     {
         if (value is string s)
-            return decimal.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out _);
+            return MathNative.IsNumeric(s) != 0;
         return value is sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal;
     }
 

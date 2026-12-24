@@ -29,6 +29,15 @@ public class NumericsCBackedTests
         Assert.Equal(1UL, CommonLib.Numerics.Factorial(0));
         Assert.Equal(3628800UL, CommonLib.Numerics.Factorial(10));
         Assert.Throws<OverflowException>(() => CommonLib.Numerics.Factorial(21));
+        Assert.True(CommonLib.Numerics.IsNumeric("123.45"));
+        Assert.True(CommonLib.Numerics.IsNumeric(" -1e3 "));
+        Assert.True(CommonLib.Numerics.IsNumeric(42));
+        Assert.False(CommonLib.Numerics.IsNumeric("0x1F"));
+        Assert.False(CommonLib.Numerics.IsNumeric("inf"));
+        Assert.False(CommonLib.Numerics.IsNumeric("nan"));
+        Assert.False(CommonLib.Numerics.IsNumeric(" "));
+        Assert.False(CommonLib.Numerics.IsNumeric("abc"));
+        Assert.False(CommonLib.Numerics.IsNumeric(null));
     }
 
     [Fact]

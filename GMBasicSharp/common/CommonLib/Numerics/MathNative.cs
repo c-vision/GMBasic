@@ -34,6 +34,8 @@ internal static class MathNative
     internal static extern int CheckFactorial(int n);
     [DllImport(Lib, EntryPoint = "gmb_anf_check_perm_comb", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int CheckPermComb(int n, int k);
+    [DllImport(Lib, EntryPoint = "gmb_anf_is_numeric", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int IsNumeric([MarshalAs(UnmanagedType.LPUTF8Str)] string? s);
 
     [DllImport(Lib, EntryPoint = "gmb_anf_fix", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double Fix(double v);

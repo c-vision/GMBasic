@@ -3108,3 +3108,14 @@ managed, mantenendo il filtro predicato e la deduplica dei pattern in C#. Origin
 `deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`. Verifica:
 `FileSystemUtilsCBackedTests` 7/7 (nuovo test enumerazione, pattern, ricorsione,
 multi-pattern distinct e directory assente); build standard verdi.
+
+## commonlib/numerics/ — validazione ISNUMERIC stringa nel runtime C
+
+`gmb_anf_is_numeric` in `gmb_analysis_flat.c` inoltra a `gmb_is_numeric` (UNICA
+validazione del runtime C: rifiuta esadecimale/inf/nan, accetta decimali/esponente con spazi
+esterni). `MathNative.IsNumeric` espone la P/Invoke; `Numerics.IsNumeric(string)` rimuove
+`decimal.TryParse(NumberStyles.Any, InvariantCulture)` managed, lasciando il solo dispatch
+sui tipi numerici host. Originali in `deprecated/commonlib/numerics/Math.cs` (archivio
+preesistente) e nuovo `deprecated/commonlib/numerics/MathNative.cs`. Verifica:
+`NumericsCBackedTests` 41/41 (nuovi casi validazione stringhe numeriche e non numeriche);
+build standard verdi.
