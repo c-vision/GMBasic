@@ -312,13 +312,7 @@ public static class LibsResolver
         try
         {
             log?.Invoke($"[libs] scarico {name} ({Fmt(f.Size)})");
-            using (var resp = await http.GetAsync(f.Url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
-            {
-                resp.EnsureSuccessStatusCode();
-                await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                await using var dst = File.Create(tmp);
-                await src.CopyToAsync(dst, ct).ConfigureAwait(false);
-            }
+            await ArchiveFetcher.DownloadAsync(http, f.Url, tmp, null, ct).ConfigureAwait(false);
             if (!ArchiveFetcher.VerifySha256(tmp, f.Sha256))
             {
                 FileSystemUtilsNative.DeleteFile(tmp);

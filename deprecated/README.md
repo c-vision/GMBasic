@@ -3141,3 +3141,12 @@ Originali in `deprecated/commonlib/http/HttpStreamSink.cs` (archivio preesistent
 `deprecated/commonlib/http/HttpProtocolNative.cs`. Verifica: `HttpStreamCBackedTests` 3/3
 (nuovo test Begin/End idempotenti, seconda Begin ignorata, End singolo); build standard
 verdi.
+
+## commonlib/libs/ — download per-file di LibsResolver nel downloader C condiviso
+
+`LibsResolver.InstallFileAsync` usa `ArchiveFetcher.DownloadAsync` (che delega a
+`gmb_archive_download`/`gmb_fetch_to_file`, trasporto C condiviso) invece di
+`HttpClient.GetAsync` + `File.Create` + `Stream.CopyToAsync` managed. Restano in C#
+solo orchestrazione e mapping: verifica sha256 C, rename C e alias linker. Originale già
+in `deprecated/commonlib/libs/LibsResolver.cs`. Verifica: `LibsResolverCBackedTests` 6/6 +
+`ArchiveFetcherCBackedTests` 4/4; build standard verdi.
