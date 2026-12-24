@@ -3246,3 +3246,12 @@ SearchOption, predicate)` non mantiene più `HashSet`/loop di pattern in managed
 filtro `FileInfo`. Originali già in `deprecated/commonlib/FileSystemUtils.cs` e
 `FileSystemUtilsNative.cs`. Verifica: `FileSystemUtilsCBackedTests` 7/7; build standard
 verdi.
+
+## commonlib/tui/ — copia celle con clamp del buffer nel runtime C
+
+`gmb_screen_copy_clamped` in `gmb_screen_buffer.c` clampa a max_w/max_h e copia le celle
+in una griglia piatta di 10 int per cella (stesso layout di `gmb_screen_get_cell`) con una
+sola chiamata; `ScreenBuffer.CopyCellsClipped` converte il risultato in `ScreenCell`;
+`ConsoleRenderer.Write` usa il metodo bulk e non esegue più `Cells[y,x]` (una P/Invoke per
+cella) né `Math.Min` in managed. Originali già in `deprecated/commonlib/tui/ScreenBuffer.cs`
+e `ConsoleRenderer.cs`. Verifica: `ConsoleRendererCBackedTests` 3/3; build standard verdi.

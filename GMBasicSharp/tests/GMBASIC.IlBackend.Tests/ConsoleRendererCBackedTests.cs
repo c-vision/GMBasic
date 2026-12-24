@@ -24,6 +24,33 @@ public class ConsoleRendererCBackedTests
     }
 
     [Fact]
+    public void CopyCells_Clipped_Sul_C()
+    {
+        using var buf = new ScreenBuffer(3, 2);
+        buf.SetChar(0, 0, 'A', CellColor.Red, CellColor.Blue);
+        buf.SetChar(1, 0, 'B', CellColor.Green, CellColor.Black);
+        buf.SetChar(2, 0, 'C', CellColor.Green, CellColor.Black);
+        buf.SetChar(0, 1, 'D', CellColor.Green, CellColor.Black);
+
+        var clipped = buf.CopyCellsClipped(2, 1);
+        Assert.Equal(1, clipped.GetLength(0));
+        Assert.Equal(2, clipped.GetLength(1));
+        Assert.Equal('A', clipped[0, 0].Character);
+        Assert.Equal('B', clipped[0, 1].Character);
+        Assert.Equal(CellColor.Red, clipped[0, 0].ForegroundRgb);
+        Assert.Equal(CellColor.Blue, clipped[0, 0].BackgroundRgb);
+
+        var full = buf.CopyCellsClipped(10, 10);
+        Assert.Equal(2, full.GetLength(0));
+        Assert.Equal(3, full.GetLength(1));
+        Assert.Equal('D', full[1, 0].Character);
+
+        var none = buf.CopyCellsClipped(0, 5);
+        Assert.Equal(0, none.GetLength(0));
+        Assert.Equal(0, none.GetLength(1));
+    }
+
+    [Fact]
     public void Frame_Clipping_Sul_C()
     {
         using var buf = new ScreenBuffer(3, 2);

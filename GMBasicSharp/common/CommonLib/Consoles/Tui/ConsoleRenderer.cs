@@ -47,14 +47,9 @@ public static class ConsoleRenderer
         // presenta — NIENTE ANSI su System.Console (la console non è fissa).
         if (ActiveConsoleIO.Console is { } con)
         {
-            int cw = Math.Min(buf.Width, con.BufferWidth);
-            int chh = Math.Min(buf.Height, con.BufferHeight);
-            if (cw > 0 && chh > 0)
+            var cells = buf.CopyCellsClipped(con.BufferWidth, con.BufferHeight);
+            if (cells.GetLength(0) > 0 && cells.GetLength(1) > 0)
             {
-                var cells = new ScreenCell[chh, cw];
-                for (var y = 0; y < chh; y++)
-                    for (var x = 0; x < cw; x++)
-                        cells[y, x] = buf.Cells[y, x];
                 try { con.Put(0, 0, cells); } catch { }
             }
             try { con.Present(); } catch { }

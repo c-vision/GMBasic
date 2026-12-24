@@ -22,6 +22,8 @@ public class ScreenBuffer : IDisposable
     [DllImport(Lib)] private static extern void gmb_screen_resize(IntPtr b, int w, int h);
     [DllImport(Lib)] private static extern IntPtr gmb_screen_clone(IntPtr b);
     [DllImport(Lib)] private static extern void gmb_screen_get_cell(IntPtr b, int x, int y, int[] out10);
+    [DllImport(Lib)] private static extern int gmb_screen_copy_clamped(IntPtr b, int maxW, int maxH,
+        [Out] int[] outCells, out int outH);
     [DllImport(Lib)] private static extern void gmb_screen_set_cell(IntPtr b, int x, int y, int ch, int attrs,
         int fgr, int fgg, int fgb, int fgd, int bgr, int bgg, int bgb, int bgd);
     [DllImport(Lib)] private static extern int gmb_screen_setstring_opts(IntPtr b, int x, int y,
@@ -88,6 +90,39 @@ public class ScreenBuffer : IDisposable
         var fg = cell.ForegroundRgb ?? CellColor.White;
         var bg = cell.BackgroundRgb ?? CellColor.Black;
         gmb_screen_set_cell(_b, x, y, cell.Character, 0, fg.R, fg.G, fg.B, fg.IsDefault ? 1 : 0, bg.R, bg.G, bg.B, bg.IsDefault ? 1 : 0);
+    }
+
+    /// <summary>Matrice delle celle visibili limitata a maxWidth x maxHeight (clamp e copia
+    /// bulk nel runtime C; qui solo la conversione nel tipo <see cref="ScreenCell"/>).</summary>
+    public ScreenCell[,] CopyCellsClipped(int maxWidth, int maxHeight)
+    {
+        if (_b == IntPtr.Zero || maxWidth <= 0 || maxHeight <= 0) return new ScreenCell[0, 0];
+        var cw = Math.Min(Width, maxWidth);
+        var ch = Math.Min(Height, maxHeight);
+        if (cw <= 0 || ch <= 0) return new ScreenCell[0, 0];
+        var data = new int[ch * cw * 10];
+        var gotW = gmb_screen_copy_clamped(_b, maxWidth, maxHeight, data, out var gotH);
+        if (gotW <= 0 || gotH <= 0) return new ScreenCell[0, 0];
+        var cells = new ScreenCell[gotH, gotW];
+        var idx = 0;
+        for (var y = 0; y < gotH; y++)
+            for (var x = 0; x < gotW; x++, idx += 10)
+            {
+                var fg = new CellColor
+                {
+                    R = (byte)data[idx + 1], G = (byte)data[idx + 2], B = (byte)data[idx + 3],
+                    IsDefault = data[idx + 4] != 0
+                };
+                var bg = new CellColor
+                {
+                    R = (byte)data[idx + 5], G = (byte)data[idx + 6], B = (byte)data[idx + 7],
+                    IsDefault = data[idx + 8] != 0
+                };
+                var cp = data[idx];
+                cells[y, x] = new ScreenCell(cp == 0 ? ' ' : (char)cp, fg, bg,
+                    (ScreenCellAttributes)data[idx + 9]);
+            }
+        return cells;
     }
 
     public void SetChar(int x, int y, char ch, CellColor? fg = null, CellColor? bg = null)

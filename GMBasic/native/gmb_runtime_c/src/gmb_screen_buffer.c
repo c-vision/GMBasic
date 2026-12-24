@@ -346,6 +346,21 @@ void gmb_screen_get_cell(const gmb_screen_buffer_t* b, int x, int y, int* out)
     out[9] = (int)c->attrs;
 }
 
+int gmb_screen_copy_clamped(const gmb_screen_buffer_t* b, int max_w, int max_h,
+                            int* out_cells, int* out_h)
+{
+    if (out_h) *out_h = 0;
+    if (!b || !out_cells || max_w <= 0 || max_h <= 0) return 0;
+    int cw = b->width < max_w ? b->width : max_w;
+    int ch = b->height < max_h ? b->height : max_h;
+    if (cw <= 0 || ch <= 0) return 0;
+    for (int y = 0; y < ch; y++)
+        for (int x = 0; x < cw; x++)
+            gmb_screen_get_cell(b, x, y, out_cells + ((size_t)y * (size_t)cw + (size_t)x) * 10);
+    if (out_h) *out_h = ch;
+    return cw;
+}
+
 void gmb_screen_set_cell(gmb_screen_buffer_t* b, int x, int y, int ch, int attrs,
                          int fg_r, int fg_g, int fg_b, int fg_def,
                          int bg_r, int bg_g, int bg_b, int bg_def)

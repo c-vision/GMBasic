@@ -218,6 +218,11 @@ gmb_screen_buffer_t* gmb_screen_clone(const gmb_screen_buffer_t* b);
 /* Legge una cella in out (10 int): [0]=char(codepoint) [1..3]=fg rgb [4]=fg default
    [5..7]=bg rgb [8]=bg default [9]=attrs. Fuori range: azzera out. */
 void gmb_screen_get_cell(const gmb_screen_buffer_t* b, int x, int y, int* out);
+/* Copia le celle visibili (clamp a max_w/max_h) in una griglia piatta di 10 int per cella,
+ * stesso layout di gmb_screen_get_cell. Ritorna la larghezza copiata (0 se nulla) e
+ * scrive l'altezza in *out_h. */
+int gmb_screen_copy_clamped(const gmb_screen_buffer_t* b, int max_w, int max_h,
+                            int* out_cells, int* out_h);
 /* Scrive una cella da campi espliciti: char(codepoint), fg/bg RGB + flag default, attrs. */
 void gmb_screen_set_cell(gmb_screen_buffer_t* b, int x, int y, int ch, int attrs,
                          int fg_r, int fg_g, int fg_b, int fg_def,
