@@ -3236,3 +3236,13 @@ eccezioni host. Originali in `deprecated/commonlib/settings/SettingsLoader.cs`,
 `deprecated/commonlib/settings/SettingsLoaderNative.cs` (copia da HEAD prima della
 modifica). Verifica: `SettingsLoaderCBackedTests` 5/5 + `PaletteManagerCBackedTests`
 2/2; build standard verdi.
+
+## commonlib/fs/ — enumerazione multi-pattern con deduplica nel runtime C
+
+`gmb_fsabi_list_dir_multi` in `gmb_fs_abi.c` enumera più pattern preservando ordine di
+pattern e voci e deduplicando per path; `FileSystemUtilsNative.ListDirMulti` espone la
+P/Invoke; `FileSystemUtils.CoreGetFilesWhere(DirectoryInfo, string[] patterns,
+SearchOption, predicate)` non mantiene più `HashSet`/loop di pattern in managed, ma solo il
+filtro `FileInfo`. Originali già in `deprecated/commonlib/FileSystemUtils.cs` e
+`FileSystemUtilsNative.cs`. Verifica: `FileSystemUtilsCBackedTests` 7/7; build standard
+verdi.

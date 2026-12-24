@@ -39,6 +39,9 @@ int       gmb_fsabi_same_path(const char* a, const char* b);
  * Output heap array liberare con gmb_fsabi_free_list; ritorna 1 ok, 0 errore. */
 int       gmb_fsabi_list_dir(const char* dir, const char* pattern, int kind, int recursive,
                              char*** out_items, int* out_count);
+/* Enumerazione su PIU' pattern con deduplica per path (ordine pattern e voci preservato). */
+int       gmb_fsabi_list_dir_multi(const char* dir, const char* const* patterns, int pattern_count,
+                                   int kind, int recursive, char*** out_items, int* out_count);
 /* Legge tutte le righe UTF-8 di un file (split CR/LF/CRLF, BOM UTF-8 rimosso).
  * Ritorna 1 ok (anche vuoto), 2 file non apribile/mancante, 0 errore memoria/lettura.
  * Output heap liberare con gmb_fsabi_free_list. */

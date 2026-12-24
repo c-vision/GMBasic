@@ -123,6 +123,9 @@ internal static class FileSystemUtilsNative
     private static extern int p_list_dir([MarshalAs(UnmanagedType.LPUTF8Str)] string dir,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? pattern, int kind, int recursive,
         out IntPtr items, out int count);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_list_dir_multi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_list_dir_multi([MarshalAs(UnmanagedType.LPUTF8Str)] string dir,
+        IntPtr patterns, int patternCount, int kind, int recursive, out IntPtr items, out int count);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_read_lines", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_read_lines([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
         out IntPtr items, out int count);
@@ -210,6 +213,46 @@ internal static class FileSystemUtilsNative
         }
         finally { p_free_list(items, count); }
     }
+    internal static string[] ListDirMulti(string directoryPath, string[] patterns, int kind, bool recursive)
+    {
+        if (patterns is null || patterns.Length == 0) return [];
+        var n = patterns.Length;
+        var ptrs = new IntPtr[n];
+        var arr = Marshal.AllocHGlobal(IntPtr.Size * n);
+        try
+        {
+            for (var i = 0; i < n; i++)
+            {
+                ptrs[i] = Marshal.StringToCoTaskMemUTF8(patterns[i] ?? "");
+                Marshal.WriteIntPtr(arr, i * IntPtr.Size, ptrs[i]);
+            }
+            var rc = p_list_dir_multi(directoryPath, arr, n, kind, recursive ? 1 : 0,
+                out var items, out var count);
+            if (rc == 0 || items == IntPtr.Zero || count <= 0)
+            {
+                if (items != IntPtr.Zero) p_free_list(items, count > 0 ? count : 0);
+                return [];
+            }
+            try
+            {
+                var result = new string[count];
+                for (var i = 0; i < count; i++)
+                {
+                    var p = Marshal.ReadIntPtr(items, i * IntPtr.Size);
+                    result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+                }
+                return result;
+            }
+            finally { p_free_list(items, count); }
+        }
+        finally
+        {
+            for (var i = 0; i < n; i++)
+                if (ptrs[i] != IntPtr.Zero) Marshal.FreeCoTaskMem(ptrs[i]);
+            Marshal.FreeHGlobal(arr);
+        }
+    }
+
     internal static string[] ReadLines(string path)
     {
         var rc = p_read_lines(path, out var items, out var count);

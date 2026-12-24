@@ -399,19 +399,17 @@ public static class FileSystemUtils
     {
         if (!FileSystemUtilsNative.DirExists(directory.FullName))
             throw new DirectoryNotFoundException($"Directory non trovata: {directory.FullName}");
-        var result = new List<FileInfo>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var pattern in searchPatterns)
+        var paths = FileSystemUtilsNative.ListDirMulti(directory.FullName, searchPatterns,
+            ListKindFiles, searchOption == SearchOption.AllDirectories);
+        var result = new FileInfo[paths.Length];
+        var n = 0;
+        foreach (var path in paths)
         {
-            foreach (var path in FileSystemUtilsNative.ListDir(directory.FullName, pattern,
-                         ListKindFiles, searchOption == SearchOption.AllDirectories))
-            {
-                if (!seen.Add(path)) continue;
-                var info = new FileInfo(path);
-                if (predicate(info)) result.Add(info);
-            }
+            var info = new FileInfo(path);
+            if (predicate(info)) result[n++] = info;
         }
-        return result.ToArray();
+        if (n != result.Length) Array.Resize(ref result, n);
+        return result;
     }
 
     // ========================================================================

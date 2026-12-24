@@ -799,6 +799,38 @@ int gmb_fsabi_list_dir(const char* dir, const char* pattern, int kind, int recur
     return 1;
 }
 
+static int fs_list_has(const fs_list_t* l, const char* s) {
+    for (int i = 0; i < l->count; i++) if (!strcmp(l->items[i], s)) return 1;
+    return 0;
+}
+int gmb_fsabi_list_dir_multi(const char* dir, const char* const* patterns, int n,
+                             int kind, int recursive, char*** out_items, int* out_count)
+{
+    if (out_items) *out_items = NULL;
+    if (out_count) *out_count = 0;
+    if (!dir || !*dir || !patterns || n <= 0 || !out_items || !out_count || kind < 0 || kind > 2) return 0;
+    fs_list_t out; memset(&out, 0, sizeof(out)); out.ok = 1;
+    for (int p = 0; p < n && out.ok; p++) {
+        fs_list_t tmp; memset(&tmp, 0, sizeof(tmp)); tmp.ok = 1;
+        const char* pat = (patterns[p] && *patterns[p]) ? patterns[p] : "*";
+        fs_list_walk(dir, pat, kind, recursive != 0, &tmp);
+        if (!tmp.ok) out.ok = 0;
+        for (int i = 0; i < tmp.count; i++) {
+            if (out.ok && !fs_list_has(&out, tmp.items[i])) fs_list_add(&out, tmp.items[i]);
+            free(tmp.items[i]);
+        }
+        free(tmp.items);
+    }
+    if (!out.ok) {
+        for (int i = 0; i < out.count; i++) free(out.items[i]);
+        free(out.items);
+        return 0;
+    }
+    *out_items = out.items;
+    *out_count = out.count;
+    return 1;
+}
+
 void gmb_fsabi_free_list(char** items, int count)
 {
     if (!items) return;
