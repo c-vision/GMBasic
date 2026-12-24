@@ -17,6 +17,7 @@ public class EventDispatcherCBackedTests
         int keyHits = 0;
         ed.RegisterKey(combo, () => keyHits++);
         Assert.True(ed.HasKeyHandler(combo));
+        Assert.False(ed.HasKeyHandler(new KeyCombination(ConsoleKey.F24, ConsoleModifiers.Control)));
         Assert.True(ed.DispatchKey(combo));
         Assert.Equal(1, keyHits);
         ed.UnregisterKey(combo);

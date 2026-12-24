@@ -22,6 +22,8 @@ internal static class EventDispatcherNative
 
     [DllImport(Lib, EntryPoint = "gmb_event_dispatcher_new", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr New();
+    [DllImport(Lib, EntryPoint = "gmb_event_dispatcher_encode_key", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int EncodeKey(int key, int modifiers);
     [DllImport(Lib, EntryPoint = "gmb_event_dispatcher_register_key", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void RegisterKey(IntPtr d, int combo, IntPtr fn, IntPtr ctx);
     [DllImport(Lib, EntryPoint = "gmb_event_dispatcher_register_window_h", CallingConvention = CallingConvention.Cdecl)]

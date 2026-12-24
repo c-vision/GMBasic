@@ -83,6 +83,9 @@ typedef struct gmb_event_dispatcher {
 
 void gmb_event_dispatcher_init(gmb_event_dispatcher_t* d);
 gmb_event_dispatcher_t* gmb_event_dispatcher_new(void);
+/* Codifica una combinazione (ConsoleKey + modificatori) nel formato int del dispatcher:
+ * key | (modifiers << 16). */
+int  gmb_event_dispatcher_encode_key(int key, int modifiers);
 void gmb_event_dispatcher_register_key(gmb_event_dispatcher_t* d, int combo,
                                        void (*fn)(void* ctx), void* ctx);
 void gmb_event_dispatcher_register_window(gmb_event_dispatcher_t* d, int kind,

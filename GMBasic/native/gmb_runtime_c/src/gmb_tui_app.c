@@ -192,6 +192,11 @@ gmb_event_dispatcher_t* gmb_event_dispatcher_new(void)
     return (gmb_event_dispatcher_t*)calloc(1, sizeof(gmb_event_dispatcher_t));
 }
 
+int gmb_event_dispatcher_encode_key(int key, int modifiers)
+{
+    return key | (modifiers << 16);
+}
+
 void gmb_event_dispatcher_register_key(gmb_event_dispatcher_t* d, int combo,
                                        void (*fn)(void* ctx), void* ctx)
 {

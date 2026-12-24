@@ -65,7 +65,7 @@ public sealed class EventDispatcher
     private readonly List<(bool Plural, GCHandle H)> _spriteHandles = new();
     private readonly List<(int Control, int Ev, GCHandle H)> _controlHandles = new();
 
-    private static int Encode(KeyCombination c) => (int)c.Key | ((int)c.Modifiers << 16);
+    private static int Encode(KeyCombination c) => EventDispatcherNative.EncodeKey((int)c.Key, (int)c.Modifiers);
 
     // ── Registrazione ──
     public void RegisterKey(KeyCombination combo, Action action)

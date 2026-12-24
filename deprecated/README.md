@@ -2917,3 +2917,12 @@ mappa gli esiti in tuple o eccezioni. Originali in
 `deprecated/commonlib/http/ArchiveFetcher.cs` e `ArchiveNative.cs`.
 Verifica: `ArchiveFetcherCBackedTests` 4/4 (nuovi casi sha mismatch e URL `.tar.gz`
 via fetch completo); build standard verdi.
+
+## commonlib/app/ — encoding combinazione tasti EventDispatcher nel runtime C
+
+`gmb_event_dispatcher_encode_key(key, modifiers)` in `gmb_tui_app.c` definisce il
+formato `key | (modifiers << 16)` usato dallo store del dispatcher;
+`EventDispatcher.Encode` usa `EventDispatcherNative.EncodeKey`, rimuovendo l'operazione
+bitwise managed. Originali in `deprecated/commonlib/app/EventDispatcher.cs` e
+`EventDispatcherNative.cs`. Verifica: `EventDispatcherCBackedTests` 1/1 (nuova verifica
+stessa key con modificatori diversi); build standard verdi.
