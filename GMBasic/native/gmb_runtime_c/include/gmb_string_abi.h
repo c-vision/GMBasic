@@ -34,6 +34,12 @@ char*      gmb_str_abi_str_basic(double value, int is_single);
 /* CHR$: code point Unicode -> stringa UTF-8 (kernel gmb_chr). */
 char*      gmb_str_abi_chr(gmb_int_t code);
 
+/* Split su QUALSIASI carattere di `delims` scartando i token vuoti (semantica
+ * String.Split(char[], RemoveEmptyEntries), kernel gmb_str_tokens_strings).
+ * Ritorna array heap di stringhe (liberare con gmb_str_abi_free_tokens), NULL se vuoto. */
+char**     gmb_str_abi_tokens(const char* s, const char* delims, int* out_count);
+void       gmb_str_abi_free_tokens(char** items, int count);
+
 #ifdef __cplusplus
 }
 #endif

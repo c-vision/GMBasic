@@ -110,7 +110,7 @@ public static class NativeBrains
         {
             var buf = new byte[4096];
             if (brain_versions(name, buf, (UIntPtr)buf.Length) != 1) return [];
-            return CStr(buf).Split(';', StringSplitOptions.RemoveEmptyEntries);
+            return StringUtilsNative.SplitTokens(CStr(buf), ";");
         }
         catch { return []; }
     }
@@ -122,7 +122,7 @@ public static class NativeBrains
         {
             var buf = new byte[16384];
             if (brain_list_names(buf, (UIntPtr)buf.Length) < 1) return [];
-            return CStr(buf).Split(';', StringSplitOptions.RemoveEmptyEntries);
+            return StringUtilsNative.SplitTokens(CStr(buf), ";");
         }
         catch { return []; }
     }

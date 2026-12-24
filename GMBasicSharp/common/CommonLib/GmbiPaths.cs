@@ -98,8 +98,7 @@ public static class GmbiPaths
     public static IReadOnlyList<string> PackagesSearchPath()
     {
         Init();
-        var raw = GmbiPathsNative.PackagesSearchRaw();
-        return raw.Length == 0 ? [] : raw.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        return StringUtilsNative.SplitTokens(GmbiPathsNative.PackagesSearchRaw(), "\n");
     }
 
     public static string DiscoverRepoRoot() => GmbiPathsNative.DiscoverRepoRoot();

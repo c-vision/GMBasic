@@ -135,4 +135,40 @@ char* gmb_str_abi_chr(gmb_int_t code) {
     return gmb_sabi_take(gmb_chr(code));
 }
 
+char** gmb_str_abi_tokens(const char* s, const char* delims, int* out_count) {
+    if (out_count) *out_count = 0;
+    if (!s || !*s) return NULL;
+    int n = 0;
+    gmb_string_t* arr = gmb_str_tokens_strings(s, delims ? delims : " ", &n);
+    if (!arr || n <= 0) { free(arr); return NULL; }
+    char** out = (char**)calloc((size_t)n, sizeof(char*));
+    if (!out) {
+        for (int i = 0; i < n; i++) gmb_string_free(&arr[i]);
+        free(arr);
+        return NULL;
+    }
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        char* copy = strdup(arr[i].data ? arr[i].data : "");
+        gmb_string_free(&arr[i]);
+        if (!copy) {
+            for (int j = 0; j < m; j++) free(out[j]);
+            free(out);
+            for (int j = i + 1; j < n; j++) gmb_string_free(&arr[j]);
+            free(arr);
+            return NULL;
+        }
+        out[m++] = copy;
+    }
+    free(arr);
+    if (out_count) *out_count = m;
+    return m > 0 ? out : NULL;
+}
+
+void gmb_str_abi_free_tokens(char** items, int count) {
+    if (!items) return;
+    if (count > 0) for (int i = 0; i < count; i++) free(items[i]);
+    free(items);
+}
+
 void gmb_str_abi_free(void* p) { free(p); }

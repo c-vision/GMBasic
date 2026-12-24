@@ -90,6 +90,13 @@ internal static class StringUtilsNative
     [DllImport(Lib, EntryPoint = "gmb_str_abi_chr", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr ChrRaw(long code);
 
+    [DllImport(Lib, EntryPoint = "gmb_str_abi_tokens", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr TokensRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string? s,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? delims, out int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_str_abi_free_tokens", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FreeTokens(IntPtr items, int count);
+
     private static string Take(IntPtr p)
     {
         if (p == IntPtr.Zero) return string.Empty;
@@ -116,4 +123,24 @@ internal static class StringUtilsNative
     internal static string Padc(string? s, int width, string? pad) => Take(PadcRaw(s, width, pad));
     internal static string StrBasic(double value, bool isSingle) => Take(StrBasicRaw(value, isSingle ? 1 : 0));
     internal static string Chr(int code) => Take(ChrRaw(code));
+    internal static string[] SplitTokens(string? s, string? delims)
+    {
+        var p = TokensRaw(s, delims, out var count);
+        if (p == IntPtr.Zero || count <= 0)
+        {
+            if (p != IntPtr.Zero) FreeTokens(p, count > 0 ? count : 0);
+            return [];
+        }
+        try
+        {
+            var result = new string[count];
+            for (var i = 0; i < count; i++)
+            {
+                var item = Marshal.ReadIntPtr(p, i * IntPtr.Size);
+                result[i] = item == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(item) ?? string.Empty;
+            }
+            return result;
+        }
+        finally { FreeTokens(p, count); }
+    }
 }

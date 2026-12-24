@@ -76,7 +76,7 @@ public static class ProgramBundle
             {
                 var lines = DecodeLines(resWrittenPtr);
                 if (lines.Length > 0)
-                    AddCopiedLines(string.Join('\n', lines), written, log);
+                    AddCopiedLines(lines, written, log);
             }
         }
         catch { /* niente asset condivisi: si compila comunque */ }
@@ -179,11 +179,10 @@ public static class ProgramBundle
         return copied.Length;
     }
 
-    private static int AddCopiedLines(string? lines, List<string> written, Action<string>? log)
+    private static int AddCopiedLines(IReadOnlyList<string> lines, List<string> written, Action<string>? log)
     {
-        if (string.IsNullOrEmpty(lines)) return 0;
         var n = 0;
-        foreach (var line in lines.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var line in lines)
         {
             written.Add(line);
             log?.Invoke($"[bundle] {Path.GetFileName(line)}");
@@ -198,7 +197,7 @@ public static class ProgramBundle
         try
         {
             var s = Marshal.PtrToStringUTF8(p) ?? string.Empty;
-            return s.Length == 0 ? [] : s.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            return StringUtilsNative.SplitTokens(s, "\n");
         }
         finally { ProgramBundleNative.Free(p); }
     }

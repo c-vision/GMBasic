@@ -3021,3 +3021,16 @@ invalido). `LibsResolverNative.CachePath/FileStatus` espongono le P/Invoke e
 `GmbiPathsNative.cs` e `deprecated/commonlib/libs/LibsResolver.cs`, `LibsResolverNative.cs`.
 Verifica: `LibsResolverCBackedTests` 5/5 (nuovo test CacheDir/CachePath e stati
 Cached/Missing/BadSha); build standard verdi.
+
+## commonlib/text/ e liste — split in token nel runtime C
+
+`gmb_str_abi_tokens` / `gmb_str_abi_free_tokens` in `gmb_string_abi.c` delegano a
+`gmb_str_tokens_strings` (delimitatori come insieme di caratteri, token vuoti scartati) e
+restituiscono un array heap di stringhe; `StringUtilsNative.SplitTokens` espone la P/Invoke.
+`GmbiPaths.PackagesSearchPath`, `NativeBrains.Versions/List`, `ProgramBundle.DecodeLines`
+(con `AddCopiedLines` che riceve direttamente le righe, senza `string.Join`) e
+`LibsResolverNative.LegacyDirs` rimuovono `.Split` managed. Originali in
+`deprecated/commonlib/text/StringUtilsNative.cs`, `paths/GmbiPaths.cs`,
+`io/NativeBrains.cs`, `bundle/ProgramBundle.cs`, `libs/LibsResolverNative.cs`. Verifica:
+`StringUtilsCBackedTests` 3/3 (nuovo test split), `GmbiPathsCBackedTests` 1/1,
+`ProgramBundleCBackedTests` 8/8, `LibsResolverCBackedTests` 5/5; build standard verdi.

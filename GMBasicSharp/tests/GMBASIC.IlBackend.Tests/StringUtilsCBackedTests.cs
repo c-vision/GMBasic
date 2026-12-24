@@ -1,5 +1,6 @@
 // FILE: tests/GMBASIC.IlBackend.Tests/StringUtilsCBackedTests.cs
 // Verifica i kernel stringa sul runtime C condiviso (gmb_strings.c / gmb_string_abi.c).
+using System.Reflection;
 using CommonLib;
 using Xunit;
 
@@ -7,6 +8,20 @@ namespace Basic.IlBackend.Tests;
 
 public class StringUtilsCBackedTests
 {
+    [Fact]
+    public void SplitTokens_RemoveEmpty_Sul_C()
+    {
+        var type = typeof(StringUtils).Assembly.GetType("CommonLib.StringUtilsNative")!;
+        var split = type.GetMethod("SplitTokens", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+        Assert.Equal(["a", "b", "c"],
+            (string[])split.Invoke(null, new object?[] { "a\n\nb\nc\n", "\n" })!);
+        Assert.Equal(["1.0.0", "1.2.0"],
+            (string[])split.Invoke(null, new object?[] { "1.0.0;;1.2.0", ";" })!);
+        Assert.Empty((string[])split.Invoke(null, new object?[] { null, "\n" })!);
+        Assert.Empty((string[])split.Invoke(null, new object?[] { ";;", ";" })!);
+        Assert.Equal(["   "], (string[])split.Invoke(null, new object?[] { "   ", ";" })!);
+    }
+
     [Fact]
     public void Substrings_And_Lengths()
     {

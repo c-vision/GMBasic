@@ -70,7 +70,7 @@ internal static class LibsResolverNative
         try
         {
             var joined = Marshal.PtrToStringUTF8(p) ?? string.Empty;
-            return joined.Length == 0 ? [] : joined.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            return StringUtilsNative.SplitTokens(joined, "\n");
         }
         finally { Free(p); }
     }
