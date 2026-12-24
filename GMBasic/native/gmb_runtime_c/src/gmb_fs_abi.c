@@ -702,6 +702,30 @@ int gmb_fsabi_same_path(const char* a, const char* b)
 #endif
 }
 
+int gmb_fsabi_temp_dir(char* out, size_t cap)
+{
+    if (!out || cap == 0) return 0;
+    out[0] = '\0';
+    char* d = gmb_path_temp_dir();
+    if (!d) return 0;
+    int ok = d[0] != '\0';
+    if (ok) snprintf(out, cap, "%s", d);
+    free(d);
+    return ok && out[0] != '\0';
+}
+
+int gmb_fsabi_temp_file(char* out, size_t cap)
+{
+    if (!out || cap == 0) return 0;
+    out[0] = '\0';
+    char* p = gmb_path_temp_file();
+    if (!p) return 0;
+    int ok = p[0] != '\0';
+    if (ok) snprintf(out, cap, "%s", p);
+    free(p);
+    return ok && out[0] != '\0';
+}
+
 int gmb_fsabi_file_time_ticks(const char* path, int which, long long* out_ticks)
 {
     if (out_ticks) *out_ticks = 0;

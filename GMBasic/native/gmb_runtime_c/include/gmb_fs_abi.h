@@ -51,6 +51,11 @@ int       gmb_fsabi_path_is_rooted(const char* path);
 int       gmb_fsabi_relative_path(const char* relative_to, const char* path, char* out, size_t cap);
 int       gmb_fsabi_write_if_changed(const char* dst, const char* content, size_t len);
 int       gmb_fsabi_copy_if_newer(const char* src, const char* dst);
+/* Directory temporanea di sistema e file temporaneo univoco (parità Path.GetTempPath/
+ * GetTempFileName): scrivono in out e ritornano 1 se prodotti. */
+int       gmb_fsabi_temp_dir(char* out, size_t cap);
+int       gmb_fsabi_temp_file(char* out, size_t cap);
+
 /* Legge un metadato tempo del file in tick Unix (100ns dal 1970-01-01 UTC):
  * which 0 = accesso, 1 = ultima scrittura, 2 = creazione (birthtime su macOS/Windows,
  * status-change su Linux come il fallback .NET). Ritorna 1 se esiste, 0 se assente. */

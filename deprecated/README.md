@@ -3083,3 +3083,15 @@ e i millisecondi Unix dello store C. `SessionStoreNative.FileTimeToUnixMs` /
 (con i relativi `DateTime.UtcNow`). Originali in `deprecated/commonlib/http/BspSessionManager.cs`
 e `SessionStoreNative.cs`. Verifica: `SessionStoreCBackedTests` 4/4 (nuovo test conversione),
 `SqliteSessionStorageTests` 1/1 (round-trip persistenza); build standard verdi.
+
+## commonlib/fs/ — directory e file temporanei nel runtime C
+
+`gmb_fsabi_temp_dir` e `gmb_fsabi_temp_file` in `gmb_fs_abi.c` delegano a
+`gmb_path_temp_dir`/`gmb_path_temp_file` del core C (stessa semantica di
+`Path.GetTempPath`/`GetTempFileName`, directory sistema con separatore finale e file
+`tmpXXXXXX.tmp` creato). `FileSystemUtilsNative.TempDir`/`TempFile` espongono le P/Invoke;
+`FileSystemUtils.CoreGetTempDirectory` e `CoreGetTempFileName` rimuovono
+`Path.GetTempPath`/`GetTempFileName` managed. Originali in
+`deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`. Verifica:
+`FileSystemUtilsCBackedTests` 6/6 (nuovo test directory/file temporanei); build standard
+verdi.

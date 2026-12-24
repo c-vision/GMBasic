@@ -155,6 +155,26 @@ public class FileSystemUtilsCBackedTests
     }
 
     [Fact]
+    public void Temp_Dir_E_File_Sul_C()
+    {
+        var dir = FileSystemUtils.CoreGetTempDirectory();
+        Assert.False(string.IsNullOrEmpty(dir));
+        Assert.True(Path.IsPathRooted(dir));
+        Assert.EndsWith(Path.DirectorySeparatorChar.ToString(), dir);
+        var file = FileSystemUtils.CoreGetTempFileName();
+        try
+        {
+            Assert.True(File.Exists(file));
+            Assert.StartsWith(dir, file);
+            Assert.EndsWith(".tmp", file);
+        }
+        finally
+        {
+            try { File.Delete(file); } catch { }
+        }
+    }
+
+    [Fact]
     public void Stringhe_Percorso_Sul_C()
     {
         var root = Tmp();

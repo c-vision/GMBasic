@@ -146,6 +146,12 @@ internal static class FileSystemUtilsNative
         [MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte[] buf, nuint cap);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_write_if_changed", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_write_if_changed([MarshalAs(UnmanagedType.LPUTF8Str)] string dst, byte[] content, nuint len);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_temp_dir", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_temp_dir([Out] byte[] buf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_temp_file", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_temp_file([Out] byte[] buf, nuint cap);
+
     [DllImport(Lib, EntryPoint = "gmb_fsabi_file_time_ticks", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_file_time_ticks([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
         int which, out long ticks);
@@ -182,6 +188,8 @@ internal static class FileSystemUtilsNative
     internal static string RelativePath(string? relativeTo, string? path)
         => Read((b, c) => p_relative_path(relativeTo ?? "", path ?? "", b, c));
     internal static int WriteIfChanged(string dst, byte[] content) => p_write_if_changed(dst, content, (nuint)content.Length);
+    internal static string TempDir() => Read((b, c) => p_temp_dir(b, c));
+    internal static string TempFile() => Read((b, c) => p_temp_file(b, c));
     internal static bool FileTimeTicks(string path, int which, out long ticks)
         => p_file_time_ticks(path, which, out ticks) != 0;
     internal static long ReadSlice(string path, long start, long count, byte[] buffer)

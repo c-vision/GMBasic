@@ -184,13 +184,13 @@ public static class FileSystemUtils
     /// Returns the system temporary directory path.
     /// </summary>
     /// <returns>The path to the temporary folder.</returns>
-    public static string CoreGetTempDirectory() => Path.GetTempPath();
+    public static string CoreGetTempDirectory() => FileSystemUtilsNative.TempDir();
 
     /// <summary>
     /// Creates and returns the path to a uniquely named, zero-byte temporary file.
     /// </summary>
     /// <returns>The full path of the created temporary file.</returns>
-    public static string CoreGetTempFileName() => Path.GetTempFileName();
+    public static string CoreGetTempFileName() => FileSystemUtilsNative.TempFile();
     
     // ========================================================================
     // SEZIONE 4: Percorsi a Compile-Time (CallerFilePath)
