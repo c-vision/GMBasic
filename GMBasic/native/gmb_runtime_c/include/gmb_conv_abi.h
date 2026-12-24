@@ -17,6 +17,9 @@ char*  gmb_conv_cstr_double(double v);
 char*  gmb_conv_cstr_int(long long v);
 char*  gmb_conv_cstr_ulong(unsigned long long v);
 char*  gmb_conv_cstr_err(const char* number, const char* line, int has_line, const char* desc);
+/* Wrappa un testo numerico generico secondo la convenzione BASIC: spazio iniziale se
+ * value >= 0; se trailing != 0 aggiunge sempre uno spazio finale. Ritorna heap. */
+char*  gmb_conv_text_wrap(const char* text, double value, int trailing);
 char*  gmb_conv_hex(long long v);
 char*  gmb_conv_oct(long long v);
 char*  gmb_conv_bin(long long v);

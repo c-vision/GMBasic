@@ -60,6 +60,22 @@ char* gmb_conv_cstr_err(const char* number, const char* line, int has_line, cons
     return out;
 }
 
+char* gmb_conv_text_wrap(const char* text, double value, int trailing) {
+    const char* body = text ? text : "";
+    size_t l = strlen(body);
+    int lead = value >= 0.0 ? 1 : 0;
+    int trail = trailing ? 1 : 0;
+    char* out = (char*)malloc(l + (size_t)lead + (size_t)trail + 1);
+    if (!out) return NULL;
+    size_t o = 0;
+    if (lead) out[o++] = ' ';
+    if (l) memcpy(out + o, body, l);
+    o += l;
+    if (trail) out[o++] = ' ';
+    out[o] = '\0';
+    return out;
+}
+
 char* gmb_conv_hex(long long v) { return gmb_conv_take(gmb_str_hex((gmb_int_t)v)); }
 char* gmb_conv_oct(long long v) { return gmb_conv_take(gmb_str_oct((gmb_int_t)v)); }
 char* gmb_conv_bin(long long v) { return gmb_conv_take(gmb_str_bin((gmb_int_t)v)); }

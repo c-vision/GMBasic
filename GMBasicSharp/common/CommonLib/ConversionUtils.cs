@@ -38,11 +38,11 @@ public static class ConversionUtils
         {
             case float f:
                 if (f == 0.0f) f = 0.0f;
-                return f >= 0.0f ? " " + f.ToString(Inv) : f.ToString(Inv);
+                return ConversionNative.TextWrap(f.ToString(Inv), f, false);
             case double d:
                 return ConversionNative.CStrDouble(d);
             case decimal dec:
-                return dec >= 0m ? " " + dec.ToString(Inv) : dec.ToString(Inv);
+                return ConversionNative.TextWrap(dec.ToString(Inv), (double)dec, false);
             case bool b:
                 return b ? "True" : "False";
             case string s:
@@ -56,7 +56,7 @@ public static class ConversionUtils
         var result = value?.ToString() ?? string.Empty;
         if (value is IConvertible && !value.GetType().IsEnum)
         {
-            try { if (Convert.ToDouble(value, Inv) >= 0.0) return " " + result; }
+            try { return ConversionNative.TextWrap(result, Convert.ToDouble(value, Inv), false); }
             catch { /* non numerico: nessuno spazio */ }
         }
         return result;
@@ -91,9 +91,7 @@ public static class ConversionUtils
             case float f: sb.Append(ConversionNative.FmtPrint(f, isSingle: true)); break;
             case double d: sb.Append(ConversionNative.FmtPrint(d, isSingle: false)); break;
             case decimal dec:
-                if (dec >= 0.0m) sb.Append(' ');
-                sb.Append(dec.ToString("G", Inv));
-                sb.Append(' ');
+                sb.Append(ConversionNative.TextWrap(dec.ToString("G", Inv), (double)dec, true));
                 break;
             case bool b: sb.Append(b ? "True" : "False"); break;
             case char ch: sb.Append(ch); break;
@@ -138,9 +136,8 @@ public static class ConversionUtils
                 break;
             case IConvertible conv:
                 if (conv is DateTime) { sb.Append(conv.ToString()); break; }
-                if (Convert.ToDouble(conv, Inv) >= 0.0) sb.Append(' ');
-                sb.Append(conv.ToString(Inv));
-                sb.Append(' ');
+                sb.Append(ConversionNative.TextWrap(conv.ToString(Inv),
+                    Convert.ToDouble(conv, Inv), true));
                 break;
             default:
                 if (value is not null) sb.Append(value);

@@ -41,6 +41,10 @@ internal static class ConversionNative
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? line, int hasLine,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? desc);
 
+    [DllImport(Lib, EntryPoint = "gmb_conv_text_wrap", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr TextWrapRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string? text,
+        double value, int trailing);
+
     [DllImport(Lib, EntryPoint = "gmb_conv_hex", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr HexRaw(long v);
 
@@ -75,6 +79,8 @@ internal static class ConversionNative
     internal static string CStrUlong(ulong v) => Take(CStrUlongRaw(v));
     internal static string CStrErr(string number, string line, bool hasLine, string desc)
         => Take(CStrErrRaw(number, line, hasLine ? 1 : 0, desc));
+    internal static string TextWrap(string? text, double value, bool trailing)
+        => Take(TextWrapRaw(text, value, trailing ? 1 : 0));
     internal static string Hex(long v) => Take(HexRaw(v));
     internal static string Oct(long v) => Take(OctRaw(v));
     internal static string Bin(long v) => Take(BinRaw(v));

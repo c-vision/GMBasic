@@ -3150,3 +3150,16 @@ verdi.
 solo orchestrazione e mapping: verifica sha256 C, rename C e alias linker. Originale già
 in `deprecated/commonlib/libs/LibsResolver.cs`. Verifica: `LibsResolverCBackedTests` 6/6 +
 `ArchiveFetcherCBackedTests` 4/4; build standard verdi.
+
+## commonlib/convert/ e text/ — wrapping testi numerici CSTR/PRINT nel runtime C
+
+`gmb_conv_text_wrap` in `gmb_conv_abi.c` applica la convenzione BASIC di spaziatura:
+spazio iniziale se `value >= 0` e, quando richiesto, spazio finale (stile PRINT).
+`ConversionNative.TextWrap` espone la P/Invoke; `ConversionUtils.CStr`
+(float/decimal/IConvertible), `ConversionUtils.AppendFormattedValue`
+(decimal/IConvertible) e `StringUtils.Str` (decimal/default) rimuovono la logica managed
+di prefisso/spaziatura. Originali in `deprecated/commonlib/convert/ConversionUtils.cs`,
+`deprecated/commonlib/convert/ConversionNative.cs` (nuovo archivio) e
+`deprecated/commonlib/text/StringUtils.cs`. Verifica: `ConversionCBackedTests` 4/4 +
+`StringUtilsCBackedTests` 3/3 (nuovi casi decimal/float/negative zero e wrapping PRINT);
+build standard verdi.

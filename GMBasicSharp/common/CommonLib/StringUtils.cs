@@ -44,7 +44,7 @@ public static class StringUtils
             case float f:
                 return StringUtilsNative.StrBasic(f, isSingle: true);
             case decimal dec:
-                return (dec >= 0m ? " " : "") + dec.ToString(CultureInfo.InvariantCulture);
+                return ConversionNative.TextWrap(dec.ToString(CultureInfo.InvariantCulture), (double)dec, false);
             case sbyte or short or int or long:
                 return ConversionNative.CStrInt(Convert.ToInt64(value, CultureInfo.InvariantCulture));
             case byte or ushort or uint or ulong:
@@ -52,8 +52,8 @@ public static class StringUtils
             default:
             {
                 var strValue = value.ToString(CultureInfo.InvariantCulture);
-                var nonNegative = Convert.ToDouble(value, CultureInfo.InvariantCulture) >= 0.0;
-                return nonNegative ? " " + strValue : strValue;
+                var numeric = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                return ConversionNative.TextWrap(strValue, numeric, false);
             }
         }
     }

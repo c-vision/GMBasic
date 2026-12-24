@@ -56,6 +56,8 @@ public class StringUtilsCBackedTests
         Assert.Equal(" 42", StringUtils.Str(42));
         Assert.Equal("-7", StringUtils.Str(-7L));
         Assert.Equal(" 42", StringUtils.Str((ulong)42));
+        Assert.Equal(" 1.5", StringUtils.Str(1.5m));
+        Assert.Equal("-1.5", StringUtils.Str(-1.5m));
         Assert.Equal("Ciao Mondo", StringUtils.Title("ciao mondo"));
         Assert.Equal("Ciao mondo", StringUtils.Sentence("ciao MONDO"));
         Assert.Equal("CiaoMondo", StringUtils.Pascal("ciao mondo"));

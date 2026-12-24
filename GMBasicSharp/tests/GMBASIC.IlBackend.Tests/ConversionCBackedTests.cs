@@ -26,6 +26,10 @@ public class ConversionCBackedTests
         Assert.Equal("False", ConversionUtils.CStr(false));
         Assert.Equal("abc", ConversionUtils.CStr("abc"));
         Assert.Equal(" 1.5", ConversionUtils.CStr(1.5m));
+        Assert.Equal("-2.5", ConversionUtils.CStr(-2.5m));
+        Assert.Equal(" 1.5", ConversionUtils.CStr(1.5f));
+        Assert.Equal("-1.5", ConversionUtils.CStr(-1.5f));
+        Assert.Equal(" 0", ConversionUtils.CStr(-0.0f));
 
         var err = new Dictionary<string, object>
         {
@@ -81,5 +85,10 @@ public class ConversionCBackedTests
         ConversionUtils.AppendFormattedGfxValue(gfx2, new DateOnly(2026, 1, 2));
         ConversionUtils.AppendFormattedGfxValue(gfx2, new TimeOnly(3, 4, 5));
         Assert.Equal("2026-01-0203:04:05", gfx2.ToString());
+
+        var wrapped = new StringBuilder();
+        ConversionUtils.AppendFormattedValue(wrapped, 1.5m);
+        ConversionUtils.AppendFormattedValue(wrapped, -2.5m);
+        Assert.Equal(" 1.5 -2.5 ", wrapped.ToString());
     }
 }
