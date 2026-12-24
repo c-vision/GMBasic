@@ -73,12 +73,12 @@ public static class NativeCompress
     private static extern int ZipExtractStatusNative([MarshalAs(UnmanagedType.LPUTF8Str)] string zip,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string destDir);
 
-    [DllImport(Lib, EntryPoint = "gmb_compress_zip_list_status", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int ZipListStatusNative([MarshalAs(UnmanagedType.LPUTF8Str)] string archive,
-        out IntPtr names, out int count);
+    [DllImport(Lib, EntryPoint = "gmb_compress_zip_list_joined_status", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr ZipListJoinedNative([MarshalAs(UnmanagedType.LPUTF8Str)] string archive,
+        out int status);
 
-    [DllImport(Lib, EntryPoint = "gmb_zip_list_free", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void ZipListFreeNative(IntPtr names, int count);
+    [DllImport(Lib, EntryPoint = "gmb_compress_zip_list_joined_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void ZipListJoinedFreeNative(IntPtr listing);
 
     /// <summary>True se la lib condivisa è caricabile (altrimenti il chiamante usa il fallback C#).</summary>
     public static bool Available { get; } = Probe();
@@ -165,22 +165,11 @@ public static class NativeCompress
     internal static int ZipExtractStatus(string zip, string destDir)
         => ZipExtractStatusNative(zip, destDir);
 
-    internal static int ZipListStatus(string zip, out string[]? names)
+    internal static string? ZipListJoined(string zip, out int status)
     {
-        names = null;
-        var rc = ZipListStatusNative(zip, out var namesPtr, out var count);
-        if (rc != 0) return rc;
-        try
-        {
-            var result = new string[count];
-            for (var i = 0; i < count; i++)
-            {
-                var p = Marshal.ReadIntPtr(namesPtr, i * IntPtr.Size);
-                result[i] = p == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(p) ?? "";
-            }
-            names = result;
-            return 0;
-        }
-        finally { ZipListFreeNative(namesPtr, count); }
+        var p = ZipListJoinedNative(zip, out status);
+        if (p == IntPtr.Zero) return null;
+        try { return Marshal.PtrToStringUTF8(p) ?? ""; }
+        finally { ZipListJoinedFreeNative(p); }
     }
 }

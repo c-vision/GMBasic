@@ -2975,3 +2975,13 @@ espone la P/Invoke; `FormatUtils.FormatValue` (TimeOnly/TimeSpan) rimuove `HasNu
 e `DateTime.Today.Add/ToOADate` managed. Originali in `deprecated/commonlib/format/FormatUtils.cs`
 e `FormatNative.cs`. Verifica: `FormatCBackedTests` 3/3 (nuovi casi TimeOnly data e numerico);
 build standard verdi.
+
+## commonlib/compression/ — elenco ZIP nel runtime C
+
+`gmb_compress_zip_list_joined_status` in `gmb_compress.c` restituisce l'elenco ZIP in una
+stringa heap (una voce per riga) con status 0 ok / 1 archivio assente / 2 lettura fallita;
+`gmb_compress_zip_list_joined_free` libera. `NativeCompress.ZipListJoined` espone la
+P/Invoke; `CompressionUtils.ListZip` rimuove `string.Join("\n", names)` e la decodifica
+array managed. Originali in `deprecated/commonlib/compression/CompressionUtils.cs` e
+`NativeCompress.cs`. Verifica: `CompressionCBackedTests` 2/2 (nuova verifica 2 righe);
+build standard verdi.

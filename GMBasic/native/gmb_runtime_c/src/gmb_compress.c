@@ -1139,3 +1139,35 @@ int gmb_compress_zip_list_status(const char* archive, char*** outNames, int* out
     if (!archive || stat(archive, &st) != 0) return 1;
     return gmb_zip_list(archive, outNames, outCount) == 0 ? 0 : 2;
 }
+
+char* gmb_compress_zip_list_joined_status(const char* archive, int* out_status)
+{
+    if (out_status) *out_status = 0;
+    char** names = NULL;
+    int count = 0;
+    int rc = gmb_compress_zip_list_status(archive, &names, &count);
+    if (out_status) *out_status = rc;
+    if (rc != 0) return NULL;
+    size_t total = 0;
+    for (int i = 0; i < count; i++) total += strlen(names[i]) + (i > 0 ? 1 : 0);
+    char* out = (char*)malloc(total + 1);
+    if (!out)
+    {
+        gmb_zip_list_free(names, count);
+        if (out_status) *out_status = 2;
+        return NULL;
+    }
+    size_t p = 0;
+    for (int i = 0; i < count; i++)
+    {
+        if (i > 0) out[p++] = '\n';
+        size_t l = strlen(names[i]);
+        memcpy(out + p, names[i], l);
+        p += l;
+    }
+    out[p] = '\0';
+    gmb_zip_list_free(names, count);
+    return out;
+}
+
+void gmb_compress_zip_list_joined_free(char* listing) { free(listing); }

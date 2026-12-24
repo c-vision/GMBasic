@@ -55,6 +55,7 @@ public class CompressionCBackedTests
             var listing = CommonLib.CompressionUtils.ListZip(zip);
             Assert.Contains("a.txt", listing);
             Assert.Contains("sub/b.txt", listing);
+            Assert.Equal(2, listing.Split('\n').Length);
 
             var outDir = Path.Combine(dir, "extract");
             Assert.Throws<ArgumentException>(() => CommonLib.CompressionUtils.ExtractZip(zip, "   "));

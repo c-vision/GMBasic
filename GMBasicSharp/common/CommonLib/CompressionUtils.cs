@@ -95,12 +95,12 @@ public static class CompressionUtils
         return true;
     }
 
-    /// <summary>Elenca le voci di un archivio ZIP (una per riga).</summary>
+    /// <summary>Elenca le voci di un archivio ZIP (una per riga, join nel runtime C).</summary>
     public static string ListZip(string zipPath)
     {
-        var status = NativeCompress.ZipListStatus(zipPath, out var names);
+        var listing = NativeCompress.ZipListJoined(zipPath, out var status);
         if (status == 1) throw new FileNotFoundException($"Archivio ZIP non trovato: {zipPath}", zipPath);
-        if (status != 0 || names is null) throw new IOException($"Lettura ZIP fallita: {zipPath}");
-        return string.Join("\n", names);
+        if (status != 0 || listing is null) throw new IOException($"Lettura ZIP fallita: {zipPath}");
+        return listing;
     }
 }

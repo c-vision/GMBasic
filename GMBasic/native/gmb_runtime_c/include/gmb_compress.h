@@ -75,6 +75,10 @@ int gmb_compress_path_blank(const char* path);
 int gmb_compress_zip_create_status(const char* dest, char* const* sources, int nsources);
 int gmb_compress_zip_extract_status(const char* zip, const char* outdir);
 int gmb_compress_zip_list_status(const char* archive, char*** outNames, int* outCount);
+/* Elenco ZIP in una stringa heap (una voce per riga) con status 0 ok/1 assente/2 errore.
+ * Ritorna NULL se status != 0; liberare con gmb_compress_zip_list_joined_free. */
+char* gmb_compress_zip_list_joined_status(const char* archive, int* out_status);
+void  gmb_compress_zip_list_joined_free(char* listing);
 
 #ifdef __cplusplus
 }
