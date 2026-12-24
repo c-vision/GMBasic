@@ -31,7 +31,7 @@ public abstract class HttpStreamSink
 
     public void Begin(int status, string contentType, IReadOnlyList<KeyValuePair<string, string>> headers)
     {
-        if (System.Threading.Interlocked.Exchange(ref _begun, 1) != 0) return;
+        if (HttpProtocolNative.SinkTryBegin(ref _begun) == 0) return;
         try { BeginCore(status, contentType, headers); }
         catch { /* client andato durante l'header: lo streaming resta "iniziato" (niente retry) */ }
     }
@@ -45,7 +45,7 @@ public abstract class HttpStreamSink
 
     public void End()
     {
-        if (System.Threading.Interlocked.Exchange(ref _ended, 1) != 0) return;
+        if (HttpProtocolNative.SinkTryEnd(ref _ended) == 0) return;
         try { EndCore(); }
         catch { }
     }

@@ -615,6 +615,16 @@ int gmb_http_is_framing_header(const char* name)
         || hp_ci_eq(name, "Cache-Control");
 }
 
+int gmb_http_sink_try_begin(int* began)
+{
+    return began && __sync_bool_compare_and_swap(began, 0, 1) ? 1 : 0;
+}
+
+int gmb_http_sink_try_end(int* ended)
+{
+    return ended && __sync_bool_compare_and_swap(ended, 0, 1) ? 1 : 0;
+}
+
 void gmb_http_free(void* p) { free(p); }
 
 typedef struct { char* p; size_t n, cap; } hp_buf_t;

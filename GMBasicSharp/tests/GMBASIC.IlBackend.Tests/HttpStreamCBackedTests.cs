@@ -37,6 +37,26 @@ public class HttpStreamCBackedTests
     }
 
     [Fact]
+    public void ChunkedStreamSink_Begin_End_Idempotent_Sul_C()
+    {
+        using var ms = new MemoryStream();
+        var sink = new ChunkedStreamSink(ms);
+        sink.Begin(200, "text/plain", []);
+        sink.Begin(500, "text/plain", []);
+        sink.End();
+        sink.End();
+
+        Assert.True(sink.Begun);
+        Assert.True(sink.Ended);
+        var text = Encoding.ASCII.GetString(ms.ToArray());
+        Assert.StartsWith("HTTP/1.1 200 OK\r\n", text);
+        Assert.DoesNotContain("500", text);
+        Assert.Equal(text.IndexOf("0\r\n\r\n", StringComparison.Ordinal),
+            text.LastIndexOf("0\r\n\r\n", StringComparison.Ordinal));
+        Assert.EndsWith("0\r\n\r\n", text);
+    }
+
+    [Fact]
     public void HttpServerCertificate_Uses_C_Resolver()
     {
         var dir = Path.Combine(Path.GetTempPath(), "gmb_cert_" + Guid.NewGuid().ToString("N"));

@@ -3130,3 +3130,14 @@ P/Invoke. `FormatUtils.FormatValue` (DateOnly) e `ConversionUtils.AppendFormatte
 runtime C. Originali in `deprecated/commonlib/format/FormatUtils.cs`, `FormatNative.cs` e
 `deprecated/commonlib/convert/ConversionUtils.cs`. Verifica: `FormatCBackedTests` 3/3 +
 `ConversionCBackedTests` 4/4 (nuovi casi DateOnly/TimeOnly); build standard verdi.
+
+## commonlib/http/ — transizioni Begin/End del sink streaming nel runtime C
+
+`gmb_http_sink_try_begin` e `gmb_http_sink_try_end` in `gmb_http_parse.c` eseguono la
+transizione atomica idempotente 0→1 sui flag del sink (ritorno 1 se il chiamante deve
+eseguire l'azione, 0 se già eseguita). `HttpProtocolNative.SinkTryBegin/SinkTryEnd`
+espongono le P/Invoke; `HttpStreamSink.Begin`/`End` rimuovono `Interlocked.Exchange`.
+Originali in `deprecated/commonlib/http/HttpStreamSink.cs` (archivio preesistente) e nuovo
+`deprecated/commonlib/http/HttpProtocolNative.cs`. Verifica: `HttpStreamCBackedTests` 3/3
+(nuovo test Begin/End idempotenti, seconda Begin ignorata, End singolo); build standard
+verdi.

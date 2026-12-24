@@ -88,6 +88,12 @@ internal static class HttpProtocolNative
     [DllImport(Lib, EntryPoint = "gmb_http_is_framing_header", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int IsFramingHeader([MarshalAs(UnmanagedType.LPUTF8Str)] string? name);
 
+    [DllImport(Lib, EntryPoint = "gmb_http_sink_try_begin", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int SinkTryBegin(ref int began);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_sink_try_end", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int SinkTryEnd(ref int ended);
+
     [DllImport(Lib, EntryPoint = "gmb_http_build_chunked_head", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr BuildChunkedHead(int status,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? contentType,

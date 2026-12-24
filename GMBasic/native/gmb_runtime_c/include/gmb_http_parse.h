@@ -67,6 +67,10 @@ void gmb_http_multipart_free_bin(char** fn, char** fv, size_t* fvl, int nf,
 /* Streaming HTTP: classificazione header di framing, testa chunked, prefisso chunk,
  * frase di stato (gmb_http_reason_phrase in gmb_network.c) e free degli heap C. */
 int  gmb_http_is_framing_header(const char* name);
+/* Transizioni idempotenti dello stato del sink streaming (atomiche): ritornano 1 se
+ * il chiamante deve eseguire l'azione, 0 se già eseguita. */
+int  gmb_http_sink_try_begin(int* began);
+int  gmb_http_sink_try_end(int* ended);
 char* gmb_http_build_chunked_head(int status, const char* content_type,
                                   const char* const* names, const char* const* values,
                                   int count, int keep_alive);
