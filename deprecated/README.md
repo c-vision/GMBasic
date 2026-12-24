@@ -3058,3 +3058,16 @@ in `DateTime` locale in `CoreGetLastWriteTime`/`CoreGetCreationTime`/`CoreGetLas
 `deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`. Verifica:
 `FileSystemUtilsCBackedTests` 5/5 (nuovo test metadati tempi e file assente); build
 standard verdi.
+
+## commonlib/fs/ — Path.Combine residuo delle facciate nel runtime C
+
+`gmb_fsabi_path_join` in `gmb_fs_abi.c` compone due segmenti con controllo root e
+separatore piattaforma (su `gmb_fsabi_path_combine_joined`); `FileSystemUtilsNative.PathJoin`
+espone la P/Invoke. `ProgramBundle`, `FileSystemUtils.CoreProjectFolder`/`CoreUserDataPath`,
+`GmbiPaths.AiConfigFile`/`IdeSettingsFile` e `EnvFile.DefaultPath` usano il kernel C; i log
+di `ProgramBundle` usano `gmb_fsabi_path_filename` invece di `Path.GetFileName`. Originali
+in `deprecated/commonlib/bundle/ProgramBundle.cs`, `FileSystemUtils.cs`,
+`FileSystemUtilsNative.cs`, `paths/GmbiPaths.cs`, `env/EnvFile.cs`. Verifica:
+`FileSystemUtilsCBackedTests` 5/5, `GmbiPathsCBackedTests` 1/1 (nuove verifiche su
+CoreProjectFolder/AiConfigFile/IdeSettingsFile/EnvFile.DefaultPath),
+`ProgramBundleCBackedTests` 8/8; build standard verdi.

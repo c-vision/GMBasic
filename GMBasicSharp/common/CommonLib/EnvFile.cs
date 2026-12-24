@@ -29,7 +29,7 @@ public static class EnvFile
     private static string? _pathOverride;
     private static readonly Stack<string?> OverrideStack = new();
 
-    public static string DefaultPath => _pathOverride ?? Path.Combine(GmbiPaths.RepoRoot, ".env");
+    public static string DefaultPath => _pathOverride ?? FileSystemUtilsNative.PathJoin(GmbiPaths.RepoRoot, ".env");
 
     /// <summary>True se un override di test è attivo. Usato da GmbiPaths.Build() per NON caricare
     /// il .env reale nel processo quando un test ha già impostato un path isolato (altrimenti

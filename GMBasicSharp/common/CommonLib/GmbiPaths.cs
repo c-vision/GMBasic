@@ -78,10 +78,10 @@ public static class GmbiPaths
 
     public static string TempDir { get { Init(); return GmbiPathsNative.TempDir(); } }
 
-    public static string AiConfigFile => Path.Combine(ConfigDir, "ai.json");
+    public static string AiConfigFile => FileSystemUtilsNative.PathJoin(ConfigDir, "ai.json");
     public static string ProvidersFile { get { Init(); return GmbiPathsNative.ProvidersFile(); } }
     public static string McpFile { get { Init(); return GmbiPathsNative.McpFile(); } }
-    public static string IdeSettingsFile => Path.Combine(ConfigDir, "ide.settings.json");
+    public static string IdeSettingsFile => FileSystemUtilsNative.PathJoin(ConfigDir, "ide.settings.json");
     public static string VaultsDbFile { get { Init(); return GmbiPathsNative.VaultsDbFile(); } }
     public static string BrainDbFile { get { Init(); return GmbiPathsNative.BrainDbFile(); } }
     public static string BrainsJsonFile { get { Init(); return GmbiPathsNative.BrainsJsonFile(); } }

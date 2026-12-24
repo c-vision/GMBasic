@@ -119,7 +119,7 @@ public static class FileSystemUtils
     /// </summary>
     /// <param name="folderName">The name of the folder relative to the project root.</param>
     /// <returns>The combined path: <c>&lt;ProjectPath&gt;/&lt;folderName&gt;</c>.</returns>
-    public static string CoreProjectFolder(string folderName) => Path.Combine(CoreProjectPath(), folderName);
+    public static string CoreProjectFolder(string folderName) => FileSystemUtilsNative.PathJoin(CoreProjectPath(), folderName);
 
     /// <summary>
     /// Returns and ensures the existence of a user-specific application data directory.
@@ -131,7 +131,7 @@ public static class FileSystemUtils
     {
         var basePath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData,
             Environment.SpecialFolderOption.Create);
-        var appPath = Path.Combine(basePath, appName);
+        var appPath = FileSystemUtilsNative.PathJoin(basePath, appName);
         if (!FileSystemUtilsNative.MkdirP(appPath))
             throw new IOException($"Impossibile creare la cartella dati utente: {appPath}");
         return appPath;

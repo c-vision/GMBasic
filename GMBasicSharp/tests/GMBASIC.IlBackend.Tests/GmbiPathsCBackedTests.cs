@@ -21,6 +21,9 @@ public class GmbiPathsCBackedTests
         Assert.True(Directory.Exists(GmbiPaths.RepoLibsDir));
         Assert.NotNull(GmbiPaths.PackagesDir);
         Assert.NotNull(GmbiPaths.LibsDir);
+        Assert.Equal(Path.Combine(GmbiPaths.ConfigDir, "ai.json"), GmbiPaths.AiConfigFile);
+        Assert.Equal(Path.Combine(GmbiPaths.ConfigDir, "ide.settings.json"), GmbiPaths.IdeSettingsFile);
+        Assert.Equal(Path.Combine(GmbiPaths.RepoRoot, ".env"), EnvFile.DefaultPath);
         var search = GmbiPaths.PackagesSearchPath();
         Assert.Contains(GmbiPaths.PackagesDir, search);
         Assert.All(search, p => Assert.True(Path.IsPathRooted(p)));

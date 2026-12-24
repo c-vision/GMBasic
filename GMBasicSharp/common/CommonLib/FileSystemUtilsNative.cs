@@ -136,6 +136,9 @@ internal static class FileSystemUtilsNative
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? ext, byte[] buf, nuint cap);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_path_combine_joined", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_path_combine_joined([MarshalAs(UnmanagedType.LPUTF8Str)] string joined, byte[] buf, nuint cap);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_path_join", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_path_join([MarshalAs(UnmanagedType.LPUTF8Str)] string? a,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? b, byte[] buf, nuint cap);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_path_is_rooted", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_path_is_rooted([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_relative_path", CallingConvention = CallingConvention.Cdecl)]
@@ -174,6 +177,7 @@ internal static class FileSystemUtilsNative
     internal static string PathChangeExtension(string? path, string? ext)
         => Read((b, c) => p_path_change_extension(path ?? "", ext, b, c));
     internal static string PathCombineJoined(string joined) => Read((b, c) => p_path_combine_joined(joined, b, c));
+    internal static string PathJoin(string? a, string? b) => Read((buf, cap) => p_path_join(a, b, buf, cap));
     internal static bool PathIsRooted(string? path) => p_path_is_rooted(path ?? "") != 0;
     internal static string RelativePath(string? relativeTo, string? path)
         => Read((b, c) => p_relative_path(relativeTo ?? "", path ?? "", b, c));

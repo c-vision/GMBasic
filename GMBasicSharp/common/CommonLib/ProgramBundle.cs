@@ -56,13 +56,13 @@ public static class ProgramBundle
         //    programma → SOLO le sezioni di runtime, in un unico `app.settings.json`.
         try
         {
-            var dest = Path.Combine(outputDir, "app.settings.json");
+            var dest = FileSystemUtilsNative.PathJoin(outputDir, "app.settings.json");
             var rc = ProgramBundleNative.WriteRuntimeSettings(GmbiPaths.SharedConfigDir, appPath, outputDir);
             if (rc < 0) log?.Invoke($"[bundle] non scritto {dest}");
             else if (rc > 0)
             {
                 written.Add(dest);
-                log?.Invoke($"[bundle] {Path.GetFileName(dest)}");
+                log?.Invoke($"[bundle] {FileSystemUtilsNative.PathFileName(dest)}");
             }
         }
         catch (Exception ex) { log?.Invoke($"[bundle] settings non generati: {ex.Message}"); }
@@ -98,7 +98,7 @@ public static class ProgramBundle
                 {
                     written.Add(line);
                     if (line.EndsWith("brains-manifest.json", StringComparison.Ordinal))
-                        log?.Invoke($"[bundle] {Path.GetFileName(line)}");
+                        log?.Invoke($"[bundle] {FileSystemUtilsNative.PathFileName(line)}");
                 }
                 if (indexPath.Length > 0)
                     log?.Invoke($"[bundle] indice cervelli -> {indexPath}");
@@ -185,7 +185,7 @@ public static class ProgramBundle
         foreach (var line in lines)
         {
             written.Add(line);
-            log?.Invoke($"[bundle] {Path.GetFileName(line)}");
+            log?.Invoke($"[bundle] {FileSystemUtilsNative.PathFileName(line)}");
             n++;
         }
         return n;

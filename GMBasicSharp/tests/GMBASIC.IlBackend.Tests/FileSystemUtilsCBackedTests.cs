@@ -196,6 +196,10 @@ public class FileSystemUtilsCBackedTests
                 Assert.Equal(Path.ChangeExtension(s, ""), FileSystemUtils.CoreChangeExtension(s, ""));
                 Assert.Equal(Path.IsPathRooted(s), FileSystemUtils.CoreIsPathRooted(s));
             }
+            Assert.Equal(Path.Combine(FileSystemUtils.CoreProjectPath(), "sub"),
+                FileSystemUtils.CoreProjectFolder("sub"));
+            Assert.Equal("/tmp/assoluto", FileSystemUtils.CoreProjectFolder("/tmp/assoluto"));
+
             Assert.Null(FileSystemUtils.CoreGetExtension(null!));
             Assert.Null(FileSystemUtils.CoreGetFileName(null!));
             Assert.Null(FileSystemUtils.CoreGetFileNameWithoutExtension(null!));

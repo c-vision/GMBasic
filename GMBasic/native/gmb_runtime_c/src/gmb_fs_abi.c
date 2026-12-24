@@ -679,6 +679,15 @@ int gmb_fsabi_path_combine_joined(const char* joined, char* out, size_t cap)
     return 1;
 }
 
+int gmb_fsabi_path_join(const char* a, const char* b, char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    char joined[8192];
+    snprintf(joined, sizeof(joined), "%s\n%s", a ? a : "", b ? b : "");
+    return gmb_fsabi_path_combine_joined(joined, out, cap);
+}
+
 int gmb_fsabi_same_path(const char* a, const char* b)
 {
     if (!a || !b) return 0;
