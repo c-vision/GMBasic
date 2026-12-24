@@ -2944,3 +2944,14 @@ formattazione numerica; `FormatNative.NumberWithMask` e `FormatUtils.FormatNumbe
 rimuovono il `Math.Abs` managed. Originali in `deprecated/commonlib/format/FormatUtils.cs`
 e `FormatNative.cs`. Verifica: `FormatCBackedTests` 3/3 (nuovo caso negativo con maschera);
 build standard verdi.
+
+## commonlib/tui/ — render WindowManager e sincronizzazione work area nel runtime C
+
+`gmb_window_manager_render_wm_tui` in `gmb_tui_windowmanager.c` imposta il tema globale
+(`gmb_ui_set_theme_name`) e compone con `render_named_opts`; `WindowManager.RenderWm` usa
+un solo wrapper `ClipperWmNative.RenderWm` (rimosso `ControlStyle.SetTheme` separato).
+`WindowManager.SyncWorkArea` rimuove lettura/confronto `int[4]` managed e delega sempre a
+`gmb_window_manager_sync_workarea` (clamp C). Originali in
+`deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`.
+Verifica: `TuiWindowManagerCBackedTests` 18/18 + `ControlStyleCBackedTests` 3/3; build
+standard verdi.

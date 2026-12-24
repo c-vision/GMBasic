@@ -1844,6 +1844,10 @@ void gmb_window_manager_render_named(gmb_window_manager_t* m, gmb_screen_buffer_
  * la statusbar corrente): policy di CommonLib TuiWindowManager.RenderWm. */
 void gmb_window_manager_render_named_opts(gmb_window_manager_t* m, gmb_screen_buffer_t* buf,
                                           const char* theme_name, const char* header, const char* status);
+/* Render completo del WindowManager TUI: imposta il tema globale (controlli) e compone
+ * con `render_named_opts` (status non vuoto aggiorna la statusbar). */
+void gmb_window_manager_render_wm_tui(gmb_window_manager_t* m, gmb_screen_buffer_t* buf,
+                                      const char* theme_name, const char* header, const char* status);
 /* Helper client C# (render): alloca/popola la struct C dalla rappresentazione C#. */
 gmb_window_manager_t* gmb_window_manager_new(int x, int y, int w, int h);
 void gmb_window_manager_free(gmb_window_manager_t* m);

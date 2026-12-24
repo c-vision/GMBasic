@@ -1178,6 +1178,13 @@ void gmb_window_manager_render_named_opts(gmb_window_manager_t* m, gmb_screen_bu
     gmb_window_manager_render_named(m, buf, theme_name, header);
 }
 
+void gmb_window_manager_render_wm_tui(gmb_window_manager_t* m, gmb_screen_buffer_t* buf,
+                                      const char* theme_name, const char* header, const char* status)
+{
+    gmb_ui_set_theme_name(theme_name);
+    gmb_window_manager_render_named_opts(m, buf, theme_name, header, status);
+}
+
 /* ============================================================================
  * Modello di CONTENUTO della finestra (parità ManagedWindow.cs): Lines/ScrollOffset/
  * Cursor + SayAt/BoxAt/AppendLine/SetLines/ScrollTo/ScrollBy/Snapshot/RestoreFrom.

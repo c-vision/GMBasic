@@ -339,11 +339,7 @@ public class WindowManager
 
     /// <summary>Sincronizza l'area di lavoro con le dimensioni REALI del buffer di render.</summary>
     public void SyncWorkArea(int width, int height)
-    {
-        var r = new int[4]; CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_work_area4(_c, r);
-        if (r[2] != width || r[3] != height)
-            CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_sync_workarea(_c, width, height);
-    }
+        => CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_sync_workarea(_c, width, height);
 
     public void SetStatusBar(string text)
         => CommonLib.Consoles.Tui.ClipperWmNative.SetStatusBar(_c, text);
@@ -785,8 +781,5 @@ public class WindowManager
     /// taskbar, statusbar E contenuto delle finestre (Lines + scrollbar + caret).
     /// Tutto il disegno è nel runtime C (gmb_window_manager_render_named).</summary>
     public void RenderWm(ScreenBuffer buf, Theme theme, string header, string status)
-    {
-        ControlStyle.SetTheme(theme);
-        CommonLib.Consoles.Tui.ClipperWmNative.RenderNamed(_c, buf.Handle, theme.Name, header, status);
-    }
+        => CommonLib.Consoles.Tui.ClipperWmNative.RenderWm(_c, buf.Handle, theme.Name, header, status);
 }
