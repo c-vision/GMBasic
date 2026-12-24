@@ -204,7 +204,33 @@ public static class ClipperWmNative
     [DllImport(Lib)] public static extern WmRect gmb_managed_window_content_rect(IntPtr w);
     [DllImport(Lib)] public static extern WmRect gmb_managed_window_titlebar_rect(IntPtr w);
     [DllImport(Lib)] public static extern int gmb_managed_window_control_at(IntPtr w, int x, int y);
+    [DllImport(Lib)] private static extern int gmb_managed_window_control_public_id(int hit);
+    [DllImport(Lib)] private static extern int gmb_managed_window_control_id(IntPtr w, int x, int y);
     [DllImport(Lib)] public static extern int gmb_managed_window_resize_edge_at(IntPtr w, int x, int y);
+    [DllImport(Lib)] private static extern IntPtr gmb_managed_window_resize_edge_name(IntPtr w, int x, int y);
+
+    /// <summary>Controllo titlebar sotto (x,y) come enum pubblico WinControl, o null.</summary>
+    public static WinControl? ControlAt(IntPtr w, int x, int y)
+    {
+        var id = gmb_managed_window_control_id(w, x, y);
+        return id > 0 ? (WinControl)(id - 1) : null;
+    }
+
+    /// <summary>Converte il codice hit titlebar C (1 Close, 2 Minimize, 3 Maximize) in WinControl.</summary>
+    public static WinControl? ControlFromHit(int hit)
+    {
+        var id = gmb_managed_window_control_public_id(hit);
+        return id > 0 ? (WinControl)(id - 1) : null;
+    }
+
+    /// <summary>Nome del bordo di resize sotto (x,y), o null se nessuno.</summary>
+    public static string? ResizeEdgeAt(IntPtr w, int x, int y)
+    {
+        var p = gmb_managed_window_resize_edge_name(w, x, y);
+        if (p == IntPtr.Zero) return null;
+        var edge = Marshal.PtrToStringUTF8(p);
+        return string.IsNullOrEmpty(edge) ? null : edge;
+    }
     [DllImport(Lib)] public static extern IntPtr gmb_managed_window_snapshot_new(IntPtr w);
     [DllImport(Lib)] public static extern void gmb_managed_window_snapshot_free(IntPtr snap);
     [DllImport(Lib)] public static extern void gmb_managed_window_restore_content(IntPtr w, IntPtr snap);

@@ -1667,9 +1667,14 @@ void gmb_window_manager_init(gmb_window_manager_t* m, gmb_rect_t work);
 int  gmb_window_manager_add(gmb_window_manager_t* m, const char* title, gmb_rect_t rect);
 int  gmb_window_manager_add_ex(gmb_window_manager_t* m, const char* name, const char* title, gmb_rect_t rect, int border, int frame_style, int shadow, int desktop);
 int  gmb_managed_window_control_at(const gmb_managed_window_t* w, int x, int y);
+/* Codice pubblico WinControl (0 nessuno, 1 Minimize, 2 Maximize, 3 Close). */
+int  gmb_managed_window_control_public_id(int hit);
+int  gmb_managed_window_control_id(const gmb_managed_window_t* w, int x, int y);
 /* Colonne titlebar (close,min,max) offset da Rect.X (parita' ControlColumns). */
 void gmb_managed_window_control_columns(const gmb_managed_window_t* w, int* out3);
 int  gmb_managed_window_resize_edge_at(const gmb_managed_window_t* w, int x, int y);
+/* Nome del bordo di resize ("s", "e", "w", "ne", "nw", "se", "sw", "" se nessuno). */
+const char* gmb_managed_window_resize_edge_name(const gmb_managed_window_t* w, int x, int y);
 /* Client rect in pixel logici (title 24, padding 6) di una finestra PIXEL. */
 void gmb_managed_window_client_rect_px(const gmb_managed_window_t* w, int* out4);
 int  gmb_managed_window_get_int(const gmb_managed_window_t* w, int field);

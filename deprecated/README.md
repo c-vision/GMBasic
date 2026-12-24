@@ -3197,3 +3197,15 @@ la deserializzazione aggiorna la cache con `WriteIfChanged` e rimuove sempre il 
 temporaneo `.part` in `finally`. Originale già in `deprecated/commonlib/libs/LibsResolver.cs`.
 Verifica: `LibsResolverCBackedTests` 6/6 + `ArchiveFetcherCBackedTests` 4/4; build
 standard verdi.
+
+## commonlib/tui/ — hit-test titlebar e bordo resize nel runtime C
+
+`gmb_managed_window_control_public_id`/`gmb_managed_window_control_id` e
+`gmb_managed_window_resize_edge_name` in `gmb_tui_windowmanager.c` mappano il codice hit
+della titlebar sul codice pubblico WinControl (0 nessuno, 1 Minimize, 2 Maximize, 3
+Close) e la maschera del bordo sul nome (`wm_edge_str`, stringa statica). In managed
+restano solo adapter: `ClipperWmNative.ControlAt`/`ControlFromHit`/`ResizeEdgeAt` e
+`ManagedWindow.ControlAt`/`ResizeEdgeAt`/`WmMouseRaiseControl` non hanno più switch.
+Originali in `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`.
+Verifica: `TuiWindowManagerCBackedTests` 18/18 + `PixelWindowCBackedTests` 5/5; build
+standard verdi.

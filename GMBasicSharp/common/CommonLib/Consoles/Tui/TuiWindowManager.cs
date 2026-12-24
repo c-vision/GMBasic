@@ -196,14 +196,10 @@ public class ManagedWindow : IDisposable
     }
 
     /// <summary>Quale controllo titlebar si trova nel punto globale (x,y), se presente.</summary>
-    public WinControl? ControlAt(int x, int y)
-        => ClipperWmNative.gmb_managed_window_control_at(C, x, y) switch
-        { 1 => WinControl.Close, 2 => WinControl.Minimize, 3 => WinControl.Maximize, _ => (WinControl?)null };
+    public WinControl? ControlAt(int x, int y) => ClipperWmNative.ControlAt(C, x, y);
 
     /// <summary>Bordo di resize sotto il cursore, se presente: null / "s" / "e" / "w" / "ne" / "nw" / "se" / "sw".</summary>
-    public string? ResizeEdgeAt(int x, int y)
-        => ClipperWmNative.gmb_managed_window_resize_edge_at(C, x, y) switch
-        { 2 => "s", 4 => "e", 8 => "w", 5 => "ne", 9 => "nw", 6 => "se", 10 => "sw", _ => (string?)null };
+    public string? ResizeEdgeAt(int x, int y) => ClipperWmNative.ResizeEdgeAt(C, x, y);
 
     /// <summary>Editing da tastiera sul contenuto (frecce/Home/End/Invio/BS/char): delega al C.</summary>
     internal bool HandleEditKey(int key)
@@ -744,13 +740,7 @@ public class WindowManager
                 return true;
             case ClipperWmNative.WmMouseRaiseControl:
                 OnWindowFocused(Args(id));
-                var ctrl = arg switch
-                {
-                    1 => WinControl.Close,
-                    2 => WinControl.Minimize,
-                    3 => WinControl.Maximize,
-                    _ => (WinControl?)null,
-                };
+                var ctrl = ClipperWmNative.ControlFromHit(arg);
                 if (ctrl is WinControl c) ControlAction(id, c);
                 return true;
             case ClipperWmNative.WmMouseMoved:

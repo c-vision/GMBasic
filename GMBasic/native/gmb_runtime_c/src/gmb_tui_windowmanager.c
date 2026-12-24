@@ -1481,6 +1481,27 @@ static const char* wm_edge_str(int mask)
     }
 }
 
+int gmb_managed_window_control_public_id(int hit)
+{
+    switch (hit) {
+        case 1: return 3; /* Close */
+        case 2: return 1; /* Minimize */
+        case 3: return 2; /* Maximize */
+        default: return 0;
+    }
+}
+
+int gmb_managed_window_control_id(const gmb_managed_window_t* w, int x, int y)
+{
+    return gmb_managed_window_control_public_id(gmb_managed_window_control_at(w, x, y));
+}
+
+const char* gmb_managed_window_resize_edge_name(const gmb_managed_window_t* w, int x, int y)
+{
+    if (!w) return "";
+    return wm_edge_str(gmb_managed_window_resize_edge_at(w, x, y));
+}
+
 int gmb_window_manager_handle_mouse_tui(gmb_window_manager_t* m, int kind, int x, int y,
                                         int* out_id, int* out_arg)
 {
