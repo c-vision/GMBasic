@@ -128,6 +128,18 @@ internal static class FileSystemUtilsNative
         out IntPtr items, out int count);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_free_list", CallingConvention = CallingConvention.Cdecl)]
     private static extern void p_free_list(IntPtr items, int count);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_read_all", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_read_all([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        out IntPtr data, out nuint len);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_read_all_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_read_all_text([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        out IntPtr text, out nuint len);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_write_all", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_write_all([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        byte[] data, nuint len, int append);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_write_lines", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_write_lines([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        IntPtr items, int count, int append);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_trim_trailing_seps", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_trim_trailing_seps([MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte[] buf, nuint cap);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_path_dirname", CallingConvention = CallingConvention.Cdecl)]
@@ -223,6 +235,75 @@ internal static class FileSystemUtilsNative
             return result;
         }
         finally { p_free_list(items, count); }
+    }
+
+    internal static byte[] ReadAllBytes(string path)
+    {
+        var rc = p_read_all(path, out var ptr, out var len);
+        if (rc == 2) throw new FileNotFoundException($"Could not find file '{path}'.", path);
+        if (rc != 1) throw new IOException($"Impossibile leggere il file: {path}");
+        if (ptr == IntPtr.Zero || len == 0)
+        {
+            if (ptr != IntPtr.Zero) p_fsabi_free(ptr);
+            return [];
+        }
+        try
+        {
+            var result = new byte[checked((int)len)];
+            Marshal.Copy(ptr, result, 0, result.Length);
+            return result;
+        }
+        finally { p_fsabi_free(ptr); }
+    }
+
+    internal static string ReadAllText(string path)
+    {
+        var rc = p_read_all_text(path, out var ptr, out var len);
+        if (rc == 2) throw new FileNotFoundException($"Could not find file '{path}'.", path);
+        if (rc != 1) throw new IOException($"Impossibile leggere il file: {path}");
+        if (ptr == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(ptr, checked((int)len)) ?? string.Empty; }
+        finally { p_fsabi_free(ptr); }
+    }
+
+    internal static void WriteAllBytes(string path, byte[] bytes, bool append = false)
+    {
+        var data = bytes ?? [];
+        if (p_write_all(path, data, (nuint)data.Length, append ? 1 : 0) == 0)
+            throw new IOException($"Impossibile scrivere il file: {path}");
+    }
+
+    internal static void WriteAllText(string path, string text, bool append = false)
+        => WriteAllBytes(path, Encoding.UTF8.GetBytes(text ?? string.Empty), append);
+
+    internal static void WriteLines(string path, IEnumerable<string> contents, bool append = false)
+    {
+        var list = contents as IList<string> ?? contents.ToList();
+        var n = list.Count;
+        if (n == 0)
+        {
+            if (p_write_lines(path, IntPtr.Zero, 0, append ? 1 : 0) == 0)
+                throw new IOException($"Impossibile scrivere il file: {path}");
+            return;
+        }
+        var ptrs = new IntPtr[n];
+        var arr = Marshal.AllocHGlobal(IntPtr.Size * n);
+        try
+        {
+            for (var i = 0; i < n; i++)
+            {
+                ptrs[i] = Marshal.StringToCoTaskMemUTF8(list[i] ?? string.Empty);
+                Marshal.WriteIntPtr(arr, i * IntPtr.Size, ptrs[i]);
+            }
+            if (p_write_lines(path, arr, n, append ? 1 : 0) == 0)
+                throw new IOException($"Impossibile scrivere il file: {path}");
+        }
+        finally
+        {
+            for (var i = 0; i < n; i++)
+                if (ptrs[i] != IntPtr.Zero) Marshal.FreeCoTaskMem(ptrs[i]);
+            Marshal.FreeHGlobal(arr);
+        }
     }
 
     internal static string TrimTrailingSeps(string? path) => Read((b, c) => p_trim_trailing_seps(path ?? "", b, c));

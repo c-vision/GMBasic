@@ -132,6 +132,49 @@ public class FileReadWriteCBackedTests
     }
 
     [Fact]
+    public void ReadWrite_Text_Bytes_Lines_Sul_C()
+    {
+        var dir = NewDir();
+        try
+        {
+            var f = Path.Combine(dir, "data.bin");
+            var bytes = new byte[] { 0, 1, 2, 255, 10, 13 };
+            FileReadWriteUtils.CoreWriteAllBytes(new FileInfo(f), bytes);
+            Assert.Equal(bytes, FileReadWriteUtils.ReadAllBytes(f));
+            Assert.Equal(bytes, FileReadWriteUtils.ReadAllBytes(new FileInfo(f)));
+
+            var t = Path.Combine(dir, "text.txt");
+            FileReadWriteUtils.CoreWriteAllText(new FileInfo(t), "abc");
+            Assert.Equal("abc", FileReadWriteUtils.CoreReadAllText(t));
+            FileReadWriteUtils.CoreAppendAllText(new FileInfo(t), "def");
+            Assert.Equal("abcdef", FileReadWriteUtils.CoreReadAllText(t));
+            File.WriteAllBytes(t, new byte[] { 0xEF, 0xBB, 0xBF, (byte)'x', (byte)'y' });
+            Assert.Equal("xy", FileReadWriteUtils.CoreReadAllText(t));
+
+            var l = Path.Combine(dir, "lines.txt");
+            FileReadWriteUtils.CoreWriteAllLines(new FileInfo(l), new[] { "a", "b" });
+            Assert.Equal(["a", "b"], FileReadWriteUtils.ReadAllLines(l));
+            FileReadWriteUtils.CoreAppendAllLines(new FileInfo(l), new[] { "c" });
+            Assert.Equal(["a", "b", "c"], FileReadWriteUtils.ReadAllLines(l));
+
+            var e = Path.Combine(dir, "empty.txt");
+            FileReadWriteUtils.CoreWriteAllLines(e, Array.Empty<string>());
+            Assert.Equal("", FileReadWriteUtils.CoreReadAllText(e));
+            Assert.Equal(0, new FileInfo(e).Length);
+
+            var missing = Path.Combine(dir, "missing");
+            Assert.Throws<FileNotFoundException>(() => FileReadWriteUtils.ReadAllBytes(missing));
+            Assert.Throws<FileNotFoundException>(() => FileReadWriteUtils.CoreReadAllText(missing));
+
+            var big = new byte[100000];
+            for (var i = 0; i < big.Length; i++) big[i] = (byte)(i * 31);
+            FileReadWriteUtils.CoreWriteAllBytes(new FileInfo(f), big);
+            Assert.Equal(big, FileReadWriteUtils.ReadAllBytes(f));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void SplitCsvLine_Sul_C()
     {
         Assert.Equal(["a", "b", "c"], FileReadWriteUtils.SplitCsvLine("a,b,c"));

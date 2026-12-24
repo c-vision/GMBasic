@@ -44,6 +44,14 @@ int       gmb_fsabi_list_dir(const char* dir, const char* pattern, int kind, int
  * Output heap liberare con gmb_fsabi_free_list. */
 int       gmb_fsabi_read_lines(const char* path, char*** out_items, int* out_count);
 void      gmb_fsabi_free_list(char** items, int count);
+/* Legge l'intero file in byte (1 ok anche vuoto, 2 mancante/apertura, 0 errore).
+ * Output malloc (gmb_fsabi_free). La variante text rimuove il BOM UTF-8 e termina NUL. */
+int       gmb_fsabi_read_all(const char* path, unsigned char** out_data, size_t* out_len);
+int       gmb_fsabi_read_all_text(const char* path, char** out_text, size_t* out_len);
+/* Scrive/appende byte su file (1 ok, 0 errore). write_lines scrive ogni riga + newline
+ * di piattaforma (anche lista vuota crea/tronca o apre in append). */
+int       gmb_fsabi_write_all(const char* path, const unsigned char* data, size_t len, int append);
+int       gmb_fsabi_write_lines(const char* path, const char* const* items, int count, int append);
 /* Utility di manipolazione percorsi (parità CommonLib.FileSystemUtils con System.IO.Path):
  * trim separatori finali, dirname/filename/extension/noext/changeExtension, combine da lista
  * separata da '\n', is_rooted e parent della directory che contiene il file. */

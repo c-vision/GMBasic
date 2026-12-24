@@ -175,7 +175,7 @@ public static class LibsResolver
             if (!FileSystemUtilsNative.FileExists(p)) continue;
             try
             {
-                var m = JsonSerializer.Deserialize<LibsManifest>(File.ReadAllText(p));
+                var m = JsonSerializer.Deserialize<LibsManifest>(FileReadWriteUtils.CoreReadAllText(p));
                 if (m?.Rids is { Count: > 0 }) return m;
             }
             catch (Exception ex) { log?.Invoke($"[libs] manifest illeggibile ({p}): {ex.Message}"); }
@@ -188,7 +188,7 @@ public static class LibsResolver
         try
         {
             await ArchiveFetcher.DownloadAsync(http, ManifestUrl, tmp, null, ct).ConfigureAwait(false);
-            var json = File.ReadAllText(tmp);
+            var json = FileReadWriteUtils.CoreReadAllText(tmp);
             var man = JsonSerializer.Deserialize<LibsManifest>(json)
                       ?? throw new LibsResolutionException($"indice non valido: {ManifestUrl}");
             if (FileSystemUtilsNative.WriteIfChanged(cached, System.Text.Encoding.UTF8.GetBytes(json)) < 0)

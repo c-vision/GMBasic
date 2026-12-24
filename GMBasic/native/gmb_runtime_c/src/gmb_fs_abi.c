@@ -806,6 +806,84 @@ void gmb_fsabi_free_list(char** items, int count)
     free(items);
 }
 
+int gmb_fsabi_read_all(const char* path, unsigned char** out_data, size_t* out_len)
+{
+    if (out_data) *out_data = NULL;
+    if (out_len) *out_len = 0;
+    if (!path || !*path || !out_data || !out_len) return 0;
+    FILE* f = fopen(path, "rb");
+    if (!f) return 2;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return 0; }
+    long sz = ftell(f);
+    if (sz < 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return 0; }
+    unsigned char* buf = NULL;
+    if (sz > 0)
+    {
+        buf = (unsigned char*)malloc((size_t)sz);
+        if (!buf) { fclose(f); return 0; }
+        size_t rd = fread(buf, 1, (size_t)sz, f);
+        if (rd != (size_t)sz || ferror(f)) { free(buf); fclose(f); return 0; }
+    }
+    fclose(f);
+    *out_data = buf;
+    *out_len = (size_t)sz;
+    return 1;
+}
+
+int gmb_fsabi_read_all_text(const char* path, char** out_text, size_t* out_len)
+{
+    if (out_text) *out_text = NULL;
+    if (out_len) *out_len = 0;
+    if (!out_text) return 0;
+    unsigned char* data = NULL;
+    size_t len = 0;
+    int rc = gmb_fsabi_read_all(path, &data, &len);
+    if (rc != 1) return rc;
+    size_t off = (len >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF) ? 3 : 0;
+    char* s = (char*)malloc(len - off + 1);
+    if (!s) { free(data); return 0; }
+    if (len > off) memcpy(s, data + off, len - off);
+    s[len - off] = '\0';
+    free(data);
+    *out_text = s;
+    if (out_len) *out_len = len - off;
+    return 1;
+}
+
+int gmb_fsabi_write_all(const char* path, const unsigned char* data, size_t len, int append)
+{
+    if (!path || !*path || (!data && len > 0)) return 0;
+    FILE* f = fopen(path, append ? "ab" : "wb");
+    if (!f) return 0;
+    size_t wr = len ? fwrite(data, 1, len, f) : 0;
+    int ok = (wr == len && !ferror(f)) ? 1 : 0;
+    if (fclose(f) != 0) ok = 0;
+    return ok;
+}
+
+int gmb_fsabi_write_lines(const char* path, const char* const* items, int count, int append)
+{
+    if (!path || !*path || count < 0) return 0;
+    FILE* f = fopen(path, append ? "ab" : "wb");
+    if (!f) return 0;
+#ifdef _WIN32
+    static const char nl[] = "\r\n";
+#else
+    static const char nl[] = "\n";
+#endif
+    int ok = 1;
+    for (int i = 0; i < count && ok; i++)
+    {
+        const char* s = items && items[i] ? items[i] : "";
+        size_t n = strlen(s);
+        if (n && fwrite(s, 1, n, f) != n) ok = 0;
+        if (ok && fwrite(nl, 1, sizeof(nl) - 1, f) != sizeof(nl) - 1) ok = 0;
+    }
+    if (ferror(f)) ok = 0;
+    if (fclose(f) != 0) ok = 0;
+    return ok;
+}
+
 int gmb_fsabi_read_lines(const char* path, char*** out_items, int* out_count)
 {
     if (out_items) *out_items = NULL;

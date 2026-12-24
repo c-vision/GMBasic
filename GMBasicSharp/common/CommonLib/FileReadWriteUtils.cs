@@ -36,9 +36,7 @@ public static class FileReadWriteUtils
     /// <returns>The complete text contents of the file.</returns>
     /// <exception cref="FileNotFoundException">Thrown if the file does not exist.</exception>
     public static string CoreReadAllText(string path)
-    {
-        return File.ReadAllText(path);
-    }
+        => FileSystemUtilsNative.ReadAllText(path);
 
     /// <summary>
     /// Reads all bytes from the specified file.
@@ -54,7 +52,7 @@ public static class FileReadWriteUtils
     /// <param name="file">The <see cref="FileInfo"/> representing the file to read.</param>
     /// <returns>A byte array containing the contents of the file.</returns>
     /// <exception cref="FileNotFoundException">Thrown if the file does not exist.</exception>
-    public static byte[] ReadAllBytes(FileInfo file) => File.ReadAllBytes(file.FullName);
+    public static byte[] ReadAllBytes(FileInfo file) => FileSystemUtilsNative.ReadAllBytes(file.FullName);
 
     /// <summary>
     /// Reads all lines from the specified file using the default encoding (UTF-8).
@@ -131,7 +129,7 @@ public static class FileReadWriteUtils
     /// </summary>
     /// <param name="file">The <see cref="FileInfo"/> representing the file to write.</param>
     /// <param name="bytes">The byte array to write.</param>
-    public static void CoreWriteAllBytes(FileInfo file, byte[] bytes) => File.WriteAllBytes(file.FullName, bytes);
+    public static void CoreWriteAllBytes(FileInfo file, byte[] bytes) => FileSystemUtilsNative.WriteAllBytes(file.FullName, bytes);
 
     /// <summary>
     /// Writes a collection of lines to a file using the default encoding (UTF-8), overwriting it if it exists.
@@ -147,7 +145,7 @@ public static class FileReadWriteUtils
     /// <param name="file">The <see cref="FileInfo"/> representing the file to write.</param>
     /// <param name="contents">The lines to write.</param>
     public static void CoreWriteAllLines(FileInfo file, IEnumerable<string> contents) =>
-        File.WriteAllLines(file.FullName, contents);
+        FileSystemUtilsNative.WriteLines(file.FullName, contents);
 
     /// <summary>
     /// Writes a collection of lines to a file using the given encoding, overwriting it if it exists.
@@ -181,7 +179,7 @@ public static class FileReadWriteUtils
     /// <param name="file">The <see cref="FileInfo"/> representing the file to write.</param>
     /// <param name="contents">The text to write.</param>
     public static void CoreWriteAllText(FileInfo file, string contents) =>
-        File.WriteAllText(file.FullName, contents);
+        FileSystemUtilsNative.WriteAllText(file.FullName, contents);
 
     /// <summary>
     /// Writes text to a file using the given encoding, overwriting it if it exists.
@@ -217,7 +215,7 @@ public static class FileReadWriteUtils
     /// <param name="file">The <see cref="FileInfo"/> representing the file.</param>
     /// <param name="contents">The lines to append.</param>
     public static void CoreAppendAllLines(FileInfo file, IEnumerable<string> contents) =>
-        File.AppendAllLines(file.FullName, contents);
+        FileSystemUtilsNative.WriteLines(file.FullName, contents, append: true);
 
     /// <summary>
     /// Appends a collection of lines to a file using the given encoding.
@@ -255,7 +253,7 @@ public static class FileReadWriteUtils
     /// <param name="file">The <see cref="FileInfo"/> representing the file.</param>
     /// <param name="contents">The text to append.</param>
     public static void CoreAppendAllText(FileInfo file, string contents) =>
-        File.AppendAllText(file.FullName, contents);
+        FileSystemUtilsNative.WriteAllText(file.FullName, contents, append: true);
 
     /// <summary>
     /// Appends text to a file using the given encoding.

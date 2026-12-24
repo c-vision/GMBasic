@@ -3209,3 +3209,17 @@ restano solo adapter: `ClipperWmNative.ControlAt`/`ControlFromHit`/`ResizeEdgeAt
 Originali in `deprecated/commonlib/tui/TuiWindowManager.cs` e `ClipperWmNative.cs`.
 Verifica: `TuiWindowManagerCBackedTests` 18/18 + `PixelWindowCBackedTests` 5/5; build
 standard verdi.
+
+## commonlib/fs/ — lettura/scrittura file interi nel runtime C
+
+`gmb_fsabi_read_all`, `gmb_fsabi_read_all_text`, `gmb_fsabi_write_all` e
+`gmb_fsabi_write_lines` in `gmb_fs_abi.c` leggono/scrivono byte, testo (BOM UTF-8 rimosso)
+e righe (newline di piattaforma) con status espliciti; `FileSystemUtilsNative` espone
+`ReadAllBytes`/`ReadAllText`/`WriteAllBytes`/`WriteAllText`/`WriteLines`.
+`FileReadWriteUtils` usa il runtime C per gli overload UTF-8 di default (restano
+adattatori managed per `Encoding` host e stream `BinaryReader`/`BinaryWriter`);
+`LibsResolver` e `SettingsLoader` leggono i JSONC via `CoreReadAllText`. Originali già in
+`deprecated/commonlib/io/FileReadWriteUtils.cs`, `FileSystemUtilsNative.cs`,
+`libs/LibsResolver.cs`, `settings/SettingsLoader.cs`. Verifica:
+`FileReadWriteCBackedTests` 6/6 + `SettingsLoaderCBackedTests` 4/4 +
+`LibsResolverCBackedTests` 6/6; build standard verdi.

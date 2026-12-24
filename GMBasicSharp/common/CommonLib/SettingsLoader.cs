@@ -53,7 +53,7 @@ public static class SettingsLoader
 
         try
         {
-            var json = File.ReadAllText(systemSettingsPath);
+            var json = FileReadWriteUtils.CoreReadAllText(systemSettingsPath);
             return JsonSerializer.Deserialize<SystemSettings>(json, JsonOptions) ?? new SystemSettings();
         }
         catch (Exception ex)
@@ -70,7 +70,7 @@ public static class SettingsLoader
         if (!FileSystemUtilsNative.FileExists(filePath)) return null;
         try
         {
-            var json = File.ReadAllText(filePath);
+            var json = FileReadWriteUtils.CoreReadAllText(filePath);
             return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
         }
         catch (Exception ex)
