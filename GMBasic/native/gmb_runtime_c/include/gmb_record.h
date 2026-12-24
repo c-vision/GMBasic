@@ -32,6 +32,9 @@ gmb_int_t gmb_record_size_tokens(const char* tokens);
 
 /* Normalizza la lunghezza record: <=0 → 128, oltre int.Max → int.Max. */
 int gmb_record_mark_len(long long record_length);
+/* Offset (byte) del record 1-based da rec_len: 0 = posizione corrente (record <= 0),
+ * 1 = usa *out_offset = (record-1)*rec_len, -1 se rec_len < 0. */
+int gmb_record_seek_offset(long long record, int rec_len, long long* out_offset);
 /* 0 se il layout sta in rec_len, -2 se lo supera (stessa convenzione di encode). */
 int gmb_record_check_len(const char* tokens, int rec_len);
 

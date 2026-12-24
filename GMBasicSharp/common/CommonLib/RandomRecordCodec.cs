@@ -131,7 +131,8 @@ public static class RandomRecordCodec
         var recLen = box.Value;
         if (RandomRecordNative.CheckLen(tokens, recLen) != 0) return -2;
         var buf = Encode(tokens, values, recLen);
-        if (record > 0) stream.Seek((record - 1) * recLen, SeekOrigin.Begin);
+        if (RandomRecordNative.SeekOffset(record, recLen, out var offset) > 0)
+            stream.Seek(offset, SeekOrigin.Begin);
         stream.Write(buf, 0, buf.Length);
         stream.Flush();
         return 0;
@@ -144,7 +145,8 @@ public static class RandomRecordCodec
         if (!RecordLengths.TryGetValue(stream, out var box)) return -1;
         var recLen = box.Value;
         if (RandomRecordNative.CheckLen(tokens, recLen) != 0) return -2;
-        if (record > 0) stream.Seek((record - 1) * recLen, SeekOrigin.Begin);
+        if (RandomRecordNative.SeekOffset(record, recLen, out var offset) > 0)
+            stream.Seek(offset, SeekOrigin.Begin);
         var buf = new byte[recLen];
         var got = 0;
         while (got < recLen)

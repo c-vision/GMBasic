@@ -2985,3 +2985,13 @@ P/Invoke; `CompressionUtils.ListZip` rimuove `string.Join("\n", names)` e la dec
 array managed. Originali in `deprecated/commonlib/compression/CompressionUtils.cs` e
 `NativeCompress.cs`. Verifica: `CompressionCBackedTests` 2/2 (nuova verifica 2 righe);
 build standard verdi.
+
+## commonlib/io/ — offset record RANDOM nel runtime C
+
+`gmb_record_seek_offset` in `gmb_record.c` calcola l'offset del record 1-based
+`(record-1)*recLen` (status 0 = posizione corrente per `record <= 0`, -1 se `recLen < 0`);
+`RandomRecordNative.SeekOffset` espone la P/Invoke; `RandomRecordCodec.Put/Get` rimuovono
+il calcolo `record > 0`/`(record-1)*recLen` managed. Originali in
+`deprecated/commonlib/io/RandomRecordCodec.cs` e `RandomRecordNative.cs`. Verifica:
+`RandomRecordCodecCBackedTests` 3/3 (nuove verifiche record 3 e posizione corrente con
+record 0); build standard verdi.

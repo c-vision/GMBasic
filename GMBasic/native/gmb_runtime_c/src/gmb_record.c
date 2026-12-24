@@ -51,6 +51,14 @@ int gmb_record_check_len(const char* tokens, int rec_len) {
     return gmb_record_size_tokens(tokens) > rec_len ? -2 : 0;
 }
 
+int gmb_record_seek_offset(long long record, int rec_len, long long* out_offset) {
+    if (out_offset) *out_offset = 0;
+    if (record <= 0) return 0;
+    if (rec_len < 0) return -1;
+    if (out_offset) *out_offset = (record - 1) * (long long)rec_len;
+    return 1;
+}
+
 static void gmb_rec_put_le(unsigned char* b, unsigned long long v, int bytes) {
     for (int i = 0; i < bytes; i++) b[i] = (unsigned char)((v >> (8 * i)) & 0xFF);
 }

@@ -71,5 +71,16 @@ public class RandomRecordCodecCBackedTests
         Assert.Equal(0, RandomRecordCodec.Put(defaultStream, 1, "s5", new object?[] { "x" }));
         Assert.Equal(128, defaultStream.Length);
         Assert.Equal(-2, RandomRecordCodec.Get(defaultStream, 1, "s130", out _));
+
+        using var seekStream = new MemoryStream();
+        RandomRecordCodec.MarkRandom(seekStream, 16);
+        Assert.Equal(0, RandomRecordCodec.Put(seekStream, 3, "d", new object?[] { 3.5 }));
+        Assert.Equal(48, seekStream.Length);
+        Assert.Equal(0, RandomRecordCodec.Get(seekStream, 3, "d", out var rec3));
+        Assert.Equal(3.5, rec3[0]);
+        seekStream.Position = 0;
+        Assert.Equal(0, RandomRecordCodec.Put(seekStream, 0, "d", new object?[] { 9.25 }));
+        Assert.Equal(0, RandomRecordCodec.Get(seekStream, 1, "d", out var rec1));
+        Assert.Equal(9.25, rec1[0]);
     }
 }
