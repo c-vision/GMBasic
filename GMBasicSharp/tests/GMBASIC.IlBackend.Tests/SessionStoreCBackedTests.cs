@@ -51,6 +51,20 @@ public class SessionStoreCBackedTests
     }
 
     [Fact]
+    public void Conversion_FileTime_UnixMs_Sul_C()
+    {
+        var type = typeof(BspSessionManager).Assembly.GetType("CommonLib.Http.SessionStoreNative")!;
+        var toMs = type.GetMethod("FileTimeToUnixMs", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+        var toFt = type.GetMethod("UnixMsToFileTime", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+        long ms = 1735689600123;
+        var ftExpected = DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime.ToFileTimeUtc();
+        var ft = (long)toFt.Invoke(null, new object[] { ms })!;
+        Assert.Equal(ftExpected, ft);
+        Assert.Equal(ms, (long)toMs.Invoke(null, new object[] { ft })!);
+        Assert.Equal(ms, (long)toMs.Invoke(null, new object[] { ftExpected })!);
+    }
+
+    [Fact]
     public void SessionManager_Cleanup_Removed_Prunes_Cache()
     {
         using var mgr = new BspSessionManager(TimeSpan.FromMilliseconds(40));

@@ -400,3 +400,13 @@ void gmb_http_session_store_snapshot_free(char** ids, long long* last_ms, int n)
     free(ids);
     free(last_ms);
 }
+
+long long gmb_http_session_filetime_to_unix_ms(long long filetime_ticks)
+{
+    return (filetime_ticks - 116444736000000000LL) / 10000LL;
+}
+
+long long gmb_http_session_unix_ms_to_filetime(long long unix_ms)
+{
+    return unix_ms * 10000LL + 116444736000000000LL;
+}

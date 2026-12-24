@@ -3071,3 +3071,15 @@ in `deprecated/commonlib/bundle/ProgramBundle.cs`, `FileSystemUtils.cs`,
 `FileSystemUtilsCBackedTests` 5/5, `GmbiPathsCBackedTests` 1/1 (nuove verifiche su
 CoreProjectFolder/AiConfigFile/IdeSettingsFile/EnvFile.DefaultPath),
 `ProgramBundleCBackedTests` 8/8; build standard verdi.
+
+## commonlib/http/ — conversione tempo persistenza sessioni nel runtime C
+
+`gmb_http_session_filetime_to_unix_ms` e `gmb_http_session_unix_ms_to_filetime` in
+`gmb_http_session.c` convertono i tick FILETIME (`DateTime.ToFileTimeUtc`, 100ns dal 1601)
+e i millisecondi Unix dello store C. `SessionStoreNative.FileTimeToUnixMs` /
+`UnixMsToFileTime` espongono le P/Invoke; `BspSessionManager` rimuove
+`DateTime.FromFileTimeUtc`, `DateTimeOffset.FromUnixTimeMilliseconds`,
+`ToUnixTimeMilliseconds` e `ToFileTimeUtc`, oltre al campo `SessionEntry.Created` mai usato
+(con i relativi `DateTime.UtcNow`). Originali in `deprecated/commonlib/http/BspSessionManager.cs`
+e `SessionStoreNative.cs`. Verifica: `SessionStoreCBackedTests` 4/4 (nuovo test conversione),
+`SqliteSessionStorageTests` 1/1 (round-trip persistenza); build standard verdi.

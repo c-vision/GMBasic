@@ -30,6 +30,10 @@ int   gmb_http_session_store_has(void* h, const char* session_id);
 int   gmb_http_session_store_load(void* h, const char* session_id, long long last_access_unix_ms);
 int   gmb_http_session_store_snapshot(void* h, char*** ids_out, long long** last_ms_out, int* n_out);
 void  gmb_http_session_store_snapshot_free(char** ids, long long* last_ms, int n);
+/* Conversione formato persistenza BspSessionManager: DateTime.ToFileTimeUtc (100ns dal 1601)
+ * ↔ unix milliseconds dello store C. */
+long long gmb_http_session_filetime_to_unix_ms(long long filetime_ticks);
+long long gmb_http_session_unix_ms_to_filetime(long long unix_ms);
 
 #ifdef __cplusplus
 }

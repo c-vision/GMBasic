@@ -81,10 +81,9 @@ public sealed class BspSessionManager : IDisposable
                 {
                     var node = JsonNode.Parse(kv.Value.DataJson);
                     var data = node as JsonObject ?? new JsonObject();
-                    var last = DateTime.FromFileTimeUtc(kv.Value.LastAccessUtcTicks);
-                    var lastMs = new DateTimeOffset(last).ToUnixTimeMilliseconds();
+                    var lastMs = SessionStoreNative.FileTimeToUnixMs(kv.Value.LastAccessUtcTicks);
                     if (SessionStoreNative.Load(_store, kv.Key, lastMs) != 0)
-                        _sessions[kv.Key] = new SessionEntry(data, last);
+                        _sessions[kv.Key] = new SessionEntry(data);
                 }
                 catch { /* sessione corrotta: ignorata */ }
             }
@@ -112,8 +111,7 @@ public sealed class BspSessionManager : IDisposable
                     string json;
                     lock (entry.Sync) { json = entry.Data.ToJsonString(); }
                     var lastMs = Marshal.ReadInt64(lastPtr, i * 8);
-                    var last = DateTimeOffset.FromUnixTimeMilliseconds(lastMs).UtcDateTime;
-                    snap[id] = new SessionSnapshot(json, last.ToFileTimeUtc());
+                    snap[id] = new SessionSnapshot(json, SessionStoreNative.UnixMsToFileTime(lastMs));
                 }
             }
             finally
@@ -136,7 +134,7 @@ public sealed class BspSessionManager : IDisposable
             throw new InvalidOperationException("Session store: creazione sessione C fallita");
         var id = DecodeCString(idBuf, 33);
         var cookie = DecodeCString(cookieBuf, 128);
-        _sessions[id] = new SessionEntry(new JsonObject(), DateTime.UtcNow);
+        _sessions[id] = new SessionEntry(new JsonObject());
         Persist();
         return (id, cookie);
     }
@@ -152,7 +150,7 @@ public sealed class BspSessionManager : IDisposable
             return null;
         }
         if (_sessions.TryGetValue(sessionId, out var entry)) return entry.Data;
-        var created = new SessionEntry(new JsonObject(), DateTime.UtcNow);
+        var created = new SessionEntry(new JsonObject());
         _sessions[sessionId] = created;
         return created.Data;
     }
@@ -168,10 +166,10 @@ public sealed class BspSessionManager : IDisposable
             throw new InvalidOperationException("Session store: get_or_create C fallito");
         var id = DecodeCString(idBuf, 33);
         if (created != 0)
-            _sessions[id] = new SessionEntry(new JsonObject(), DateTime.UtcNow);
+            _sessions[id] = new SessionEntry(new JsonObject());
         if (!_sessions.TryGetValue(id, out var entry))
         {
-            entry = new SessionEntry(new JsonObject(), DateTime.UtcNow);
+            entry = new SessionEntry(new JsonObject());
             _sessions[id] = entry;
         }
         var cookie = created != 0 ? DecodeCString(cookieBuf, 128) : null;
@@ -234,12 +232,10 @@ public sealed class BspSessionManager : IDisposable
     {
         public JsonObject Data { get; }
         public object Sync { get; } = new();
-        public DateTime Created { get; }
 
-        public SessionEntry(JsonObject data, DateTime created)
+        public SessionEntry(JsonObject data)
         {
             Data = data;
-            Created = created;
         }
     }
 }

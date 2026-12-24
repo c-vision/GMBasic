@@ -65,4 +65,10 @@ internal static class SessionStoreNative
 
     [DllImport(Lib, EntryPoint = "gmb_http_session_store_snapshot_free", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void SnapshotFree(IntPtr ids, IntPtr lastMs, int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_session_filetime_to_unix_ms", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern long FileTimeToUnixMs(long filetimeTicks);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_session_unix_ms_to_filetime", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern long UnixMsToFileTime(long unixMs);
 }
