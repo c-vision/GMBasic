@@ -3163,3 +3163,14 @@ di prefisso/spaziatura. Originali in `deprecated/commonlib/convert/ConversionUti
 `deprecated/commonlib/text/StringUtils.cs`. Verifica: `ConversionCBackedTests` 4/4 +
 `StringUtilsCBackedTests` 3/3 (nuovi casi decimal/float/negative zero e wrapping PRINT);
 build standard verdi.
+
+## commonlib/numerics/ — casi speciali PERM/COMB/FACTORIAL nel runtime C
+
+`gmb_anf_perm` in `gmb_analysis_flat.c` applica nel C il limite di overflow
+`n > 170 → +Infinity` (come la facciata precedente); `Numerics.Perm` rimuove il ramo
+managed, `Numerics.Comb` rimuove i casi ridondanti `k == 0`/`k == n` e
+`Numerics.Factorial` rimuove `n == 0` (entrambi già coperti dai kernel C
+`gmb_perm`/`gmb_comb`/`gmb_fact`). Originali già in
+`deprecated/commonlib/numerics/Math.cs` e `MathNative.cs`. Verifica:
+`NumericsCBackedTests` 41/41 (nuovi casi Perm(171,0)=+Inf, Perm(5,0)=1,
+Comb(5,0/5)=1, Factorial(0)=1); build standard verdi.

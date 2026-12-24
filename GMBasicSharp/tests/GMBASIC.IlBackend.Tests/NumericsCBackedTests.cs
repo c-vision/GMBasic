@@ -25,7 +25,11 @@ public class NumericsCBackedTests
         AssertClose(5.0, CommonLib.Numerics.PolarY(5.0, 90.0));
         AssertClose(45.0, CommonLib.Numerics.Angle2d(0, 0, 1, 1));
         AssertClose(60.0, CommonLib.Numerics.Perm(5, 3));
+        Assert.Equal(1.0, CommonLib.Numerics.Perm(5, 0));
+        Assert.True(double.IsPositiveInfinity(CommonLib.Numerics.Perm(171, 0)));
         AssertClose(10.0, CommonLib.Numerics.Comb(5, 2));
+        Assert.Equal(1.0, CommonLib.Numerics.Comb(5, 0));
+        Assert.Equal(1.0, CommonLib.Numerics.Comb(5, 5));
         Assert.Equal(1UL, CommonLib.Numerics.Factorial(0));
         Assert.Equal(3628800UL, CommonLib.Numerics.Factorial(10));
         Assert.Throws<OverflowException>(() => CommonLib.Numerics.Factorial(21));

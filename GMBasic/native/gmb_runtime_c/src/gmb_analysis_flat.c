@@ -203,7 +203,11 @@ int gmb_anf_is_numeric(const char* s) { return gmb_is_numeric(s) ? 1 : 0; }
 int gmb_anf_check_pair_shape(const double* a, int na, const double* b, int nb, int min_len) { return gmb_stats_check_pair_shape(a, na, b, nb, min_len); }
 double gmb_anf_fix(double v) { return gmb_fix(v); }
 double gmb_anf_fact(double v) { return gmb_fact(v); }
-double gmb_anf_perm(double n, double k) { return gmb_perm(n, k); }
+double gmb_anf_perm(double n, double k)
+{
+    if (n > 170.0) return INFINITY;
+    return gmb_perm(n, k);
+}
 double gmb_anf_comb(double n, double k) { return gmb_comb(n, k); }
 double gmb_anf_hypot(double x, double y) { return gmb_hypot(x, y); }
 double gmb_anf_dist2d(double x1, double y1, double x2, double y2) { return gmb_dist2d(x1, y1, x2, y2); }

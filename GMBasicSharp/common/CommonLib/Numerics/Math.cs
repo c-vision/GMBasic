@@ -253,7 +253,6 @@ public static partial class Numerics
             case 1: throw new ArgumentOutOfRangeException(nameof(n), "L'argomento non può essere negativo.");
             case 2: throw new OverflowException("Overflow: l'argomento massimo è 20.");
         }
-        if (n == 0) return 1UL;
         return (ulong)MathNative.Fact(n);
     }
 
@@ -269,8 +268,6 @@ public static partial class Numerics
     {
         if (MathNative.CheckPermComb(n, k) != 0)
             throw new ArgumentException("Argomenti non validi: n, k devono essere non negativi e k <= n.");
-        if (n > 170) return double.PositiveInfinity;
-        if (k == 0) return 1.0;
         return MathNative.Perm(n, k);
     }
 
@@ -287,7 +284,6 @@ public static partial class Numerics
     {
         if (MathNative.CheckPermComb(n, k) != 0)
             throw new ArgumentException("Argomenti non validi: n, k devono essere non negativi e k <= n.");
-        if (k == 0 || k == n) return 1.0;
         return MathNative.Comb(n, k);
     }
 
