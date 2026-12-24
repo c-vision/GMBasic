@@ -516,29 +516,35 @@ public static class FileSystemUtils
     /// <returns><c>true</c> if the directory exists; otherwise <c>false</c>.</returns>
     public static bool CoreDirectoryExists(string directoryPath) => FileSystemUtilsNative.DirExists(directoryPath);
 
+    private const int FileTimeAccess = 0;
+    private const int FileTimeWrite = 1;
+    private const int FileTimeCreation = 2;
+
+    private static DateTime CoreFileTime(string filePath, int which)
+        => FileSystemUtilsNative.FileTimeTicks(filePath, which, out var ticks)
+            ? DateTime.UnixEpoch.AddTicks(ticks).ToLocalTime()
+            : DateTime.MinValue;
+
     /// <summary>
     /// Returns the last write time of the specified file.
     /// </summary>
     /// <param name="filePath">The path to the file.</param>
     /// <returns>The last write <see cref="DateTime"/>, or <see cref="DateTime.MinValue"/> if the file does not exist.</returns>
-    public static DateTime CoreGetLastWriteTime(string filePath) => 
-        !FileSystemUtilsNative.FileExists(filePath) ? DateTime.MinValue : File.GetLastWriteTime(filePath);
+    public static DateTime CoreGetLastWriteTime(string filePath) => CoreFileTime(filePath, FileTimeWrite);
 
     /// <summary>
     /// Returns the creation time of the specified file.
     /// </summary>
     /// <param name="filePath">The path to the file.</param>
-    /// <returns>The creation <see cref="DateTime"/>, or <see cref="DateTime.MinValue"/> if the file does not exist.</returns>
-    public static DateTime CoreGetCreationTime(string filePath) => 
-        !FileSystemUtilsNative.FileExists(filePath) ? DateTime.MinValue : File.GetCreationTime(filePath);
+    /// <returns>The creation time, or <see cref="DateTime.MinValue"/> if the file does not exist.</returns>
+    public static DateTime CoreGetCreationTime(string filePath) => CoreFileTime(filePath, FileTimeCreation);
 
     /// <summary>
     /// Returns the last access time of the specified file.
     /// </summary>
     /// <param name="filePath">The path to the file.</param>
     /// <returns>The last access <see cref="DateTime"/>, or <see cref="DateTime.MinValue"/> if the file does not exist.</returns>
-    public static DateTime CoreGetLastAccessTime(string filePath) => 
-        !FileSystemUtilsNative.FileExists(filePath) ? DateTime.MinValue : File.GetLastAccessTime(filePath);
+    public static DateTime CoreGetLastAccessTime(string filePath) => CoreFileTime(filePath, FileTimeAccess);
 
     // ========================================================================
     // SEZIONE 10: Estensioni e Nomi File

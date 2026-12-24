@@ -49,6 +49,11 @@ int       gmb_fsabi_path_is_rooted(const char* path);
 int       gmb_fsabi_relative_path(const char* relative_to, const char* path, char* out, size_t cap);
 int       gmb_fsabi_write_if_changed(const char* dst, const char* content, size_t len);
 int       gmb_fsabi_copy_if_newer(const char* src, const char* dst);
+/* Legge un metadato tempo del file in tick Unix (100ns dal 1970-01-01 UTC):
+ * which 0 = accesso, 1 = ultima scrittura, 2 = creazione (birthtime su macOS/Windows,
+ * status-change su Linux come il fallback .NET). Ritorna 1 se esiste, 0 se assente. */
+int       gmb_fsabi_file_time_ticks(const char* path, int which, long long* out_ticks);
+
 /* Legge fino a count byte del file path partendo da start (I/O fetta HTTP Range).
  * Ritorna byte letti (0..out_cap), -1 argomenti/seek invalidi, -2 apertura fallita. */
 long long gmb_fsabi_read_slice(const char* path, long long start, long long count,

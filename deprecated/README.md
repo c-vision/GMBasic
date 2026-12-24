@@ -3046,3 +3046,15 @@ dei download (incluso il fallback `<group>.zip`) tramite `libs_path_join`.
 `gmb_fsabi_path_dirname`/`filename`) e il no-op `name.Replace('/', '/')`. Originali in
 `deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`. Verifica:
 `LibsResolverCBackedTests` 6/6 (nuovo test percorsi manifest/download); build standard verdi.
+
+## commonlib/fs/ — metadati tempi file nel runtime C
+
+`gmb_fsabi_file_time_ticks` in `gmb_fs_abi.c` legge con `stat` accesso/scrittura/creazione
+in tick Unix (100ns): birthtime su macOS, `st_ctim` su Linux come fallback .NET, `st_ctime`
+su Windows; ritorna 0 se il file è assente o il percorso è invalido.
+`FileSystemUtilsNative.FileTimeTicks` espone la P/Invoke; `FileSystemUtils` converte i tick
+in `DateTime` locale in `CoreGetLastWriteTime`/`CoreGetCreationTime`/`CoreGetLastAccessTime`
+(file mancante → `DateTime.MinValue`), rimuovendo `File.Get*Time` managed. Originali in
+`deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`. Verifica:
+`FileSystemUtilsCBackedTests` 5/5 (nuovo test metadati tempi e file assente); build
+standard verdi.

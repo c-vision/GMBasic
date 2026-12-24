@@ -132,6 +132,29 @@ public class FileSystemUtilsCBackedTests
     }
 
     [Fact]
+    public void Metadati_Tempi_File_Sul_C()
+    {
+        var root = Tmp();
+        try
+        {
+            var f = Path.Combine(root, "tempi.txt");
+            var missing = Path.Combine(root, "manca.txt");
+            Assert.Equal(DateTime.MinValue, FileSystemUtils.CoreGetLastWriteTime(missing));
+            Assert.Equal(DateTime.MinValue, FileSystemUtils.CoreGetCreationTime(missing));
+            Assert.Equal(DateTime.MinValue, FileSystemUtils.CoreGetLastAccessTime(missing));
+
+            File.WriteAllText(f, "x");
+            var writeUtc = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(f, writeUtc);
+            File.SetLastAccessTimeUtc(f, writeUtc.AddMinutes(7));
+            Assert.Equal(File.GetLastWriteTime(f), FileSystemUtils.CoreGetLastWriteTime(f));
+            Assert.Equal(File.GetLastAccessTime(f), FileSystemUtils.CoreGetLastAccessTime(f));
+            Assert.Equal(File.GetCreationTime(f), FileSystemUtils.CoreGetCreationTime(f));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void Stringhe_Percorso_Sul_C()
     {
         var root = Tmp();

@@ -693,6 +693,25 @@ int gmb_fsabi_same_path(const char* a, const char* b)
 #endif
 }
 
+int gmb_fsabi_file_time_ticks(const char* path, int which, long long* out_ticks)
+{
+    if (out_ticks) *out_ticks = 0;
+    if (!path || !*path || !out_ticks || which < 0 || which > 2) return 0;
+    struct stat st;
+    if (stat(path, &st) != 0) return 0;
+#if defined(_WIN32) || defined(_WIN64)
+    time_t sec = which == 0 ? st.st_atime : which == 1 ? st.st_mtime : st.st_ctime;
+    *out_ticks = (long long)sec * 10000000LL;
+#elif defined(__APPLE__)
+    struct timespec ts = which == 0 ? st.st_atimespec : which == 1 ? st.st_mtimespec : st.st_birthtimespec;
+    *out_ticks = (long long)ts.tv_sec * 10000000LL + (long long)(ts.tv_nsec / 100);
+#else
+    struct timespec ts = which == 0 ? st.st_atim : which == 1 ? st.st_mtim : st.st_ctim;
+    *out_ticks = (long long)ts.tv_sec * 10000000LL + (long long)(ts.tv_nsec / 100);
+#endif
+    return 1;
+}
+
 long long gmb_fsabi_read_slice(const char* path, long long start, long long count,
                                unsigned char* out, int out_cap)
 {
