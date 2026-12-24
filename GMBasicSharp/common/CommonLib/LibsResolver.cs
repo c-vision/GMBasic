@@ -183,13 +183,22 @@ public static class LibsResolver
 
         http ??= new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
         log?.Invoke($"[libs] scarico l'indice: {ManifestUrl}");
-        var json = await http.GetStringAsync(ManifestUrl, ct).ConfigureAwait(false);
-        var man = JsonSerializer.Deserialize<LibsManifest>(json)
-                  ?? throw new LibsResolutionException($"indice non valido: {ManifestUrl}");
         EnsureDir(CacheRoot);
-        if (FileSystemUtilsNative.WriteIfChanged(cached, System.Text.Encoding.UTF8.GetBytes(json)) < 0)
-            throw new IOException($"Impossibile scrivere il manifest in cache: {cached}");
-        return man;
+        var tmp = cached + ".part";
+        try
+        {
+            await ArchiveFetcher.DownloadAsync(http, ManifestUrl, tmp, null, ct).ConfigureAwait(false);
+            var json = File.ReadAllText(tmp);
+            var man = JsonSerializer.Deserialize<LibsManifest>(json)
+                      ?? throw new LibsResolutionException($"indice non valido: {ManifestUrl}");
+            if (FileSystemUtilsNative.WriteIfChanged(cached, System.Text.Encoding.UTF8.GetBytes(json)) < 0)
+                throw new IOException($"Impossibile scrivere il manifest in cache: {cached}");
+            return man;
+        }
+        finally
+        {
+            FileSystemUtilsNative.DeleteFile(tmp);
+        }
     }
 
     /// <summary>File del gruppo dichiarati nel manifest per il RID.</summary>

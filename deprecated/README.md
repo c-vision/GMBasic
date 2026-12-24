@@ -3187,3 +3187,13 @@ Originali in `deprecated/commonlib/io/FileReadWriteUtils.cs`,
 `deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`. Verifica:
 `FileReadWriteCBackedTests` 5/5 (nuovo test BOM/CRLF/riga da 9000 char/file vuoto/mancante)
 + `FileSystemUtilsCBackedTests` 7/7; build standard verdi.
+
+## commonlib/libs/ — download manifest di LibsResolver nel downloader C condiviso
+
+`LibsResolver.LoadManifestAsync` scarica l'indice GitHub in
+`<cache>/.manifest.json.part` tramite `ArchiveFetcher.DownloadAsync` (motore C
+`gmb_fetch_to_file` / `gmb_archive_download`) invece di `HttpClient.GetStringAsync`; dopo
+la deserializzazione aggiorna la cache con `WriteIfChanged` e rimuove sempre il file
+temporaneo `.part` in `finally`. Originale già in `deprecated/commonlib/libs/LibsResolver.cs`.
+Verifica: `LibsResolverCBackedTests` 6/6 + `ArchiveFetcherCBackedTests` 4/4; build
+standard verdi.
