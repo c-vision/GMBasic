@@ -3293,3 +3293,13 @@ presente, tutto case-insensitive); `LibsResolverNative.BaseGroups` espone la P/I
 `LibsResolver.BaseGroupsFor` rimuove i controlli LINQ sul manifest. Originali già in
 `deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`. Verifica:
 `LibsResolverCBackedTests` 10/10; build standard verdi.
+
+## commonlib/settings/ — warning di lettura settings e PaletteConverter nel runtime C
+
+`gmb_settingsabi_system_read_warning`, `gmb_settingsabi_app_read_warning` e
+`gmb_settingsabi_palette_converter_warning` in `gmb_settings_abi.c` formattano in C le righe
+di warning di `SettingsLoader.LoadSystem/LoadApp` e `PaletteManager.PaletteConverter`;
+`SettingsLoaderNative` espone i wrapper e i chiamanti managed stampano il testo C.
+Originali già in `deprecated/commonlib/settings/SettingsLoader.cs`, `SettingsLoaderNative.cs`
+e `deprecated/commonlib/screens/PaletteManager.cs`. Verifica:
+`SettingsLoaderCBackedTests` 6/6 + `PaletteManagerCBackedTests` 2/2; build standard verdi.

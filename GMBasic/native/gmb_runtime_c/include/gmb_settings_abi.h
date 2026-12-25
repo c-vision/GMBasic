@@ -46,6 +46,11 @@ char* gmb_settingsabi_custom_palette_warning(const char* name, const unsigned ch
  * (status 2/3), NULL se lo status non produce warning. */
 char* gmb_settingsabi_palette_resolve_warning(int status, const char* name);
 
+/* Warning formattati per SettingsLoader/PaletteConverter (heap, free gmb_settingsabi_free). */
+char* gmb_settingsabi_system_read_warning(const char* message);
+char* gmb_settingsabi_app_read_warning(const char* message);
+char* gmb_settingsabi_palette_converter_warning(int kind, const char* name);
+
 /* Legge da un file JSONC (es. app.settings.json) l'array di stringhe `key`. Ritorna 1 se
  * l'array esiste (anche vuoto), 0 altrimenti; items sono heap (liberare con free_strings). */
 int  gmb_settingsabi_read_string_array(const char* path, const char* key,

@@ -88,7 +88,10 @@ public sealed class PaletteConverter : JsonConverter<byte[][]>
             var paletteName = reader.GetString();
             var palette = ResolveNamed(paletteName, out var status);
             if (status == 3)
-                Console.Error.WriteLine($"[AVVISO] Palette '{paletteName}' non registrata. Usata Console.");
+            {
+                var warning = CommonLib.SettingsLoaderNative.PaletteConverterWarning(0, paletteName);
+                if (!string.IsNullOrEmpty(warning)) Console.Error.WriteLine(warning);
+            }
             return palette;
         }
         try
@@ -97,7 +100,8 @@ public sealed class PaletteConverter : JsonConverter<byte[][]>
         }
         catch (JsonException)
         {
-            Console.Error.WriteLine("[AVVISO] Formato palette inline non valido. Usata Console.");
+            var warning = CommonLib.SettingsLoaderNative.PaletteConverterWarning(1, null);
+            if (!string.IsNullOrEmpty(warning)) Console.Error.WriteLine(warning);
             return PaletteManager.GetPalette("Console");
         }
     }

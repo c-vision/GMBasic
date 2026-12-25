@@ -676,6 +676,34 @@ char* gmb_settingsabi_palette_resolve_warning(int status, const char* name)
     return out;
 }
 
+static char* sap_warn_arg(const char* fmt, const char* arg)
+{
+    if (!fmt) return NULL;
+    const char* a = arg ? arg : "";
+    size_t n = strlen(fmt) + strlen(a) + 8;
+    char* out = (char*)malloc(n);
+    if (!out) return NULL;
+    snprintf(out, n, fmt, a);
+    return out;
+}
+
+char* gmb_settingsabi_system_read_warning(const char* message)
+{
+    return sap_warn_arg("AVVISO: Impossibile leggere o parsare 'system.settings.json'. Verranno usate le impostazioni predefinite. Errore: %s", message);
+}
+
+char* gmb_settingsabi_app_read_warning(const char* message)
+{
+    return sap_warn_arg("ERRORE: Impossibile leggere o parsare 'app.settings.json'. Il file verrà ignorato. Errore: %s", message);
+}
+
+char* gmb_settingsabi_palette_converter_warning(int kind, const char* name)
+{
+    if (kind == 0) return sap_warn_arg("[AVVISO] Palette '%s' non registrata. Usata Console.", name);
+    if (kind == 1) return sap_warn_arg("[AVVISO] Formato palette inline non valido. Usata Console.", "");
+    return NULL;
+}
+
 void gmb_settingsabi_free_strings(char** items, int count)
 {
     if (!items) return;

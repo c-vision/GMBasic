@@ -107,6 +107,27 @@ public class SettingsLoaderCBackedTests
     }
 
     [Fact]
+    public void Warning_Formattati_Sul_C()
+    {
+        var nativeType = typeof(SettingsLoader).Assembly.GetType("CommonLib.SettingsLoaderNative")!;
+        string? Call(string method, params object?[] args)
+            => (string?)nativeType.GetMethod(method,
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic
+                | System.Reflection.BindingFlags.Public)!.Invoke(null, args);
+
+        Assert.Equal(
+            "AVVISO: Impossibile leggere o parsare 'system.settings.json'. Verranno usate le impostazioni predefinite. Errore: boom",
+            Call("SystemReadWarning", "boom"));
+        Assert.Equal(
+            "ERRORE: Impossibile leggere o parsare 'app.settings.json'. Il file verrà ignorato. Errore: boom",
+            Call("AppReadWarning", "boom"));
+        Assert.Equal("[AVVISO] Palette 'MISS' non registrata. Usata Console.",
+            Call("PaletteConverterWarning", 0, "MISS"));
+        Assert.Equal("[AVVISO] Formato palette inline non valido. Usata Console.",
+            Call("PaletteConverterWarning", 1, null));
+    }
+
+    [Fact]
     public void Merge_Palette_Custom_Registrate_Sul_C()
     {
         var good = "PAL_CUSTOM_" + Guid.NewGuid().ToString("N");

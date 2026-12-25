@@ -77,6 +77,21 @@ internal static class SettingsLoaderNative
     internal static string? PaletteResolveWarning(int status, string? name)
         => Take(p_palette_resolve_warning(status, name));
 
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_system_read_warning", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_system_read_warning([MarshalAs(UnmanagedType.LPUTF8Str)] string? message);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_app_read_warning", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_app_read_warning([MarshalAs(UnmanagedType.LPUTF8Str)] string? message);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_palette_converter_warning", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_palette_converter_warning(int kind,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? name);
+
+    internal static string? SystemReadWarning(string? message) => Take(p_system_read_warning(message));
+    internal static string? AppReadWarning(string? message) => Take(p_app_read_warning(message));
+    internal static string? PaletteConverterWarning(int kind, string? name)
+        => Take(p_palette_converter_warning(kind, name));
+
     [DllImport(Lib, EntryPoint = "gmb_settingsabi_compiler_apply", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_compiler_apply(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? baseCc,

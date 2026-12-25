@@ -58,8 +58,8 @@ public static class SettingsLoader
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine(
-                $"AVVISO: Impossibile leggere o parsare 'system.settings.json'. Verranno usate le impostazioni predefinite. Errore: {ex.Message}");
+            var warning = SettingsLoaderNative.SystemReadWarning(ex.Message);
+            if (!string.IsNullOrEmpty(warning)) Console.Error.WriteLine(warning);
             return new SystemSettings();
         }
     }
@@ -75,8 +75,8 @@ public static class SettingsLoader
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine(
-                $"ERRORE: Impossibile leggere o parsare 'app.settings.json'. Il file verrà ignorato. Errore: {ex.Message}");
+            var warning = SettingsLoaderNative.AppReadWarning(ex.Message);
+            if (!string.IsNullOrEmpty(warning)) Console.Error.WriteLine(warning);
             return null;
         }
     }
