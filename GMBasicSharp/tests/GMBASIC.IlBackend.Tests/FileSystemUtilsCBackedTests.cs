@@ -216,6 +216,24 @@ public class FileSystemUtilsCBackedTests
     }
 
     [Fact]
+    public void SpecialFolder_Parse_Sul_C()
+    {
+        Assert.Equal(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            FileSystemUtils.CoreGetFolderPath("ApplicationData"));
+        Assert.Equal(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            FileSystemUtils.CoreGetFolderPath("  localapplicationdata  "));
+        Assert.Equal(Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments),
+            FileSystemUtils.CoreGetFolderPath("CommonDocuments"));
+        Assert.Equal(Environment.GetFolderPath((Environment.SpecialFolder)26),
+            FileSystemUtils.CoreGetFolderPath("26"));
+        Assert.Equal(Environment.GetFolderPath((Environment.SpecialFolder)2),
+            FileSystemUtils.CoreGetFolderPath("Desktop, Programs"));
+        Assert.Throws<ArgumentException>(() => FileSystemUtils.CoreGetFolderPath(" "));
+        Assert.Throws<ArgumentException>(() => FileSystemUtils.CoreGetFolderPath("NoSuchFolder"));
+        Assert.Throws<ArgumentException>(() => FileSystemUtils.CoreGetFolderPath("Desktop,"));
+    }
+
+    [Fact]
     public void Stringhe_Percorso_Sul_C()
     {
         var root = Tmp();

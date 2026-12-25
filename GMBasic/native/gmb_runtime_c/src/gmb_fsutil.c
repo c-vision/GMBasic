@@ -3,6 +3,8 @@
  */
 #include "gmb_fsutil.h"
 
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -85,4 +87,82 @@ unsigned long long gmb_fs_free_bytes(const char* dir)
     if (statvfs(dir, &vfs) != 0) return (unsigned long long)-1;
     return (unsigned long long)vfs.f_bavail * (unsigned long long)(vfs.f_frsize ? vfs.f_frsize : vfs.f_bsize);
 #endif
+}
+
+static int sf_trim_ws(char c)
+{
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f';
+}
+
+static int sf_ci_eq_n(const char* a, size_t alen, const char* b)
+{
+    size_t blen = strlen(b);
+    if (alen != blen) return 0;
+    for (size_t i = 0; i < alen; i++)
+    {
+        unsigned char ca = (unsigned char)a[i], cb = (unsigned char)b[i];
+        if (ca >= 'A' && ca <= 'Z') ca += 32;
+        if (cb >= 'A' && cb <= 'Z') cb += 32;
+        if (ca != cb) return 0;
+    }
+    return 1;
+}
+
+int gmb_fs_special_folder_parse(const char* name, int* out_value)
+{
+    static const struct { const char* name; int value; } table[] = {
+        {"Desktop", 0}, {"Programs", 2}, {"MyDocuments", 5}, {"Personal", 5},
+        {"Favorites", 6}, {"Startup", 7}, {"Recent", 8}, {"SendTo", 9},
+        {"StartMenu", 11}, {"MyMusic", 13}, {"MyVideos", 14}, {"DesktopDirectory", 16},
+        {"MyComputer", 17}, {"NetworkShortcuts", 19}, {"Fonts", 20}, {"Templates", 21},
+        {"CommonStartMenu", 22}, {"CommonPrograms", 23}, {"CommonStartup", 24},
+        {"CommonDesktopDirectory", 25}, {"ApplicationData", 26}, {"PrinterShortcuts", 27},
+        {"LocalApplicationData", 28}, {"InternetCache", 32}, {"Cookies", 33},
+        {"History", 34}, {"CommonApplicationData", 35}, {"Windows", 36},
+        {"System", 37}, {"ProgramFiles", 38}, {"MyPictures", 39}, {"UserProfile", 40},
+        {"SystemX86", 41}, {"ProgramFilesX86", 42}, {"CommonProgramFiles", 43},
+        {"CommonProgramFilesX86", 44}, {"CommonTemplates", 45}, {"CommonDocuments", 46},
+        {"CommonAdminTools", 47}, {"AdminTools", 48}, {"CommonMusic", 53},
+        {"CommonPictures", 54}, {"CommonVideos", 55}, {"Resources", 56},
+        {"LocalizedResources", 57}, {"CommonOemLinks", 58}, {"CDBurning", 59},
+    };
+    if (out_value) *out_value = 0;
+    if (!name || !out_value) return 0;
+    const char* p = name;
+    int acc = 0, any = 0;
+    for (;;)
+    {
+        while (*p && sf_trim_ws(*p)) p++;
+        const char* start = p;
+        while (*p && *p != ',') p++;
+        const char* end = p;
+        while (end > start && sf_trim_ws(end[-1])) end--;
+        if (end == start) return 0;
+        size_t len = (size_t)(end - start);
+        int found = 0, val = 0;
+        for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); i++)
+        {
+            if (sf_ci_eq_n(start, len, table[i].name)) { val = table[i].value; found = 1; break; }
+        }
+        if (!found)
+        {
+            char tok[64];
+            if (len >= sizeof(tok)) return 0;
+            memcpy(tok, start, len);
+            tok[len] = '\0';
+            errno = 0;
+            char* ep = NULL;
+            long v = strtol(tok, &ep, 10);
+            if (errno != 0 || ep == tok || *ep != '\0' || v < INT_MIN || v > INT_MAX) return 0;
+            val = (int)v;
+        }
+        acc |= val;
+        any = 1;
+        if (*p == ',') { p++; continue; }
+        if (*p != '\0') return 0;
+        break;
+    }
+    if (!any) return 0;
+    *out_value = acc;
+    return 1;
 }

@@ -3358,3 +3358,12 @@ di confronto per `IComparable`; `ArrayUtilsNative` espone `MinMaxIndex`/`ClampIn
 l'adapter callback; `Numerics.MinInList`/`MaxInList`/`Clamp` rimuovono loop e
 `OfType<IComparable>` managed. Originali già in `deprecated/commonlib/numerics/Math.cs` e
 `ArrayUtilsNative.cs`. Verifica: `NumericsCBackedTests` 42/42; build standard verdi.
+
+## commonlib/fs/ — parsing cartelle speciali nel runtime C
+
+`gmb_fs_special_folder_parse` in `gmb_fsutil.c` mappa i nomi di
+`Environment.SpecialFolder` (case-insensitive, trim, lista separata da virgole con OR,
+numero decimale) e valida; `FileSystemUtilsNative.SpecialFolderParse` espone la P/Invoke e
+`FileSystemUtils.CoreGetFolderPath` usa il valore C delegando a `Environment.GetFolderPath`.
+Originali già in `deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`.
+Verifica: `FileSystemUtilsCBackedTests` 8/8; build standard verdi.

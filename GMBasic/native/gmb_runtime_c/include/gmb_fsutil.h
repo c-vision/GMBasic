@@ -24,6 +24,11 @@ void gmb_fs_rmtree(const char* path);
 /* Byte liberi nella filesystem che contiene `dir`; (unsigned long long)-1 se non determinabile. */
 unsigned long long gmb_fs_free_bytes(const char* dir);
 
+/* Parse del nome di una cartella speciale .NET (Environment.SpecialFolder): nomi
+ * case-insensitive con trim, lista separata da virgole (OR dei valori) e numero decimale.
+ * Ritorna 1 e scrive *out_value se valido, 0 altrimenti. */
+int  gmb_fs_special_folder_parse(const char* name, int* out_value);
+
 #ifdef __cplusplus
 }
 #endif

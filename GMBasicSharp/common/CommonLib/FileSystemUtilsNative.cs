@@ -191,6 +191,11 @@ internal static class FileSystemUtilsNative
     private static extern IntPtr p_copy_top_files_newer([MarshalAs(UnmanagedType.LPUTF8Str)] string src, [MarshalAs(UnmanagedType.LPUTF8Str)] string dst);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void p_fsabi_free(IntPtr p);
+    [DllImport(Lib, EntryPoint = "gmb_fs_special_folder_parse", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_special_folder_parse([MarshalAs(UnmanagedType.LPUTF8Str)] string? name, out int value);
+
+    internal static bool SpecialFolderParse(string? name, out int value)
+        => p_special_folder_parse(name, out value) != 0;
     internal static bool SamePath(string a, string b) => p_same_path(a, b) != 0;
     internal static string[] ListDir(string directoryPath, string? searchPattern, int kind, bool recursive)
     {

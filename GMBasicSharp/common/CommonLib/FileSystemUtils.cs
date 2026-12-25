@@ -172,8 +172,8 @@ public static class FileSystemUtils
     {
         if (string.IsNullOrWhiteSpace(folderName))
             throw new ArgumentException("Il nome della cartella non può essere vuoto.", nameof(folderName));
-        if (Enum.TryParse<Environment.SpecialFolder>(folderName, true, out var specialFolder))
-            return Environment.GetFolderPath(specialFolder);
+        if (FileSystemUtilsNative.SpecialFolderParse(folderName, out var specialFolder))
+            return Environment.GetFolderPath((Environment.SpecialFolder)specialFolder);
         throw new ArgumentException(
             $"Nome di cartella speciale non valido: '{folderName}'. " +
             $"Valori validi: {string.Join(", ", Enum.GetNames(typeof(Environment.SpecialFolder)))}",
