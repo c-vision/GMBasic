@@ -60,6 +60,57 @@ internal static class FirstUseBootstrapNative
         catch { return 2; }
     }
 
+    [DllImport(Lib, EntryPoint = "gmb_first_use_skip_bootstrap", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_skip_bootstrap(int argc, IntPtr argv);
+
+    [DllImport(Lib, EntryPoint = "gmb_first_use_admin_missing_warning", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_admin_missing_warning();
+
+    [DllImport(Lib, EntryPoint = "gmb_first_use_exec_failed_warning", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_exec_failed_warning([MarshalAs(UnmanagedType.LPUTF8Str)] string? message);
+
+    [DllImport(Lib, EntryPoint = "gmb_first_use_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_free(IntPtr p);
+
+    internal static bool SkipBootstrap(string[]? args)
+    {
+        if (args is null || args.Length == 0) return false;
+        var ptrs = new IntPtr[args.Length];
+        var arr = Marshal.AllocHGlobal(IntPtr.Size * args.Length);
+        try
+        {
+            for (var i = 0; i < args.Length; i++)
+            {
+                ptrs[i] = Marshal.StringToCoTaskMemUTF8(args[i] ?? "");
+                Marshal.WriteIntPtr(arr, i * IntPtr.Size, ptrs[i]);
+            }
+            return p_skip_bootstrap(args.Length, arr) != 0;
+        }
+        catch { return false; }
+        finally
+        {
+            foreach (var p in ptrs) if (p != IntPtr.Zero) Marshal.FreeCoTaskMem(p);
+            Marshal.FreeHGlobal(arr);
+        }
+    }
+
+    private static string? Take(IntPtr p)
+    {
+        if (p == IntPtr.Zero) return null;
+        try { return Marshal.PtrToStringUTF8(p); }
+        finally { p_free(p); }
+    }
+
+    internal static string? AdminMissingWarning()
+    {
+        try { return Take(p_admin_missing_warning()); } catch { return null; }
+    }
+
+    internal static string? ExecFailedWarning(string? message)
+    {
+        try { return Take(p_exec_failed_warning(message)); } catch { return null; }
+    }
+
     private static string Decode(byte[] buf)
     {
         var len = Array.IndexOf(buf, (byte)0);

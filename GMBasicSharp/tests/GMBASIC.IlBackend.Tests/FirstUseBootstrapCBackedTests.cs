@@ -59,6 +59,23 @@ public class FirstUseBootstrapCBackedTests
     }
 
     [Fact]
+    public void Args_E_Warning_FirstUse_Sul_C()
+    {
+        var nativeType = typeof(FirstUseBootstrap).Assembly.GetType("CommonLib.FirstUseBootstrapNative")!;
+        var flags = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+        var skip = nativeType.GetMethod("SkipBootstrap", flags)!;
+        Assert.True((bool)skip.Invoke(null, new object?[] { new[] { "a", "--no-bootstrap" } })!);
+        Assert.False((bool)skip.Invoke(null, new object?[] { new[] { "a", "--no-bootstrap=1" } })!);
+        Assert.False((bool)skip.Invoke(null, new object?[] { Array.Empty<string>() })!);
+
+        var missing = (string?)nativeType.GetMethod("AdminMissingWarning", flags)!.Invoke(null, null);
+        Assert.Contains("[first-use] gmbadmin non trovato", missing);
+        var failed = (string?)nativeType.GetMethod("ExecFailedWarning", flags)!
+            .Invoke(null, new object?[] { "boom" });
+        Assert.Equal("[first-use] non eseguito: boom — `gmb libs ensure` per il rimedio.", failed);
+    }
+
+    [Fact]
     public void Marker_Present_E_Skip_NoBootstrap_Sul_C()
     {
         var m = typeof(FirstUseBootstrap).GetMethod("MarkerPresent",

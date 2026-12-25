@@ -533,3 +533,29 @@ int gmb_first_use_host_admin(const char* app_base, const char* path_env, int no_
     if (gmb_first_use_marker_present()) return 0;
     return gmb_first_use_find_admin(app_base, path_env, out, cap) ? 1 : 2;
 }
+
+int gmb_first_use_skip_bootstrap(int argc, const char* const* argv)
+{
+    if (argc <= 0 || !argv) return 0;
+    for (int i = 0; i < argc; i++)
+        if (argv[i] && strcmp(argv[i], "--no-bootstrap") == 0) return 1;
+    return 0;
+}
+
+char* gmb_first_use_admin_missing_warning(void)
+{
+    return strdup("[first-use] gmbadmin non trovato: librerie/toolchain non verificate.\n"
+                  "            rimedio: `gmb libs ensure` (oppure installare gmbadmin accanto a gmbcs).");
+}
+
+char* gmb_first_use_exec_failed_warning(const char* message)
+{
+    const char* m = message ? message : "";
+    size_t n = strlen(m) + 128;
+    char* out = (char*)malloc(n);
+    if (!out) return NULL;
+    snprintf(out, n, "[first-use] non eseguito: %s — `gmb libs ensure` per il rimedio.", m);
+    return out;
+}
+
+void gmb_first_use_free(void* p) { free(p); }

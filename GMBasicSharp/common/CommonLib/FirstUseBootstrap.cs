@@ -36,15 +36,14 @@ public static class FirstUseBootstrap
     /// <summary>Da chiamare all'inizio di `gmbcs`: scarica ciò che manca al primo uso.</summary>
     public static void EnsureAtFirstUse(string[] args)
     {
-        var noBootstrap = args.Any(a => a == "--no-bootstrap");
+        var noBootstrap = FirstUseBootstrapNative.SkipBootstrap(args);
         var rc = FirstUseBootstrapNative.HostAdmin(AppContext.BaseDirectory,
             Environment.GetEnvironmentVariable("PATH") ?? "", noBootstrap, out var admin);
         if (rc == 0) return;
         if (rc != 1 || admin.Length == 0)
         {
-            Console.Error.WriteLine(
-                "[first-use] gmbadmin non trovato: librerie/toolchain non verificate.\n" +
-                "            rimedio: `gmb libs ensure` (oppure installare gmbadmin accanto a gmbcs).");
+            var warning = FirstUseBootstrapNative.AdminMissingWarning();
+            if (!string.IsNullOrEmpty(warning)) Console.Error.WriteLine(warning);
             return;
         }
         try
@@ -60,7 +59,8 @@ public static class FirstUseBootstrap
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[first-use] non eseguito: {ex.Message} — `gmb libs ensure` per il rimedio.");
+            var warning = FirstUseBootstrapNative.ExecFailedWarning(ex.Message);
+            if (!string.IsNullOrEmpty(warning)) Console.Error.WriteLine(warning);
         }
     }
 }

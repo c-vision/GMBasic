@@ -3286,6 +3286,10 @@ int  gmb_first_use_marker_present(void);
 int  gmb_first_use_find_admin(const char* app_base, const char* path_env, char* out, size_t cap);
 int  gmb_first_use_host_admin(const char* app_base, const char* path_env, int no_bootstrap,
                               char* out, size_t cap);
+int  gmb_first_use_skip_bootstrap(int argc, const char* const* argv);
+char* gmb_first_use_admin_missing_warning(void);
+char* gmb_first_use_exec_failed_warning(const char* message);
+void gmb_first_use_free(void* p);
 void gmb_progress(const char* label, double frac01);
 
 const char* gmb_libs_rid(void);

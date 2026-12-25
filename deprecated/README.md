@@ -3303,3 +3303,14 @@ di warning di `SettingsLoader.LoadSystem/LoadApp` e `PaletteManager.PaletteConve
 Originali già in `deprecated/commonlib/settings/SettingsLoader.cs`, `SettingsLoaderNative.cs`
 e `deprecated/commonlib/screens/PaletteManager.cs`. Verifica:
 `SettingsLoaderCBackedTests` 6/6 + `PaletteManagerCBackedTests` 2/2; build standard verdi.
+
+## commonlib/first-use/ — parsing argomenti e warning nel runtime C
+
+`gmb_first_use_skip_bootstrap`, `gmb_first_use_admin_missing_warning` e
+`gmb_first_use_exec_failed_warning` in `gmb_first_use.c` riconoscono `--no-bootstrap` e
+formattano i warning di `gmbadmin` assente o avvio fallito; `FirstUseBootstrapNative` espone
+`SkipBootstrap`/`AdminMissingWarning`/`ExecFailedWarning`; `FirstUseBootstrap` rimuove
+`args.Any` e le stringhe di warning managed. Originali in
+`deprecated/commonlib/FirstUseBootstrap.cs` e nuovo archivio
+`deprecated/commonlib/FirstUseBootstrapNative.cs` (copia da HEAD prima della modifica).
+Verifica: `FirstUseBootstrapCBackedTests` 3/3; build standard verdi.
