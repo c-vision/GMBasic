@@ -4,6 +4,7 @@
 // vivono in C; qui solo l'accesso all'Array .NET via callback statici.
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -37,6 +38,7 @@ internal static class ArrayUtilsNative
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void ZipBeginAllCb(IntPtr ctx, int minLen, int nArrays);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void ZipRowCb(IntPtr ctx, int row);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void ZipCellCb(IntPtr ctx, int row, int col);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int ComparePairCb(IntPtr ctx, int a, int b);
 
     [DllImport(Lib, EntryPoint = "gmb_arr_shuffle", CallingConvention = CallingConvention.Cdecl)]
     private static extern void ShuffleNative(IntPtr ctx, int n, SwapCb swap);
@@ -59,6 +61,10 @@ internal static class ArrayUtilsNative
     [DllImport(Lib, EntryPoint = "gmb_arr_zip", CallingConvention = CallingConvention.Cdecl)]
     private static extern int ZipNative(IntPtr ctx, int nArrays, ArrLenCb arrayLen,
         ZipBeginAllCb beginAll, ZipRowCb beginRow, ZipCellCb setCell, ZipRowCb endRow);
+    [DllImport(Lib, EntryPoint = "gmb_arr_minmax_index", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int MinMaxIndexNative(IntPtr ctx, int n, int wantMax, ComparePairCb cmp);
+    [DllImport(Lib, EntryPoint = "gmb_arr_clamp_index", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ClampIndexNative(IntPtr ctx, ComparePairCb cmp);
     [DllImport(Lib, EntryPoint = "gmb_arr_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void Free(IntPtr p);
 
@@ -74,6 +80,11 @@ internal static class ArrayUtilsNative
         public object?[]? Result;
         public object?[]? Tuple;
         public int NArrays;
+    }
+    private sealed class ComparePairState
+    {
+        public IComparable[] Items = null!;
+        public ExceptionDispatchInfo? Error;
     }
 
     private static void SwapImpl(IntPtr ctx, int i, int j)
@@ -168,6 +179,31 @@ internal static class ArrayUtilsNative
     private static readonly ZipRowCb ZipBeginRowFn = ZipBeginRowImpl;
     private static readonly ZipCellCb ZipSetCellFn = ZipSetCellImpl;
     private static readonly ZipRowCb ZipEndRowFn = ZipEndRowImpl;
+    private static int ComparePairImpl(IntPtr ctx, int a, int b)
+    {
+        var st = (ComparePairState)GCHandle.FromIntPtr(ctx).Target!;
+        try { return st.Items[a].CompareTo(st.Items[b]); }
+        catch (Exception ex) { st.Error ??= ExceptionDispatchInfo.Capture(ex); return 0; }
+    }
+    private static readonly ComparePairCb ComparePairFn = ComparePairImpl;
+
+    internal static int MinMaxIndex(IComparable[] items, bool wantMax)
+    {
+        var st = new ComparePairState { Items = items };
+        var idx = -1;
+        WithCtx(st, ctx => idx = MinMaxIndexNative(ctx, items.Length, wantMax ? 1 : 0, ComparePairFn));
+        st.Error?.Throw();
+        return idx;
+    }
+
+    internal static int ClampIndex(IComparable[] items)
+    {
+        var st = new ComparePairState { Items = items };
+        var idx = -1;
+        WithCtx(st, ctx => idx = ClampIndexNative(ctx, ComparePairFn));
+        st.Error?.Throw();
+        return idx;
+    }
 
     private static void WithCtx<T>(T state, Action<IntPtr> call)
     {

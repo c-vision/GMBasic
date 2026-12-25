@@ -184,17 +184,23 @@ public static partial class Numerics
     /// <returns>Il valore minimo presente nella lista.</returns>
     /// <exception cref="ArgumentException">Se la lista è vuota o se non tutti gli elementi sono comparabili.</exception>
     /// <example>object result = Numerics.MinInList(new List&lt;object&gt; {3, 1, 2}); // restituisce 1</example>
-    public static object MinInList(IReadOnlyList<object?> values)
+    private static IComparable[] ComparablesOrThrow(IReadOnlyList<object?> values)
     {
         if (values.Count == 0) throw new ArgumentException("La lista non può essere vuota.");
-        var comparables = values.OfType<IComparable>().ToList();
-        if (comparables.Count != values.Count)
-            throw new ArgumentException("Tutti gli elementi devono essere comparabili.");
-        var result = comparables[0];
-        for (var i = 1; i < comparables.Count; i++)
-            if (comparables[i].CompareTo(result) < 0)
-                result = comparables[i];
-        return result;
+        var comparables = new IComparable[values.Count];
+        for (var i = 0; i < values.Count; i++)
+        {
+            if (values[i] is IComparable c) comparables[i] = c;
+            else throw new ArgumentException("Tutti gli elementi devono essere comparabili.");
+        }
+        return comparables;
+    }
+
+    public static object MinInList(IReadOnlyList<object?> values)
+    {
+        var comparables = ComparablesOrThrow(values);
+        var idx = ArrayUtilsNative.MinMaxIndex(comparables, wantMax: false);
+        return comparables[Math.Max(0, idx)];
     }
 
     /// <summary>
@@ -206,15 +212,9 @@ public static partial class Numerics
     /// <example>object result = Numerics.MaxInList(new List&lt;object&gt; {3, 1, 2}); // restituisce 3</example>
     public static object MaxInList(IReadOnlyList<object?> values)
     {
-        if (values.Count == 0) throw new ArgumentException("La lista non può essere vuota.");
-        var comparables = values.OfType<IComparable>().ToList();
-        if (comparables.Count != values.Count)
-            throw new ArgumentException("Tutti gli elementi devono essere comparabili.");
-        var result = comparables[0];
-        for (var i = 1; i < comparables.Count; i++)
-            if (comparables[i].CompareTo(result) > 0)
-                result = comparables[i];
-        return result;
+        var comparables = ComparablesOrThrow(values);
+        var idx = ArrayUtilsNative.MinMaxIndex(comparables, wantMax: true);
+        return comparables[Math.Max(0, idx)];
     }
 
     /// <summary>
@@ -230,11 +230,9 @@ public static partial class Numerics
     {
         if (valueObj is not IComparable value || minObj is not IComparable min || maxObj is not IComparable max)
             throw new ArgumentException("Tutti gli argomenti devono essere comparabili.");
-        if (min.CompareTo(max) > 0)
-            throw new ArgumentException("Il minimo non può essere maggiore del massimo.");
-        if (value.CompareTo(min) < 0) return min;
-        if (value.CompareTo(max) > 0) return max;
-        return value;
+        var choice = ArrayUtilsNative.ClampIndex([value, min, max]);
+        if (choice == -2) throw new ArgumentException("Il minimo non può essere maggiore del massimo.");
+        return choice == 1 ? min : choice == 2 ? max : value;
     }
 
     /// <summary>

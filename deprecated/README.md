@@ -3349,3 +3349,12 @@ espone la P/Invoke e `CompilerSettings.CFlagsLine`/`LdFlagsLine`/`DefinesLine` r
 formattatore managed. Originali già in `deprecated/commonlib/settings/SettingsRecords.cs` e
 `SettingsLoaderNative.cs`. Verifica: `CompilerSettingsTests` 16/16 +
 `SettingsLoaderCBackedTests` 6/6; build standard verdi.
+
+## commonlib/numerics/ — min/max lista e clamp oggetti nel runtime C
+
+`gmb_arr_minmax_index` e `gmb_arr_clamp_index` in `gmb_arrayutils_abi.c` eseguono in C il
+ciclo di selezione min/max e la scelta clamp (valore/min/max, errore min>max) con callback
+di confronto per `IComparable`; `ArrayUtilsNative` espone `MinMaxIndex`/`ClampIndex` con
+l'adapter callback; `Numerics.MinInList`/`MaxInList`/`Clamp` rimuovono loop e
+`OfType<IComparable>` managed. Originali già in `deprecated/commonlib/numerics/Math.cs` e
+`ArrayUtilsNative.cs`. Verifica: `NumericsCBackedTests` 42/42; build standard verdi.

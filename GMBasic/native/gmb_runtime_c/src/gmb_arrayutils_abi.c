@@ -176,4 +176,24 @@ int gmb_arr_zip(void* ctx, int n_arrays, gmb_arr_len_fn array_len,
     return min_len;
 }
 
+int gmb_arr_minmax_index(void* ctx, int n, int want_max, gmb_arr_compare_pair_fn cmp)
+{
+    if (!ctx || !cmp || n <= 0) return -1;
+    int best = 0;
+    for (int i = 1; i < n; i++) {
+        int c = cmp(ctx, i, best);
+        if (want_max ? (c > 0) : (c < 0)) best = i;
+    }
+    return best;
+}
+
+int gmb_arr_clamp_index(void* ctx, gmb_arr_compare_pair_fn cmp)
+{
+    if (!ctx || !cmp) return -1;
+    if (cmp(ctx, 1, 2) > 0) return -2;
+    if (cmp(ctx, 0, 1) < 0) return 1;
+    if (cmp(ctx, 0, 2) > 0) return 2;
+    return 0;
+}
+
 void gmb_arr_free(void* p) { free(p); }

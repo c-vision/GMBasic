@@ -892,6 +892,22 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void MinMaxInList_E_Clamp_Oggetti_Sul_C()
+    {
+        Assert.Equal(1, CommonLib.Numerics.MinInList(new List<object?> { 3, 1, 2 }));
+        Assert.Equal(3, CommonLib.Numerics.MaxInList(new List<object?> { 3, 1, 2 }));
+        Assert.Equal("a", CommonLib.Numerics.MinInList(new List<object?> { "b", "a", "c" }));
+        Assert.Equal("c", CommonLib.Numerics.MaxInList(new List<object?> { "b", "a", "c" }));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MinInList(new List<object?>()));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MaxInList(new List<object?> { 1, null }));
+        Assert.Equal(10, CommonLib.Numerics.Clamp(15, 0, 10));
+        Assert.Equal(0, CommonLib.Numerics.Clamp(-5, 0, 10));
+        Assert.Equal(5, CommonLib.Numerics.Clamp(5, 0, 10));
+        Assert.Equal("b", CommonLib.Numerics.Clamp("b", "a", "c"));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Clamp("b", "c", "a"));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));
