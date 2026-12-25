@@ -3265,3 +3265,12 @@ file, somma i byte e ordina per chiave, restituendo righe `gruppo\tfile\tbyte`.
 `LibsResolver.Groups` rimuovono le operazioni LINQ managed di filtro, raggruppamento,
 ordinamento e somma. Originali già in `deprecated/commonlib/libs/LibsResolver.cs` e
 `LibsResolverNative.cs`. Verifica: `LibsResolverCBackedTests` 7/7; build standard verdi.
+
+## commonlib/libs/ — scansione stato cache nel runtime C
+
+`gmb_libs_status_scan_filtered` in `gmb_libs_abi.c` filtra opzionalmente per gruppo
+(case-insensitive), ordina per nome ordinale e calcola per ogni file cache path e stato
+(`gmb_libs_file_status`); `LibsResolverNative.ScanStatus` espone la P/Invoke;
+`LibsResolver.Status`/`CheckAsync` rimuovono ordinamento, filtro e scan per-file managed.
+Originali già in `deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`.
+Verifica: `LibsResolverCBackedTests` 8/8; build standard verdi.

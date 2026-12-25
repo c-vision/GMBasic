@@ -220,20 +220,36 @@ public static class LibsResolver
     // ── stato ───────────────────────────────────────────────────────────────────────────────
     /// <summary>Stato dei file del manifest rispetto alla cache (sha verificato nel C).</summary>
     public static IReadOnlyList<LibsFileState> Status(LibsManifest m, string rid)
+        => StatusFiltered(m, rid, null);
+
+    private static IReadOnlyList<LibsFileState> StatusFiltered(LibsManifest m, string rid,
+        string[]? wantedGroups)
     {
         var list = new List<LibsFileState>();
         if (m.Rids is null || !m.Rids.TryGetValue(rid, out var r) || r.Files is null) return list;
-        foreach (var (name, f) in r.Files.OrderBy(k => k.Key, StringComparer.Ordinal))
+        var names = new string[r.Files.Count];
+        var groups = new string[r.Files.Count];
+        var shas = new string?[r.Files.Count];
+        var i = 0;
+        foreach (var kv in r.Files)
         {
-            var path = CachePath(rid, name);
-            var st = LibsResolverNative.FileStatus(path, f.Sha256) switch
+            names[i] = kv.Key;
+            groups[i] = kv.Value.Group;
+            shas[i] = kv.Value.Sha256;
+            i++;
+        }
+        var (sortedNames, statuses) = LibsResolverNative.ScanStatus(rid, names, groups, shas, wantedGroups);
+        for (var k = 0; k < sortedNames.Length; k++)
+        {
+            if (!r.Files.TryGetValue(sortedNames[k], out var f)) continue;
+            var st = statuses[k] switch
             {
                 0 => LibsFileStatus.Cached,
                 1 => LibsFileStatus.Missing,
                 2 => LibsFileStatus.BadSha,
-                _ => throw new IOException($"Stato cache non valido per '{path}'"),
+                _ => throw new IOException($"Stato cache non valido per '{CachePath(rid, sortedNames[k])}'"),
             };
-            list.Add(new LibsFileState(name, f.Group, st, f.Size));
+            list.Add(new LibsFileState(sortedNames[k], f.Group, st, f.Size));
         }
         return list;
     }
@@ -473,8 +489,7 @@ public static class LibsResolver
     {
         rid ??= Rid();
         var m = await LoadManifestAsync(http, null, ct).ConfigureAwait(false);
-        var wanted = groups?.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return Status(m, rid).Where(s => wanted is null || wanted.Contains(s.Group)).ToArray();
+        return StatusFiltered(m, rid, groups?.ToArray());
     }
 
     /// <summary>Elenco dei gruppi presenti nell'indice per il RID (con numero di file e byte).</summary>

@@ -86,6 +86,15 @@ internal static class LibsResolverNative
     [DllImport(Lib, EntryPoint = "gmb_libs_groups_summary", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr GroupsSummaryRaw(IntPtr groups, long[] sizes, int count);
 
+    [DllImport(Lib, EntryPoint = "gmb_libs_status_scan_filtered", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int StatusScanRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string rid,
+        IntPtr names, IntPtr groups, IntPtr shas, int count,
+        IntPtr wantedGroups, int wantedCount, int hasFilter,
+        out IntPtr outNames, out IntPtr outStatuses, out int outCount);
+
+    [DllImport(Lib, EntryPoint = "gmb_libs_free_ints", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FreeInts(IntPtr p);
+
     private static string ReadPath(Func<byte[], nuint, int> call)
     {
         var buf = new byte[4096];
@@ -204,5 +213,52 @@ internal static class LibsResolverNative
             finally { Free(p); }
         }
         finally { FreeMarshalledStrings(ptrs, arr); }
+    }
+
+    internal static (string[] Names, int[] Statuses) ScanStatus(string rid, string[] names,
+        string[] groups, string?[] shas, string[]? wantedGroups)
+    {
+        var namePtrs = MarshalStrings(names, out var nameArr);
+        var groupPtrs = MarshalStrings(groups, out var groupArr);
+        var shaPtrs = MarshalStrings(shas, out var shaArr);
+        IntPtr[] wantPtrs = [];
+        var wantArr = IntPtr.Zero;
+        if (wantedGroups is not null) wantPtrs = MarshalStrings(wantedGroups, out wantArr);
+        try
+        {
+            var hasFilter = wantedGroups is null ? 0 : 1;
+            var wantedCount = wantedGroups?.Length ?? 0;
+            if (StatusScanRaw(rid, nameArr, groupArr, shaArr, names.Length,
+                    wantArr, wantedCount, hasFilter, out var outNames, out var outStatuses, out var outCount) == 0)
+            {
+                if (outNames != IntPtr.Zero) FreeStringsList(outNames, outCount > 0 ? outCount : 0);
+                if (outStatuses != IntPtr.Zero) FreeInts(outStatuses);
+                return ([], []);
+            }
+            try
+            {
+                var resultNames = new string[outCount];
+                var resultStatuses = new int[outCount];
+                for (var i = 0; i < outCount; i++)
+                {
+                    var p = Marshal.ReadIntPtr(outNames, i * IntPtr.Size);
+                    resultNames[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+                    resultStatuses[i] = Marshal.ReadInt32(outStatuses, i * sizeof(int));
+                }
+                return (resultNames, resultStatuses);
+            }
+            finally
+            {
+                if (outNames != IntPtr.Zero) FreeStringsList(outNames, outCount);
+                if (outStatuses != IntPtr.Zero) FreeInts(outStatuses);
+            }
+        }
+        finally
+        {
+            FreeMarshalledStrings(namePtrs, nameArr);
+            FreeMarshalledStrings(groupPtrs, groupArr);
+            FreeMarshalledStrings(shaPtrs, shaArr);
+            if (wantedGroups is not null) FreeMarshalledStrings(wantPtrs, wantArr);
+        }
     }
 }

@@ -481,3 +481,67 @@ char* gmb_libs_groups_summary(const char* const* groups, const long long* sizes,
     free(arr);
     return out;
 }
+
+typedef struct { const char* name; int status; } libs_status_item_t;
+
+static int libs_cmp_status_item(const void* a, const void* b)
+{
+    const libs_status_item_t* x = (const libs_status_item_t*)a;
+    const libs_status_item_t* y = (const libs_status_item_t*)b;
+    return strcmp(x->name ? x->name : "", y->name ? y->name : "");
+}
+
+static int libs_wanted_has(const char* g, const char* const* wanted, int n)
+{
+    for (int i = 0; i < n; i++) if (libs_ci_eq(g, wanted[i])) return 1;
+    return 0;
+}
+
+int gmb_libs_status_scan_filtered(const char* rid, const char* const* names,
+                                  const char* const* groups, const char* const* shas,
+                                  int count, const char* const* wanted, int wanted_count,
+                                  int has_filter, char*** out_names, int** out_statuses,
+                                  int* out_count)
+{
+    if (out_names) *out_names = NULL;
+    if (out_statuses) *out_statuses = NULL;
+    if (out_count) *out_count = 0;
+    if (!rid || !*rid || !out_names || !out_statuses || !out_count || count < 0
+        || (count > 0 && (!names || !groups)) || (has_filter && wanted_count > 0 && !wanted)) return 0;
+    libs_status_item_t* items = NULL;
+    int n = 0;
+    for (int i = 0; i < count; i++)
+    {
+        if (has_filter && !libs_wanted_has(groups[i], wanted, wanted_count)) continue;
+        libs_status_item_t* ni = (libs_status_item_t*)realloc(items, (size_t)(n + 1) * sizeof(*items));
+        if (!ni) { free(items); return 0; }
+        items = ni;
+        items[n].name = names[i] ? names[i] : "";
+        char path[4096];
+        if (!gmb_libs_cache_path(rid, items[n].name, path, sizeof(path))) items[n].status = -1;
+        else items[n].status = gmb_libs_file_status(path, shas ? shas[i] : NULL);
+        n++;
+    }
+    if (n > 1) qsort(items, (size_t)n, sizeof(*items), libs_cmp_status_item);
+    char** on = n > 0 ? (char**)calloc((size_t)n, sizeof(char*)) : NULL;
+    int* os = n > 0 ? (int*)calloc((size_t)n, sizeof(int)) : NULL;
+    if (n > 0 && (!on || !os)) { free(items); free(on); free(os); return 0; }
+    for (int k = 0; k < n; k++)
+    {
+        on[k] = strdup(items[k].name);
+        os[k] = items[k].status;
+        if (!on[k])
+        {
+            for (int j = 0; j < k; j++) free(on[j]);
+            free(on); free(os); free(items);
+            return 0;
+        }
+    }
+    free(items);
+    *out_names = on;
+    *out_statuses = os;
+    *out_count = n;
+    return 1;
+}
+
+void gmb_libs_free_ints(int* p) { free(p); }

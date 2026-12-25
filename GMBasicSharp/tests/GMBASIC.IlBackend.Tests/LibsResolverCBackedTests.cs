@@ -184,6 +184,61 @@ public class LibsResolverCBackedTests
     }
 
     [Fact]
+    public void Status_Ordinato_E_Filtrato_Sul_C()
+    {
+        var rid = "rid-" + Guid.NewGuid().ToString("N");
+        var cacheDir = LibsResolver.CacheDir(rid);
+        try
+        {
+            Directory.CreateDirectory(cacheDir);
+            File.WriteAllText(Path.Combine(cacheDir, "a.bin"), "abc");
+            File.WriteAllText(Path.Combine(cacheDir, "b.bin"), "bad");
+            const string shaAbc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+            var manifest = new LibsManifest("test", null, new Dictionary<string, LibsRid>
+            {
+                [rid] = new LibsRid(null, new Dictionary<string, LibsManifestFile>
+                {
+                    ["z.bin"] = new LibsManifestFile("dev", null, null, 10),
+                    ["b.bin"] = new LibsManifestFile("core", null, "0000", 3),
+                    ["a.bin"] = new LibsManifestFile("core", null, shaAbc, 3),
+                }),
+            });
+
+            var states = LibsResolver.Status(manifest, rid);
+            Assert.Equal(["a.bin", "b.bin", "z.bin"], states.Select(s => s.Name).ToArray());
+            Assert.Equal(LibsFileStatus.Cached, states[0].Status);
+            Assert.Equal(LibsFileStatus.BadSha, states[1].Status);
+            Assert.Equal(LibsFileStatus.Missing, states[2].Status);
+
+            var nativeType = typeof(LibsResolver).Assembly.GetType("CommonLib.LibsResolverNative")!;
+            var scan = nativeType.GetMethod("ScanStatus",
+                BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+            var filtered = ((string[] Names, int[] Statuses))scan.Invoke(null, new object?[]
+            {
+                rid,
+                new[] { "z.bin", "b.bin", "a.bin" },
+                new[] { "dev", "core", "core" },
+                new string?[] { null, "0000", shaAbc },
+                new[] { "CORE" },
+            })!;
+            Assert.Equal(["a.bin", "b.bin"], filtered.Names);
+            Assert.Equal([0, 2], filtered.Statuses);
+
+            var none = ((string[] Names, int[] Statuses))scan.Invoke(null, new object?[]
+            {
+                rid,
+                new[] { "a.bin" },
+                new[] { "core" },
+                new string?[] { shaAbc },
+                Array.Empty<string>(),
+            })!;
+            Assert.Empty(none.Names);
+            Assert.Empty(none.Statuses);
+        }
+        finally { if (Directory.Exists(cacheDir)) Directory.Delete(cacheDir, true); }
+    }
+
+    [Fact]
     public void GroupFiles_E_Groups_Sul_C()
     {
         var rid = "rid-" + Guid.NewGuid().ToString("N");

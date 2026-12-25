@@ -64,6 +64,18 @@ void gmb_libs_free_strings(char** items, int count);
  * ritorna righe heap `gruppo\tfile\tbyte\n` (liberare con gmb_libs_free), NULL errore. */
 char* gmb_libs_groups_summary(const char* const* groups, const long long* sizes, int count);
 
+/* Scansione stato cache dei file (opzionalmente filtrati per gruppo wanted, has_filter=1):
+ * ordina per nome (ordinale), calcola cache path + file_status (0 Cached, 1 Missing,
+ * 2 BadSha, -1 errore percorso) e ritorna nomi ordinati + stati paralleli. Output:
+ * out_names (gmb_libs_free_strings), out_statuses (gmb_libs_free_ints), out_count.
+ * Ritorna 1 ok (anche vuoto), 0 errore. */
+int  gmb_libs_status_scan_filtered(const char* rid, const char* const* names,
+                                   const char* const* groups, const char* const* shas,
+                                   int count, const char* const* wanted, int wanted_count,
+                                   int has_filter, char*** out_names, int** out_statuses,
+                                   int* out_count);
+void gmb_libs_free_ints(int* p);
+
 #ifdef __cplusplus
 }
 #endif
