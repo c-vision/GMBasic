@@ -184,6 +184,20 @@ public class LibsResolverCBackedTests
     }
 
     [Fact]
+    public void ManifestCandidates_Ordine_Sul_C()
+    {
+        var nativeType = typeof(LibsResolver).Assembly.GetType("CommonLib.LibsResolverNative")!;
+        var method = nativeType.GetMethod("ManifestCandidates",
+            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+        var got = (string[])method.Invoke(null,
+            new object?[] { GmbiPaths.SharedConfigDir, AppContext.BaseDirectory })!;
+        Assert.Equal(3, got.Length);
+        Assert.Equal(LibsResolver.LocalManifestPath, got[0]);
+        Assert.Equal(LibsResolver.ShippedManifestPath, got[1]);
+        Assert.Equal(Path.Combine(LibsResolver.CacheRoot, ".manifest.json"), got[2]);
+    }
+
+    [Fact]
     public void BaseGroups_Dal_Manifest_Sul_C()
     {
         var nativeType = typeof(LibsResolver).Assembly.GetType("CommonLib.LibsResolverNative")!;

@@ -170,7 +170,8 @@ public static class LibsResolver
         CancellationToken ct = default)
     {
         var cached = LibsResolverNative.ManifestCachePath();
-        foreach (var p in new[] { LocalManifestPath, ShippedManifestPath, cached })
+        foreach (var p in LibsResolverNative.ManifestCandidates(
+                     GmbiPaths.SharedConfigDir, AppContext.BaseDirectory))
         {
             if (!FileSystemUtilsNative.FileExists(p)) continue;
             try

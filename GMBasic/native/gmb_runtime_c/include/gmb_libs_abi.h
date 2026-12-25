@@ -97,6 +97,11 @@ int gmb_libs_partition_missing(const char* const* names, const char* const* grou
 int gmb_libs_base_groups_for_manifest(const char* const* groups, int count,
                                       char*** out_items, int* out_count);
 
+/* Candidati manifest in ordine di ricerca: copia condivisa nel repo, copia spedita
+ * accanto all'app, cache. Output heap (gmb_libs_free_strings); ritorna 1 ok, 0 errore. */
+int gmb_libs_manifest_candidates(const char* shared_config_dir, const char* app_base,
+                                 char*** out_items, int* out_count);
+
 #ifdef __cplusplus
 }
 #endif

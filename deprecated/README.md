@@ -3294,6 +3294,14 @@ presente, tutto case-insensitive); `LibsResolverNative.BaseGroups` espone la P/I
 `deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`. Verifica:
 `LibsResolverCBackedTests` 10/10; build standard verdi.
 
+## commonlib/libs/ — ordine candidati manifest nel runtime C
+
+`gmb_libs_manifest_candidates` in `gmb_libs_abi.c` compone in C la lista ordinata dei
+candidati manifest (`repo condiviso → copia spedita → cache`); `LibsResolverNative`
+espone `ManifestCandidates` e `LibsResolver.LoadManifestAsync` itera la lista C.
+Originali già in `deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`.
+Verifica: `LibsResolverCBackedTests` 11/11; build standard verdi.
+
 ## commonlib/settings/ — warning di lettura settings e PaletteConverter nel runtime C
 
 `gmb_settingsabi_system_read_warning`, `gmb_settingsabi_app_read_warning` e

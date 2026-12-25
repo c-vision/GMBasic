@@ -107,6 +107,12 @@ internal static class LibsResolverNative
     private static extern int BaseGroupsRaw(IntPtr groups, int count,
         out IntPtr outItems, out int outCount);
 
+    [DllImport(Lib, EntryPoint = "gmb_libs_manifest_candidates", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ManifestCandidatesRaw(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? sharedConfigDir,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? appBase,
+        out IntPtr items, out int count);
+
     private static string ReadPath(Func<byte[], nuint, int> call)
     {
         var buf = new byte[4096];
@@ -243,6 +249,18 @@ internal static class LibsResolverNative
         var result = new int[count];
         for (var i = 0; i < count; i++) result[i] = Marshal.ReadInt32(items, i * sizeof(int));
         return result;
+    }
+
+    internal static string[] ManifestCandidates(string? sharedConfigDir, string? appBase)
+    {
+        if (ManifestCandidatesRaw(sharedConfigDir, appBase, out var items, out var count) == 0
+            || items == IntPtr.Zero || count <= 0)
+        {
+            if (items != IntPtr.Zero) FreeStringsList(items, count > 0 ? count : 0);
+            return [];
+        }
+        try { return ReadStrings(items, count); }
+        finally { FreeStringsList(items, count); }
     }
 
     internal static string[] BaseGroups(string[] groups)

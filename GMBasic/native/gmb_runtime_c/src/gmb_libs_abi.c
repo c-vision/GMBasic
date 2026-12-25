@@ -677,3 +677,24 @@ int gmb_libs_base_groups_for_manifest(const char* const* groups, int count,
     *out_count = n;
     return 1;
 }
+
+int gmb_libs_manifest_candidates(const char* shared_config_dir, const char* app_base,
+                                 char*** out_items, int* out_count)
+{
+    if (out_items) *out_items = NULL;
+    if (out_count) *out_count = 0;
+    if (!out_items || !out_count) return 0;
+    char local[4096], shipped[4096], cached[4096];
+    if (!gmb_libs_manifest_local_path(shared_config_dir, local, sizeof(local))
+        || !gmb_libs_manifest_shipped_path(app_base, shipped, sizeof(shipped))
+        || !gmb_libs_manifest_cache_path(cached, sizeof(cached))) return 0;
+    char** list = (char**)calloc(3, sizeof(char*));
+    if (!list) return 0;
+    list[0] = strdup(local);
+    list[1] = strdup(shipped);
+    list[2] = strdup(cached);
+    if (!list[0] || !list[1] || !list[2]) { gmb_libs_free_strings(list, 3); return 0; }
+    *out_items = list;
+    *out_count = 3;
+    return 1;
+}
