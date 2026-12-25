@@ -82,14 +82,15 @@ public class ScreenBuffer : IDisposable
         gmb_screen_get_cell(_b, x, y, buf);
         var fg = new CellColor { R = (byte)buf[1], G = (byte)buf[2], B = (byte)buf[3], IsDefault = buf[4] != 0 };
         var bg = new CellColor { R = (byte)buf[5], G = (byte)buf[6], B = (byte)buf[7], IsDefault = buf[8] != 0 };
-        return new ScreenCell(buf[0] == 0 ? ' ' : (char)buf[0], fg, bg);
+        return new ScreenCell(buf[0] == 0 ? ' ' : (char)buf[0], fg, bg, (ScreenCellAttributes)buf[9]);
     }
 
     internal void SetCell(int x, int y, ScreenCell cell)
     {
         var fg = cell.ForegroundRgb ?? CellColor.White;
         var bg = cell.BackgroundRgb ?? CellColor.Black;
-        gmb_screen_set_cell(_b, x, y, cell.Character, 0, fg.R, fg.G, fg.B, fg.IsDefault ? 1 : 0, bg.R, bg.G, bg.B, bg.IsDefault ? 1 : 0);
+        gmb_screen_set_cell(_b, x, y, cell.Character, (int)cell.Attributes,
+            fg.R, fg.G, fg.B, fg.IsDefault ? 1 : 0, bg.R, bg.G, bg.B, bg.IsDefault ? 1 : 0);
     }
 
     /// <summary>Matrice delle celle visibili limitata a maxWidth x maxHeight (clamp e copia

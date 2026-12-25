@@ -3256,6 +3256,13 @@ sola chiamata; `ScreenBuffer.CopyCellsClipped` converte il risultato in `ScreenC
 cella) né `Math.Min` in managed. Originali già in `deprecated/commonlib/tui/ScreenBuffer.cs`
 e `ConsoleRenderer.cs`. Verifica: `ConsoleRendererCBackedTests` 3/3; build standard verdi.
 
+## commonlib/tui/ — attributi cella preservati nel bridge ScreenBuffer
+
+`ScreenBuffer.GetCell` legge il campo `attrs` (9) di `gmb_screen_get_cell` e `SetCell`
+inoltra `cell.Attributes` a `gmb_screen_set_cell` (prima passava 0), allineando il bridge a
+`CopyCellsClipped`. Originale già in `deprecated/commonlib/tui/ScreenBuffer.cs`. Verifica:
+`ConsoleRendererCBackedTests` 4/4; build standard verdi.
+
 ## commonlib/libs/ — filtro/ordinamento gruppi e riepilogo nel runtime C
 
 `gmb_libs_group_files` in `gmb_libs_abi.c` filtra i file per gruppo case-insensitive e li

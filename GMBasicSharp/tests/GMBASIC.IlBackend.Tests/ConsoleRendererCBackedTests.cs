@@ -24,6 +24,19 @@ public class ConsoleRendererCBackedTests
     }
 
     [Fact]
+    public void Attributi_Cella_Preservati_Sul_C()
+    {
+        using var buf = new ScreenBuffer(2, 1);
+        buf.Cells[0, 0] = new ScreenCell('Z', CellColor.Red, CellColor.Blue,
+            ScreenCellAttributes.Bold | ScreenCellAttributes.Underline);
+        var cell = buf.Cells[0, 0];
+        Assert.Equal('Z', cell.Character);
+        Assert.Equal(ScreenCellAttributes.Bold | ScreenCellAttributes.Underline, cell.Attributes);
+        var copied = buf.CopyCellsClipped(2, 1);
+        Assert.Equal(ScreenCellAttributes.Bold | ScreenCellAttributes.Underline, copied[0, 0].Attributes);
+    }
+
+    [Fact]
     public void CopyCells_Clipped_Sul_C()
     {
         using var buf = new ScreenBuffer(3, 2);
