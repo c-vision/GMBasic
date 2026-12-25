@@ -269,15 +269,12 @@ public sealed record CompilerSettings
     }
 
     /// <summary>I flag come stringa pronta per la command line (elenco vuoto = stringa vuota,
-    /// così si può concatenare senza lasciare spazi doppi).</summary>
-    public string CFlagsLine => Join(CFlags);
+    /// così si può concatenare senza lasciare spazi doppi). Formattazione nel runtime C.</summary>
+    public string CFlagsLine => SettingsLoaderNative.FlagsLine(string.Join('\n', CFlags), CFlags.Count);
     /// <summary>Gli ldflags come stringa pronta per la command line.</summary>
-    public string LdFlagsLine => Join(LdFlags);
+    public string LdFlagsLine => SettingsLoaderNative.FlagsLine(string.Join('\n', LdFlags), LdFlags.Count);
     /// <summary>Le macro -D come stringa pronta per la command line.</summary>
-    public string DefinesLine => Join(Defines);
-
-    private static string Join(List<string> flags)
-        => flags.Count == 0 ? "" : " " + string.Join(' ', flags);
+    public string DefinesLine => SettingsLoaderNative.FlagsLine(string.Join('\n', Defines), Defines.Count);
 }
 
 /// <summary>Modella il file system.settings.json (default globali).</summary>

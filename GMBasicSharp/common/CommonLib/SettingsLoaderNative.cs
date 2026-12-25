@@ -92,6 +92,12 @@ internal static class SettingsLoaderNative
     internal static string? PaletteConverterWarning(int kind, string? name)
         => Take(p_palette_converter_warning(kind, name));
 
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_flags_line", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_flags_line([MarshalAs(UnmanagedType.LPUTF8Str)] string? joined, int count);
+
+    internal static string FlagsLine(string? joined, int count)
+        => Take(p_flags_line(joined, count)) ?? string.Empty;
+
     [DllImport(Lib, EntryPoint = "gmb_settingsabi_compiler_apply", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_compiler_apply(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? baseCc,

@@ -51,6 +51,10 @@ char* gmb_settingsabi_system_read_warning(const char* message);
 char* gmb_settingsabi_app_read_warning(const char* message);
 char* gmb_settingsabi_palette_converter_warning(int kind, const char* name);
 
+/* Riga flag da command line (CompilerSettings.*Line): lista unita da '\n' (count elementi).
+ * Vuota se count<=0; altrimenti spazio iniziale e separatori spazio (heap, gmb_settingsabi_free). */
+char* gmb_settingsabi_flags_line(const char* joined, int count);
+
 /* Legge da un file JSONC (es. app.settings.json) l'array di stringhe `key`. Ritorna 1 se
  * l'array esiste (anche vuoto), 0 altrimenti; items sono heap (liberare con free_strings). */
 int  gmb_settingsabi_read_string_array(const char* path, const char* key,

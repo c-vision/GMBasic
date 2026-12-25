@@ -704,6 +704,20 @@ char* gmb_settingsabi_palette_converter_warning(int kind, const char* name)
     return NULL;
 }
 
+char* gmb_settingsabi_flags_line(const char* joined, int count)
+{
+    if (count <= 0) return strdup("");
+    const char* src = joined ? joined : "";
+    size_t len = strlen(src);
+    char* out = (char*)malloc(len + 2);
+    if (!out) return NULL;
+    out[0] = ' ';
+    for (size_t i = 0; i < len; i++)
+        out[i + 1] = src[i] == '\n' ? ' ' : src[i];
+    out[len + 1] = '\0';
+    return out;
+}
+
 void gmb_settingsabi_free_strings(char** items, int count)
 {
     if (!items) return;

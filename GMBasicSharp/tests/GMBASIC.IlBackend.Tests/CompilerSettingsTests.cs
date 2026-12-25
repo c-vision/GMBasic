@@ -103,6 +103,20 @@ public class CompilerSettingsTests
     }
 
     [Fact]
+    public void LineeFlag_CasiLimite_Sul_C()
+    {
+        var s = new CompilerSettings
+        {
+            CFlags = ["a", "b"],
+            LdFlags = [],
+            Defines = [""],
+        };
+        Assert.Equal(" a b", s.CFlagsLine);
+        Assert.Equal("", s.LdFlagsLine);
+        Assert.Equal(" ", s.DefinesLine);
+    }
+
+    [Fact]
     public void SystemSettingsAssenti_UsaIDefaultDelRecord()
     {
         var s = new SystemSettings();

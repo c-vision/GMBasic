@@ -3333,3 +3333,12 @@ I/O byte nel runtime C con BOM/preamble e newline dell'encoding (adapter host En
 Originali già in `deprecated/commonlib/io/FileReadWriteUtils.cs` e
 `FileReadWriteNative.cs`. Verifica: `FileReadWriteCBackedTests` 7/7 +
 `FileSystemUtilsCBackedTests` 7/7; build standard verdi.
+
+## commonlib/settings/ — riga flag CompilerSettings nel runtime C
+
+`gmb_settingsabi_flags_line` in `gmb_settings_abi.c` produce la riga pronta per la command
+line (vuota senza flag, spazio iniziale, separatori spazio); `SettingsLoaderNative.FlagsLine`
+espone la P/Invoke e `CompilerSettings.CFlagsLine`/`LdFlagsLine`/`DefinesLine` rimuovono il
+formattatore managed. Originali già in `deprecated/commonlib/settings/SettingsRecords.cs` e
+`SettingsLoaderNative.cs`. Verifica: `CompilerSettingsTests` 16/16 +
+`SettingsLoaderCBackedTests` 6/6; build standard verdi.
