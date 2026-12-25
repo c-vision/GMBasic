@@ -916,6 +916,52 @@ int gmb_fsabi_write_lines(const char* path, const char* const* items, int count,
     return ok;
 }
 
+static FILE* fs_open_encoded(const char* path, const unsigned char* pre, size_t pre_len, int append, int* ok)
+{
+    *ok = 0;
+    if (!path || !*path) return NULL;
+    FILE* f = fopen(path, append ? "ab+" : "wb");
+    if (!f) return NULL;
+    int need = !append;
+    if (append && fseek(f, 0, SEEK_END) == 0) need = ftell(f) == 0;
+    if (need && pre_len && fwrite(pre, 1, pre_len, f) != pre_len) { fclose(f); return NULL; }
+    *ok = 1;
+    return f;
+}
+
+int gmb_fsabi_write_encoded_text(const char* path, const unsigned char* pre, size_t pre_len,
+                                 const unsigned char* data, size_t len, int append)
+{
+    if (len > 0 && !data) return 0;
+    int ok = 0;
+    FILE* f = fs_open_encoded(path, pre, pre_len, append, &ok);
+    if (!f) return 0;
+    size_t wr = len ? fwrite(data, 1, len, f) : 0;
+    if (wr != len || ferror(f)) ok = 0;
+    if (fclose(f) != 0) ok = 0;
+    return ok;
+}
+
+int gmb_fsabi_write_encoded_lines(const char* path, const unsigned char* pre, size_t pre_len,
+                                  const unsigned char* nl, size_t nl_len,
+                                  const unsigned char* const* lines, const size_t* lens,
+                                  int count, int append)
+{
+    if (count < 0 || (count > 0 && (!lines || !lens)) || (nl_len > 0 && !nl)) return 0;
+    int ok = 0;
+    FILE* f = fs_open_encoded(path, pre, pre_len, append, &ok);
+    if (!f) return 0;
+    for (int i = 0; i < count && ok; i++)
+    {
+        size_t n = lens[i];
+        if (n && (!lines[i] || fwrite(lines[i], 1, n, f) != n)) ok = 0;
+        if (ok && nl_len && fwrite(nl, 1, nl_len, f) != nl_len) ok = 0;
+    }
+    if (ferror(f)) ok = 0;
+    if (fclose(f) != 0) ok = 0;
+    return ok;
+}
+
 int gmb_fsabi_read_lines(const char* path, char*** out_items, int* out_count)
 {
     if (out_items) *out_items = NULL;

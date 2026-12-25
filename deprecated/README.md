@@ -3367,3 +3367,13 @@ numero decimale) e valida; `FileSystemUtilsNative.SpecialFolderParse` espone la 
 `FileSystemUtils.CoreGetFolderPath` usa il valore C delegando a `Environment.GetFolderPath`.
 Originali già in `deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`.
 Verifica: `FileSystemUtilsCBackedTests` 8/8; build standard verdi.
+
+## commonlib/io/ — scrittura testi/righe codificati nel runtime C
+
+`gmb_fsabi_write_encoded_text` e `gmb_fsabi_write_encoded_lines` in `gmb_fs_abi.c`
+gestiscono in C apertura append/overwrite, decisione preamble (file nuovo/vuoto in
+append), scrittura byte e newline per riga; `FileSystemUtilsNative.WriteEncodedText`/
+`WriteEncodedLines` espongono le P/Invoke; `FileReadWriteUtils` delega la scrittura al C
+preparando solo i byte via host Encoding. Originali già in
+`deprecated/commonlib/io/FileReadWriteUtils.cs` e `FileSystemUtilsNative.cs`. Verifica:
+`FileReadWriteCBackedTests` 7/7 + `FileSystemUtilsCBackedTests` 8/8; build standard verdi.

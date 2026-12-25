@@ -143,6 +143,13 @@ internal static class FileSystemUtilsNative
     [DllImport(Lib, EntryPoint = "gmb_fsabi_write_lines", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_write_lines([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
         IntPtr items, int count, int append);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_write_encoded_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_write_encoded_text([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        byte[]? pre, nuint preLen, byte[]? data, nuint len, int append);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_write_encoded_lines", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_write_encoded_lines([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        byte[]? pre, nuint preLen, byte[]? nl, nuint nlLen,
+        IntPtr lines, IntPtr lens, int count, int append);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_trim_trailing_seps", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_trim_trailing_seps([MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte[] buf, nuint cap);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_path_dirname", CallingConvention = CallingConvention.Cdecl)]
@@ -323,6 +330,52 @@ internal static class FileSystemUtilsNative
 
     internal static void WriteAllText(string path, string text, bool append = false)
         => WriteAllBytes(path, Encoding.UTF8.GetBytes(text ?? string.Empty), append);
+
+    internal static void WriteEncodedText(string path, byte[] preamble, byte[] data, bool append)
+    {
+        if (p_write_encoded_text(path, preamble, (nuint)preamble.Length, data, (nuint)data.Length,
+                append ? 1 : 0) == 0)
+            throw new IOException($"Impossibile scrivere il file: {path}");
+    }
+
+    internal static void WriteEncodedLines(string path, byte[] preamble, byte[] newline,
+        byte[][] lines, bool append)
+    {
+        var n = lines.Length;
+        if (n == 0)
+        {
+            if (p_write_encoded_lines(path, preamble, (nuint)preamble.Length,
+                    newline, (nuint)newline.Length, IntPtr.Zero, IntPtr.Zero, 0, append ? 1 : 0) == 0)
+                throw new IOException($"Impossibile scrivere il file: {path}");
+            return;
+        }
+        var pins = new GCHandle[n];
+        var lineArr = Marshal.AllocHGlobal(IntPtr.Size * n);
+        var lensArr = Marshal.AllocHGlobal(IntPtr.Size * n);
+        try
+        {
+            for (var i = 0; i < n; i++)
+            {
+                var b = lines[i];
+                if (b.Length > 0)
+                {
+                    pins[i] = GCHandle.Alloc(b, GCHandleType.Pinned);
+                    Marshal.WriteIntPtr(lineArr, i * IntPtr.Size, pins[i].AddrOfPinnedObject());
+                }
+                else Marshal.WriteIntPtr(lineArr, i * IntPtr.Size, IntPtr.Zero);
+                Marshal.WriteIntPtr(lensArr, i * IntPtr.Size, (IntPtr)b.Length);
+            }
+            if (p_write_encoded_lines(path, preamble, (nuint)preamble.Length,
+                    newline, (nuint)newline.Length, lineArr, lensArr, n, append ? 1 : 0) == 0)
+                throw new IOException($"Impossibile scrivere il file: {path}");
+        }
+        finally
+        {
+            for (var i = 0; i < n; i++) if (pins[i].IsAllocated) pins[i].Free();
+            Marshal.FreeHGlobal(lineArr);
+            Marshal.FreeHGlobal(lensArr);
+        }
+    }
 
     internal static void WriteLines(string path, IEnumerable<string> contents, bool append = false)
     {

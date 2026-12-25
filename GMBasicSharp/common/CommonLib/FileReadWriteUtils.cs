@@ -185,26 +185,14 @@ public static class FileReadWriteUtils
     /// <param name="contents">The lines to write.</param>
     /// <param name="encoding">The character encoding to use.</param>
     public static void CoreWriteAllLines(FileInfo file, IEnumerable<string> contents, Encoding encoding)
-        => FileSystemUtilsNative.WriteAllBytes(file.FullName, EncodeLines(encoding, append: false, file, contents));
+        => WriteAllLinesEncoded(file, contents, encoding, append: false);
 
-    private static bool NeedPreamble(Encoding encoding, bool append, FileInfo file)
-        => encoding.GetPreamble().Length > 0
-           && (!append || !FileSystemUtilsNative.FileExists(file.FullName)
-               || FileSystemUtilsNative.FileSize(file.FullName) == 0);
-
-    private static byte[] EncodeLines(Encoding encoding, bool append, FileInfo file, IEnumerable<string> contents)
+    private static void WriteAllLinesEncoded(FileInfo file, IEnumerable<string> contents, Encoding encoding, bool append)
     {
-        var pre = NeedPreamble(encoding, append, file) ? encoding.GetPreamble() : [];
-        var nl = encoding.GetBytes(Environment.NewLine);
-        using var ms = new MemoryStream();
-        if (pre.Length > 0) ms.Write(pre, 0, pre.Length);
-        foreach (var line in contents)
-        {
-            var b = encoding.GetBytes(line ?? string.Empty);
-            ms.Write(b, 0, b.Length);
-            ms.Write(nl, 0, nl.Length);
-        }
-        return ms.ToArray();
+        var list = new List<byte[]>();
+        foreach (var line in contents) list.Add(encoding.GetBytes(line ?? string.Empty));
+        FileSystemUtilsNative.WriteEncodedLines(file.FullName, encoding.GetPreamble(),
+            encoding.GetBytes(Environment.NewLine), list.ToArray(), append);
     }
 
     /// <summary>
@@ -239,19 +227,8 @@ public static class FileReadWriteUtils
     /// <param name="contents">The text to write.</param>
     /// <param name="encoding">The character encoding to use.</param>
     public static void CoreWriteAllText(FileInfo file, string contents, Encoding encoding)
-        => FileSystemUtilsNative.WriteAllBytes(file.FullName,
-            EncodeText(encoding, append: false, file, contents));
-
-    private static byte[] EncodeText(Encoding encoding, bool append, FileInfo file, string contents)
-    {
-        var body = encoding.GetBytes(contents ?? string.Empty);
-        if (!NeedPreamble(encoding, append, file)) return body;
-        var pre = encoding.GetPreamble();
-        var result = new byte[pre.Length + body.Length];
-        Buffer.BlockCopy(pre, 0, result, 0, pre.Length);
-        Buffer.BlockCopy(body, 0, result, pre.Length, body.Length);
-        return result;
-    }
+        => FileSystemUtilsNative.WriteEncodedText(file.FullName, encoding.GetPreamble(),
+            encoding.GetBytes(contents ?? string.Empty), append: false);
 
     /// <summary>
     /// Appends a collection of lines to a file using the default encoding (UTF-8).
@@ -289,7 +266,7 @@ public static class FileReadWriteUtils
     /// <param name="contents">The lines to append.</param>
     /// <param name="encoding">The character encoding to use.</param>
     public static void CoreAppendAllLines(FileInfo file, IEnumerable<string> contents, Encoding encoding)
-        => FileSystemUtilsNative.WriteAllBytes(file.FullName, EncodeLines(encoding, append: true, file, contents), append: true);
+        => WriteAllLinesEncoded(file, contents, encoding, append: true);
 
     /// <summary>
     /// Appends text to a file using the default encoding (UTF-8).
@@ -327,7 +304,8 @@ public static class FileReadWriteUtils
     /// <param name="contents">The text to append.</param>
     /// <param name="encoding">The character encoding to use.</param>
     public static void CoreAppendAllText(FileInfo file, string contents, Encoding encoding)
-        => FileSystemUtilsNative.WriteAllBytes(file.FullName, EncodeText(encoding, append: true, file, contents), append: true);
+        => FileSystemUtilsNative.WriteEncodedText(file.FullName, encoding.GetPreamble(),
+            encoding.GetBytes(contents ?? string.Empty), append: true);
 
     /// <summary>Legge fino a bytesToRead byte da un BinaryReader, gestendo fine file.</summary>
     public static byte[] ReadBytes(BinaryReader reader, int bytesToRead)

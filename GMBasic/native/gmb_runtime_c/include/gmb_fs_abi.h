@@ -55,6 +55,14 @@ int       gmb_fsabi_read_all_text(const char* path, char** out_text, size_t* out
  * di piattaforma (anche lista vuota crea/tronca o apre in append). */
 int       gmb_fsabi_write_all(const char* path, const unsigned char* data, size_t len, int append);
 int       gmb_fsabi_write_lines(const char* path, const char* const* items, int count, int append);
+/* Scrittura byte con preamble (se overwrite o file nuovo/vuoto in append) e righe codificate:
+ * ogni riga e' seguita da newline (byte gia' codificati dall'host). Ritorna 1 ok, 0 errore. */
+int       gmb_fsabi_write_encoded_text(const char* path, const unsigned char* pre, size_t pre_len,
+                                       const unsigned char* data, size_t len, int append);
+int       gmb_fsabi_write_encoded_lines(const char* path, const unsigned char* pre, size_t pre_len,
+                                        const unsigned char* nl, size_t nl_len,
+                                        const unsigned char* const* lines, const size_t* lens,
+                                        int count, int append);
 /* Utility di manipolazione percorsi (parità CommonLib.FileSystemUtils con System.IO.Path):
  * trim separatori finali, dirname/filename/extension/noext/changeExtension, combine da lista
  * separata da '\n', is_rooted e parent della directory che contiene il file. */
