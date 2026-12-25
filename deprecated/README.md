@@ -3274,3 +3274,13 @@ ordinamento e somma. Originali già in `deprecated/commonlib/libs/LibsResolver.c
 `LibsResolver.Status`/`CheckAsync` rimuovono ordinamento, filtro e scan per-file managed.
 Originali già in `deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`.
 Verifica: `LibsResolverCBackedTests` 8/8; build standard verdi.
+
+## commonlib/libs/ — deduplica e partizione file mancanti nel runtime C
+
+`gmb_libs_distinct_names` in `gmb_libs_abi.c` deduplica preservando l'ordine di prima
+occorrenza; `gmb_libs_partition_missing` raggruppa per gruppo (case-insensitive, ordine di
+prima occorrenza) e per ciascun gruppo elenca prima i file con URL diretto poi quelli da
+archivio. `LibsResolverNative` espone `DistinctNames`/`PartitionMissing`; `EnsureAsync`
+rimuove `Distinct`/`GroupBy`/`Where` managed. Originali già in
+`deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`. Verifica:
+`LibsResolverCBackedTests` 9/9; build standard verdi.

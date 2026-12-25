@@ -184,6 +184,31 @@ public class LibsResolverCBackedTests
     }
 
     [Fact]
+    public void Distinct_E_Partition_Missing_Sul_C()
+    {
+        var nativeType = typeof(LibsResolver).Assembly.GetType("CommonLib.LibsResolverNative")!;
+        var distinct = nativeType.GetMethod("DistinctNames",
+            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+        var unique = (string[])distinct.Invoke(null,
+            new object?[] { new[] { "b.so", "a.so", "b.so", "c.so", "a.so" } })!;
+        Assert.Equal(["b.so", "a.so", "c.so"], unique);
+
+        var partition = nativeType.GetMethod("PartitionMissing",
+            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+        var res = ((string[] Groups, int[] DirectCounts, int[] ArchivedCounts, string[] OrderedNames))
+            partition.Invoke(null, new object?[]
+            {
+                new[] { "a1.so", "d1.so", "a2.so", "b1.so", "b2.so" },
+                new[] { "CORE", "dev", "core", "CORE", "dev" },
+                new[] { 1, 0, 0, 0, 1 },
+            })!;
+        Assert.Equal(["CORE", "dev"], res.Groups);
+        Assert.Equal([1, 1], res.DirectCounts);
+        Assert.Equal([2, 1], res.ArchivedCounts);
+        Assert.Equal(["a1.so", "a2.so", "b1.so", "b2.so", "d1.so"], res.OrderedNames);
+    }
+
+    [Fact]
     public void Status_Ordinato_E_Filtrato_Sul_C()
     {
         var rid = "rid-" + Guid.NewGuid().ToString("N");

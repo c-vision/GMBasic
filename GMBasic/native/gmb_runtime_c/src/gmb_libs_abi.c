@@ -545,3 +545,101 @@ int gmb_libs_status_scan_filtered(const char* rid, const char* const* names,
 }
 
 void gmb_libs_free_ints(int* p) { free(p); }
+
+int gmb_libs_distinct_names(const char* const* names, int count,
+                            char*** out_items, int* out_count)
+{
+    if (out_items) *out_items = NULL;
+    if (out_count) *out_count = 0;
+    if (!out_items || !out_count || count < 0 || (count > 0 && !names)) return 0;
+    char** list = NULL;
+    int n = 0;
+    for (int i = 0; i < count; i++)
+    {
+        const char* nm = names[i] ? names[i] : "";
+        int seen = 0;
+        for (int k = 0; k < n; k++) if (!strcmp(list[k], nm)) { seen = 1; break; }
+        if (seen) continue;
+        char** nl = (char**)realloc(list, (size_t)(n + 1) * sizeof(char*));
+        if (!nl) { gmb_libs_free_strings(list, n); return 0; }
+        list = nl;
+        list[n] = strdup(nm);
+        if (!list[n]) { gmb_libs_free_strings(list, n); return 0; }
+        n++;
+    }
+    *out_items = list;
+    *out_count = n;
+    return 1;
+}
+
+int gmb_libs_partition_missing(const char* const* names, const char* const* groups,
+                               const int* has_url, int count,
+                               char*** out_groups, int** out_direct_counts,
+                               int** out_archived_counts, char*** out_ordered_names,
+                               int* out_group_count, int* out_name_count)
+{
+    if (out_groups) *out_groups = NULL;
+    if (out_direct_counts) *out_direct_counts = NULL;
+    if (out_archived_counts) *out_archived_counts = NULL;
+    if (out_ordered_names) *out_ordered_names = NULL;
+    if (out_group_count) *out_group_count = 0;
+    if (out_name_count) *out_name_count = 0;
+    if (!out_groups || !out_direct_counts || !out_archived_counts || !out_ordered_names
+        || !out_group_count || !out_name_count || count < 0
+        || (count > 0 && (!names || !groups || !has_url))) return 0;
+    char** glist = NULL;
+    int ng = 0;
+    for (int i = 0; i < count; i++)
+    {
+        const char* g = groups[i] ? groups[i] : "";
+        int found = -1;
+        for (int k = 0; k < ng; k++) if (libs_ci_eq(glist[k], g)) { found = k; break; }
+        if (found >= 0) continue;
+        char** nl = (char**)realloc(glist, (size_t)(ng + 1) * sizeof(char*));
+        if (!nl) { gmb_libs_free_strings(glist, ng); return 0; }
+        glist = nl;
+        glist[ng] = strdup(g);
+        if (!glist[ng]) { gmb_libs_free_strings(glist, ng); return 0; }
+        ng++;
+    }
+    int* dc = (int*)calloc((size_t)(ng > 0 ? ng : 1), sizeof(int));
+    int* ac = (int*)calloc((size_t)(ng > 0 ? ng : 1), sizeof(int));
+    char** ordered = (char**)calloc((size_t)(count > 0 ? count : 1), sizeof(char*));
+    if (!dc || !ac || !ordered)
+    {
+        free(dc); free(ac); free(ordered);
+        gmb_libs_free_strings(glist, ng);
+        return 0;
+    }
+    int no = 0, ok = 1;
+    for (int k = 0; k < ng && ok; k++)
+    {
+        for (int pass = 0; pass < 2 && ok; pass++)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (!libs_ci_eq(groups[i], glist[k])) continue;
+                int direct = has_url[i] != 0;
+                if ((pass == 0) != direct) continue;
+                ordered[no] = strdup(names[i] ? names[i] : "");
+                if (!ordered[no]) { ok = 0; break; }
+                no++;
+                if (direct) dc[k]++; else ac[k]++;
+            }
+        }
+    }
+    if (!ok)
+    {
+        for (int i = 0; i < no; i++) free(ordered[i]);
+        free(ordered); free(dc); free(ac);
+        gmb_libs_free_strings(glist, ng);
+        return 0;
+    }
+    *out_groups = glist;
+    *out_direct_counts = dc;
+    *out_archived_counts = ac;
+    *out_ordered_names = ordered;
+    *out_group_count = ng;
+    *out_name_count = no;
+    return 1;
+}

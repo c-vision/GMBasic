@@ -76,6 +76,21 @@ int  gmb_libs_status_scan_filtered(const char* rid, const char* const* names,
                                    int* out_count);
 void gmb_libs_free_ints(int* p);
 
+/* Deduplica nomi preservando l'ordine di prima occorrenza (confronto ordinale esatto).
+ * Output heap (gmb_libs_free_strings); ritorna 1 ok, 0 errore. */
+int gmb_libs_distinct_names(const char* const* names, int count,
+                            char*** out_items, int* out_count);
+
+/* Partiziona i file mancanti per gruppo (case-insensitive, ordine di prima occorrenza):
+ * per ogni gruppo prima i nomi con URL diretto (has_url!=0) poi quelli senza URL.
+ * out_groups/out_ordered_names heap stringhe (gmb_libs_free_strings), counts heap int
+ * (gmb_libs_free_ints). Ritorna 1 ok, 0 errore. */
+int gmb_libs_partition_missing(const char* const* names, const char* const* groups,
+                               const int* has_url, int count,
+                               char*** out_groups, int** out_direct_counts,
+                               int** out_archived_counts, char*** out_ordered_names,
+                               int* out_group_count, int* out_name_count);
+
 #ifdef __cplusplus
 }
 #endif

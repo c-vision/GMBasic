@@ -290,8 +290,11 @@ public static class LibsResolver
             throw new LibsResolutionException($"RID '{rid}' assente nell'indice (version {m.Version})");
         http ??= new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
 
+        var requested = fileNames as IList<string> ?? fileNames.ToList();
+        var requestedArr = new string[requested.Count];
+        for (var i = 0; i < requestedArr.Length; i++) requestedArr[i] = requested[i] ?? "";
         var missing = new List<string>();
-        foreach (var n in fileNames.Distinct(StringComparer.Ordinal))
+        foreach (var n in LibsResolverNative.DistinctNames(requestedArr))
         {
             var path = CachePath(rid, n);
             if (FileSystemUtilsNative.FileExists(path) && ArchiveFetcher.VerifySha256(path, r.Files[n].Sha256)) continue;
@@ -299,24 +302,38 @@ public static class LibsResolver
         }
         if (missing.Count == 0) return 0;
 
-        var done = 0;
-        foreach (var grp in missing.GroupBy(n => r.Files[n].Group, StringComparer.OrdinalIgnoreCase))
+        var missingNames = missing.ToArray();
+        var missingGroups = new string[missingNames.Length];
+        var hasUrl = new int[missingNames.Length];
+        for (var i = 0; i < missingNames.Length; i++)
         {
+            var f = r.Files[missingNames[i]];
+            missingGroups[i] = f.Group;
+            hasUrl[i] = string.IsNullOrEmpty(f.Url) ? 0 : 1;
+        }
+        var part = LibsResolverNative.PartitionMissing(missingNames, missingGroups, hasUrl);
+        var done = 0;
+        var pos = 0;
+        for (var gi = 0; gi < part.Groups.Length; gi++)
+        {
+            var gname = part.Groups[gi];
+            var directCount = part.DirectCounts[gi];
+            var archivedCount = part.ArchivedCounts[gi];
             // Modello "un asset per file" (kind="files"): ogni file ha il proprio URL → si
-            // scarica SOLO quello (nessun archivio di gruppo). È il motivo per cui esiste:
-            // un programma che usa una libreria non deve scaricare 30 MB di gruppo.
-            var direct = grp.Where(n => !string.IsNullOrEmpty(r.Files[n].Url)).ToArray();
-            var archived = grp.Where(n => string.IsNullOrEmpty(r.Files[n].Url)).ToArray();
-
-            foreach (var n in direct)
+            // scarica SOLO quello (nessun archivio di gruppo).
+            for (var j = 0; j < directCount; j++)
+            {
+                var n = part.OrderedNames[pos++];
                 done += await InstallFileAsync(n, r.Files[n], rid, log, http, ct).ConfigureAwait(false);
-
-            if (archived.Length == 0) continue;
-            if (r.Groups is null || !r.Groups.TryGetValue(grp.Key, out var g) || g.Rids is null
+            }
+            if (archivedCount == 0) continue;
+            var archived = new string[archivedCount];
+            for (var j = 0; j < archivedCount; j++) archived[j] = part.OrderedNames[pos++];
+            if (r.Groups is null || !r.Groups.TryGetValue(gname, out var g) || g.Rids is null
                 || !g.Rids.TryGetValue(rid, out var gr) || string.IsNullOrEmpty(gr.Url))
                 throw new LibsResolutionException(
-                    $"gruppo '{grp.Key}' senza URL per il RID '{rid}' nell'indice (version {m.Version})");
-            done += await InstallFromArchiveAsync(grp.Key, gr, r.Files, archived, rid, log, http, ct)
+                    $"gruppo '{gname}' senza URL per il RID '{rid}' nell'indice (version {m.Version})");
+            done += await InstallFromArchiveAsync(gname, gr, r.Files, archived, rid, log, http, ct)
                         .ConfigureAwait(false);
         }
         return done;

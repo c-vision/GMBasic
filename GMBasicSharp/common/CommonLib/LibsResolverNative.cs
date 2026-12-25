@@ -95,6 +95,14 @@ internal static class LibsResolverNative
     [DllImport(Lib, EntryPoint = "gmb_libs_free_ints", CallingConvention = CallingConvention.Cdecl)]
     private static extern void FreeInts(IntPtr p);
 
+    [DllImport(Lib, EntryPoint = "gmb_libs_distinct_names", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int DistinctNamesRaw(IntPtr names, int count, out IntPtr outItems, out int outCount);
+
+    [DllImport(Lib, EntryPoint = "gmb_libs_partition_missing", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int PartitionMissingRaw(IntPtr names, IntPtr groups, int[] hasUrl, int count,
+        out IntPtr outGroups, out IntPtr outDirect, out IntPtr outArchived, out IntPtr outOrdered,
+        out int outGroupCount, out int outNameCount);
+
     private static string ReadPath(Func<byte[], nuint, int> call)
     {
         var buf = new byte[4096];
@@ -213,6 +221,83 @@ internal static class LibsResolverNative
             finally { Free(p); }
         }
         finally { FreeMarshalledStrings(ptrs, arr); }
+    }
+
+    private static string[] ReadStrings(IntPtr items, int count)
+    {
+        var result = new string[count];
+        for (var i = 0; i < count; i++)
+        {
+            var p = Marshal.ReadIntPtr(items, i * IntPtr.Size);
+            result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+        }
+        return result;
+    }
+
+    private static int[] ReadInts(IntPtr items, int count)
+    {
+        var result = new int[count];
+        for (var i = 0; i < count; i++) result[i] = Marshal.ReadInt32(items, i * sizeof(int));
+        return result;
+    }
+
+    internal static string[] DistinctNames(string[] names)
+    {
+        var ptrs = MarshalStrings(names, out var arr);
+        try
+        {
+            if (DistinctNamesRaw(arr, names.Length, out var items, out var count) == 0
+                || items == IntPtr.Zero || count <= 0)
+            {
+                if (items != IntPtr.Zero) FreeStringsList(items, count > 0 ? count : 0);
+                return [];
+            }
+            try { return ReadStrings(items, count); }
+            finally { FreeStringsList(items, count); }
+        }
+        finally { FreeMarshalledStrings(ptrs, arr); }
+    }
+
+    internal static (string[] Groups, int[] DirectCounts, int[] ArchivedCounts, string[] OrderedNames)
+        PartitionMissing(string[] names, string[] groups, int[] hasUrl)
+    {
+        var namePtrs = MarshalStrings(names, out var nameArr);
+        var groupPtrs = MarshalStrings(groups, out var groupArr);
+        try
+        {
+            var groupCount = 0;
+            var nameCount = 0;
+            if (PartitionMissingRaw(nameArr, groupArr, hasUrl, names.Length,
+                    out var outGroups, out var outDirect, out var outArchived, out var outOrdered,
+                    out groupCount, out nameCount) == 0)
+            {
+                if (outGroups != IntPtr.Zero) FreeStringsList(outGroups, groupCount > 0 ? groupCount : 0);
+                if (outDirect != IntPtr.Zero) FreeInts(outDirect);
+                if (outArchived != IntPtr.Zero) FreeInts(outArchived);
+                if (outOrdered != IntPtr.Zero) FreeStringsList(outOrdered, nameCount > 0 ? nameCount : 0);
+                return ([], [], [], []);
+            }
+            try
+            {
+                var gs = outGroups == IntPtr.Zero || groupCount <= 0 ? [] : ReadStrings(outGroups, groupCount);
+                var ordered = outOrdered == IntPtr.Zero || nameCount <= 0 ? [] : ReadStrings(outOrdered, nameCount);
+                var dc = outDirect == IntPtr.Zero || groupCount <= 0 ? [] : ReadInts(outDirect, groupCount);
+                var ac = outArchived == IntPtr.Zero || groupCount <= 0 ? [] : ReadInts(outArchived, groupCount);
+                return (gs, dc, ac, ordered);
+            }
+            finally
+            {
+                if (outGroups != IntPtr.Zero) FreeStringsList(outGroups, groupCount > 0 ? groupCount : 0);
+                if (outDirect != IntPtr.Zero) FreeInts(outDirect);
+                if (outArchived != IntPtr.Zero) FreeInts(outArchived);
+                if (outOrdered != IntPtr.Zero) FreeStringsList(outOrdered, nameCount > 0 ? nameCount : 0);
+            }
+        }
+        finally
+        {
+            FreeMarshalledStrings(namePtrs, nameArr);
+            FreeMarshalledStrings(groupPtrs, groupArr);
+        }
     }
 
     internal static (string[] Names, int[] Statuses) ScanStatus(string rid, string[] names,
