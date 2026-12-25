@@ -184,6 +184,21 @@ public class LibsResolverCBackedTests
     }
 
     [Fact]
+    public void BaseGroups_Dal_Manifest_Sul_C()
+    {
+        var nativeType = typeof(LibsResolver).Assembly.GetType("CommonLib.LibsResolverNative")!;
+        var baseGroups = nativeType.GetMethod("BaseGroups",
+            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+        string[] Call(params string[] groups)
+            => (string[])baseGroups.Invoke(null, new object?[] { groups })!;
+
+        Assert.Equal(["support", "core", "engine"], Call("core", "engine", "support"));
+        Assert.Equal(["runtime"], Call("runtime", "core"));
+        Assert.Equal(["runtime", "ffi"], Call("RUNTIME", "Ffi", "core"));
+        Assert.Equal(["support", "core", "engine", "ffi"], Call("support", "ffi"));
+    }
+
+    [Fact]
     public void Distinct_E_Partition_Missing_Sul_C()
     {
         var nativeType = typeof(LibsResolver).Assembly.GetType("CommonLib.LibsResolverNative")!;

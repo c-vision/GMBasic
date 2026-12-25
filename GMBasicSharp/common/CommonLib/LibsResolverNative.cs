@@ -103,6 +103,10 @@ internal static class LibsResolverNative
         out IntPtr outGroups, out IntPtr outDirect, out IntPtr outArchived, out IntPtr outOrdered,
         out int outGroupCount, out int outNameCount);
 
+    [DllImport(Lib, EntryPoint = "gmb_libs_base_groups_for_manifest", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int BaseGroupsRaw(IntPtr groups, int count,
+        out IntPtr outItems, out int outCount);
+
     private static string ReadPath(Func<byte[], nuint, int> call)
     {
         var buf = new byte[4096];
@@ -239,6 +243,23 @@ internal static class LibsResolverNative
         var result = new int[count];
         for (var i = 0; i < count; i++) result[i] = Marshal.ReadInt32(items, i * sizeof(int));
         return result;
+    }
+
+    internal static string[] BaseGroups(string[] groups)
+    {
+        var ptrs = MarshalStrings(groups, out var arr);
+        try
+        {
+            if (BaseGroupsRaw(arr, groups.Length, out var items, out var count) == 0
+                || items == IntPtr.Zero || count <= 0)
+            {
+                if (items != IntPtr.Zero) FreeStringsList(items, count > 0 ? count : 0);
+                return [];
+            }
+            try { return ReadStrings(items, count); }
+            finally { FreeStringsList(items, count); }
+        }
+        finally { FreeMarshalledStrings(ptrs, arr); }
     }
 
     internal static string[] DistinctNames(string[] names)

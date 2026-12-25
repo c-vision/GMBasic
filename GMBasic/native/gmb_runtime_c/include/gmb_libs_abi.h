@@ -91,6 +91,12 @@ int gmb_libs_partition_missing(const char* const* names, const char* const* grou
                                int** out_archived_counts, char*** out_ordered_names,
                                int* out_group_count, int* out_name_count);
 
+/* Gruppi base per un RID dalla lista gruppi file del manifest: se esiste `runtime`
+ * (case-insensitive) -> ["runtime"], altrimenti i tre storici ["support","core","engine"];
+ * se esiste `ffi` (case-insensitive) accoda "ffi". Output heap (gmb_libs_free_strings). */
+int gmb_libs_base_groups_for_manifest(const char* const* groups, int count,
+                                      char*** out_items, int* out_count);
+
 #ifdef __cplusplus
 }
 #endif

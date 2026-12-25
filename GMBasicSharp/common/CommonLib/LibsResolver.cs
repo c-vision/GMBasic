@@ -113,14 +113,14 @@ public static class LibsResolver
             try
             {
                 var m = LoadManifestAsync().GetAwaiter().GetResult();
-                if (m.Rids is not null && m.Rids.TryGetValue(rid, out var r) && r.Files is not null
-                    && r.Files.Values.Any(f => string.Equals(f.Group, RuntimeGroup, StringComparison.OrdinalIgnoreCase)))
-                    res = [RuntimeGroup];
-                // `ffi` (le nostre lib FFI, ~290 KB): se l'indice lo espone per questo RID va
-                // garantito insieme al runtime — vedi la nota su FfiGroup (VM/C non ha libs.txt).
-                if (m.Rids is not null && m.Rids.TryGetValue(rid, out var rf) && rf.Files is not null
-                    && rf.Files.Values.Any(f => string.Equals(f.Group, FfiGroup, StringComparison.OrdinalIgnoreCase)))
-                    res = [.. res, FfiGroup];
+                if (m.Rids is not null && m.Rids.TryGetValue(rid, out var r) && r.Files is not null)
+                {
+                    var groups = new string[r.Files.Count];
+                    var i = 0;
+                    foreach (var f in r.Files.Values) groups[i++] = f.Group;
+                    var fromC = LibsResolverNative.BaseGroups(groups);
+                    if (fromC.Length > 0) res = fromC;
+                }
             }
             catch { /* indice non leggibile: si resta sui gruppi storici */ }
             _baseGroups[rid] = res;

@@ -643,3 +643,37 @@ int gmb_libs_partition_missing(const char* const* names, const char* const* grou
     *out_name_count = no;
     return 1;
 }
+
+int gmb_libs_base_groups_for_manifest(const char* const* groups, int count,
+                                      char*** out_items, int* out_count)
+{
+    if (out_items) *out_items = NULL;
+    if (out_count) *out_count = 0;
+    if (!out_items || !out_count || count < 0 || (count > 0 && !groups)) return 0;
+    int has_runtime = 0, has_ffi = 0;
+    for (int i = 0; i < count; i++)
+    {
+        if (libs_ci_eq(groups[i], "runtime")) has_runtime = 1;
+        else if (libs_ci_eq(groups[i], "ffi")) has_ffi = 1;
+    }
+    int base_n = has_runtime ? 1 : 3;
+    int n = base_n + (has_ffi ? 1 : 0);
+    char** list = (char**)calloc((size_t)n, sizeof(char*));
+    if (!list) return 0;
+    int k = 0;
+    if (has_runtime) list[k++] = strdup("runtime");
+    else
+    {
+        list[k++] = strdup("support");
+        list[k++] = strdup("core");
+        list[k++] = strdup("engine");
+    }
+    if (has_ffi) list[k++] = strdup("ffi");
+    for (int i = 0; i < n; i++)
+    {
+        if (!list[i]) { gmb_libs_free_strings(list, n); return 0; }
+    }
+    *out_items = list;
+    *out_count = n;
+    return 1;
+}

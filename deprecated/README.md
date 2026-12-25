@@ -3284,3 +3284,12 @@ archivio. `LibsResolverNative` espone `DistinctNames`/`PartitionMissing`; `Ensur
 rimuove `Distinct`/`GroupBy`/`Where` managed. Originali già in
 `deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`. Verifica:
 `LibsResolverCBackedTests` 9/9; build standard verdi.
+
+## commonlib/libs/ — scelta gruppi base nel runtime C
+
+`gmb_libs_base_groups_for_manifest` in `gmb_libs_abi.c` decide i gruppi base del RID
+(`runtime` se esiste, altrimenti i tre storici `support/core/engine`, accodando `ffi` se
+presente, tutto case-insensitive); `LibsResolverNative.BaseGroups` espone la P/Invoke;
+`LibsResolver.BaseGroupsFor` rimuove i controlli LINQ sul manifest. Originali già in
+`deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`. Verifica:
+`LibsResolverCBackedTests` 10/10; build standard verdi.
