@@ -1865,6 +1865,76 @@ char** gmb_read_all_lines(const char* path, int* count_out) {
     return lines;
 }
 
+int gmb_file_bom_kind(const unsigned char* data, size_t len, size_t* out_bom_len)
+{
+    if (out_bom_len) *out_bom_len = 0;
+    if (!data) return 0;
+    if (len >= 4 && data[0] == 0x00 && data[1] == 0x00 && data[2] == 0xFE && data[3] == 0xFF)
+    { if (out_bom_len) *out_bom_len = 4; return 5; }
+    if (len >= 4 && data[0] == 0xFF && data[1] == 0xFE && data[2] == 0x00 && data[3] == 0x00)
+    { if (out_bom_len) *out_bom_len = 4; return 4; }
+    if (len >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF)
+    { if (out_bom_len) *out_bom_len = 3; return 1; }
+    if (len >= 2 && data[0] == 0xFF && data[1] == 0xFE) { if (out_bom_len) *out_bom_len = 2; return 2; }
+    if (len >= 2 && data[0] == 0xFE && data[1] == 0xFF) { if (out_bom_len) *out_bom_len = 2; return 3; }
+    return 0;
+}
+
+static int gmb_split_push(char*** items, int* n, int* cap, const unsigned char* s, size_t len)
+{
+    if (*n >= *cap)
+    {
+        int nc = *cap ? *cap * 2 : 16;
+        char** ni = (char**)realloc(*items, (size_t)nc * sizeof(char*));
+        if (!ni) return 0;
+        *items = ni; *cap = nc;
+    }
+    char* line = (char*)malloc(len + 1);
+    if (!line) return 0;
+    if (len) memcpy(line, s, len);
+    line[len] = '\0';
+    (*items)[(*n)++] = line;
+    return 1;
+}
+
+int gmb_file_split_lines_bytes(const unsigned char* data, size_t len, int strip_bom,
+                               char*** out_items, int* out_count)
+{
+    if (out_items) *out_items = NULL;
+    if (out_count) *out_count = 0;
+    if (!out_items || !out_count || (len > 0 && !data)) return 0;
+    char** items = NULL;
+    int n = 0, cap = 0, ok = 1;
+    unsigned char* cur = NULL;
+    size_t clen = 0, ccap = 0, i = 0;
+    if (strip_bom && len >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF) i = 3;
+    while (i < len && ok)
+    {
+        unsigned char c = data[i++];
+        if (c == '\r' || c == '\n')
+        {
+            if (c == '\r' && i < len && data[i] == '\n') i++;
+            if (!gmb_split_push(&items, &n, &cap, cur ? cur : (const unsigned char*)"", clen)) { ok = 0; break; }
+            clen = 0;
+            continue;
+        }
+        if (clen + 1 >= ccap)
+        {
+            size_t nc = ccap ? ccap * 2 : 128;
+            unsigned char* nb = (unsigned char*)realloc(cur, nc);
+            if (!nb) { ok = 0; break; }
+            cur = nb; ccap = nc;
+        }
+        cur[clen++] = c;
+    }
+    if (ok && clen > 0 && !gmb_split_push(&items, &n, &cap, cur, clen)) ok = 0;
+    free(cur);
+    if (!ok) { for (int k = 0; k < n; k++) free(items[k]); free(items); return 0; }
+    *out_items = items;
+    *out_count = n;
+    return 1;
+}
+
 /* COUNTLINES: numero di righe di un file. */
 long gmb_count_lines(const char* path) {
     FILE* f = fopen(path, "r");

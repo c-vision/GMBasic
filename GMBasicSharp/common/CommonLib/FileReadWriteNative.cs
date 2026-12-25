@@ -75,4 +75,42 @@ internal static class FileReadWriteNative
 
     [DllImport(Lib, EntryPoint = "gmb_ini_free_fields", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void FreeFields(IntPtr fields, int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_file_bom_kind", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_bom_kind(byte[]? data, nuint len, out nuint bomLen);
+
+    [DllImport(Lib, EntryPoint = "gmb_file_split_lines_bytes", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_split_lines_bytes(byte[]? data, nuint len, int stripBom,
+        out IntPtr items, out int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_free_list", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_free_list(IntPtr items, int count);
+
+    internal static int BomKind(byte[] data, out int bomLen)
+    {
+        var rc = p_bom_kind(data, (nuint)data.Length, out var n);
+        bomLen = checked((int)n);
+        return rc;
+    }
+
+    internal static string[] SplitLinesBytes(byte[] data, int stripBom = 0)
+    {
+        var rc = p_split_lines_bytes(data, (nuint)data.Length, stripBom, out var items, out var count);
+        if (rc == 0 || items == IntPtr.Zero || count <= 0)
+        {
+            if (items != IntPtr.Zero) p_free_list(items, count > 0 ? count : 0);
+            return [];
+        }
+        try
+        {
+            var result = new string[count];
+            for (var i = 0; i < count; i++)
+            {
+                var p = Marshal.ReadIntPtr(items, i * IntPtr.Size);
+                result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+            }
+            return result;
+        }
+        finally { p_free_list(items, count); }
+    }
 }

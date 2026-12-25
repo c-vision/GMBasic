@@ -175,6 +175,49 @@ public class FileReadWriteCBackedTests
     }
 
     [Fact]
+    public void Encoding_Bom_E_Lines_Sul_C()
+    {
+        var dir = NewDir();
+        try
+        {
+            var f = Path.Combine(dir, "enc.txt");
+            FileReadWriteUtils.CoreWriteAllText(new FileInfo(f), "x", System.Text.Encoding.UTF8);
+            Assert.Equal([0xEF, 0xBB, 0xBF, (byte)'x'], File.ReadAllBytes(f));
+            FileReadWriteUtils.CoreAppendAllText(new FileInfo(f), "y", System.Text.Encoding.UTF8);
+            Assert.Equal([0xEF, 0xBB, 0xBF, (byte)'x', (byte)'y'], File.ReadAllBytes(f));
+            Assert.Equal(["xy"], FileReadWriteUtils.CoreReadAllLines(new FileInfo(f), System.Text.Encoding.UTF8));
+            Assert.Equal(["xy"], FileReadWriteUtils.CoreReadLines(new FileInfo(f), System.Text.Encoding.UTF8).ToArray());
+            Assert.Equal(["xy"], FileReadWriteUtils.CoreReadLines(new FileInfo(f)).ToArray());
+
+            var fresh = Path.Combine(dir, "fresh.txt");
+            FileReadWriteUtils.CoreAppendAllText(new FileInfo(fresh), "z", new System.Text.UTF8Encoding(true));
+            Assert.Equal([0xEF, 0xBB, 0xBF, (byte)'z'], File.ReadAllBytes(fresh));
+
+            var uni = Path.Combine(dir, "uni.txt");
+            FileReadWriteUtils.CoreWriteAllText(new FileInfo(uni), "ab", System.Text.Encoding.Unicode);
+            Assert.Equal([0xFF, 0xFE, (byte)'a', 0, (byte)'b', 0], File.ReadAllBytes(uni));
+            Assert.Equal(["ab"], FileReadWriteUtils.CoreReadAllLines(new FileInfo(uni), System.Text.Encoding.Unicode));
+
+            var lines = Path.Combine(dir, "lines.txt");
+            FileReadWriteUtils.CoreWriteAllLines(new FileInfo(lines), new[] { "a", "b" }, System.Text.Encoding.UTF8);
+            Assert.Equal([0xEF, 0xBB, 0xBF, (byte)'a', (byte)'\n', (byte)'b', (byte)'\n'],
+                File.ReadAllBytes(lines));
+            Assert.Equal(["a", "b"], FileReadWriteUtils.CoreReadAllLines(new FileInfo(lines), System.Text.Encoding.UTF8));
+
+            var empty = Path.Combine(dir, "empty.txt");
+            FileReadWriteUtils.CoreWriteAllLines(new FileInfo(empty), Array.Empty<string>(), System.Text.Encoding.UTF8);
+            Assert.Equal([0xEF, 0xBB, 0xBF], File.ReadAllBytes(empty));
+            Assert.Empty(FileReadWriteUtils.CoreReadAllLines(new FileInfo(empty), System.Text.Encoding.UTF8));
+
+            var app = Path.Combine(dir, "app.txt");
+            FileReadWriteUtils.CoreAppendAllLines(new FileInfo(app), new[] { "c" }, System.Text.Encoding.UTF8);
+            FileReadWriteUtils.CoreAppendAllLines(new FileInfo(app), new[] { "d" }, System.Text.Encoding.UTF8);
+            Assert.Equal(["c", "d"], FileReadWriteUtils.CoreReadAllLines(new FileInfo(app), System.Text.Encoding.UTF8));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void SplitCsvLine_Sul_C()
     {
         Assert.Equal(["a", "b", "c"], FileReadWriteUtils.SplitCsvLine("a,b,c"));

@@ -2486,6 +2486,13 @@ gmb_list_t gmb_fonts_tt_render_list(const char* path, double pixel_height, int c
 gmb_list_t gmb_fonts_tt_glyphs_list(const char* path);
 char** gmb_read_all_lines(const char* path, int* count_out);
 long gmb_count_lines(const char* path);
+/* Riconosce BOM UTF-8 (1), UTF-16 LE/BE (2/3), UTF-32 LE/BE (4/5) e ritorna la lunghezza
+ * del BOM in *out_bom_len (0 se nessuno). */
+int gmb_file_bom_kind(const unsigned char* data, size_t len, size_t* out_bom_len);
+/* Divide byte UTF-8 in righe (CR/LF/CRLF, BOM UTF-8 rimosso se strip_bom!=0) preservando
+ * righe vuote intermedie; output heap liberare con gmb_fsabi_free_list. 1 ok, 0 errore. */
+int gmb_file_split_lines_bytes(const unsigned char* data, size_t len, int strip_bom,
+                               char*** out_items, int* out_count);
 gmb_int_t gmb_val_length(gmb_val_t v);
 
 /* --- FFI dl condiviso (gmb_ffi_dl.c): dlopen/dlsym usato da C99, VM/C e host IL --- */

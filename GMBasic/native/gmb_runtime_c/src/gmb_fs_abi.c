@@ -921,61 +921,13 @@ int gmb_fsabi_read_lines(const char* path, char*** out_items, int* out_count)
     if (out_items) *out_items = NULL;
     if (out_count) *out_count = 0;
     if (!path || !*path || !out_items || !out_count) return 0;
-    FILE* f = fopen(path, "rb");
-    if (!f) return 2;
-    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return 2; }
-    long sz = ftell(f);
-    if (sz < 0) { fclose(f); return 2; }
-    if (fseek(f, 0, SEEK_SET) != 0) { fclose(f); return 2; }
-    unsigned char* data = sz > 0 ? (unsigned char*)malloc((size_t)sz) : NULL;
-    if (sz > 0 && !data) { fclose(f); return 0; }
-    size_t rd = sz > 0 ? fread(data, 1, (size_t)sz, f) : 0;
-    int ferr = ferror(f);
-    fclose(f);
-    if (ferr || rd != (size_t)sz) { free(data); return 0; }
-
-    fs_list_t lines;
-    memset(&lines, 0, sizeof(lines));
-    lines.ok = 1;
-    char* cur = NULL;
-    size_t clen = 0, ccap = 0;
-    size_t i = 0;
-    if (rd >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF) i = 3;
-    while (i < rd && lines.ok)
-    {
-        unsigned char c = data[i++];
-        if (c == '\r' || c == '\n')
-        {
-            if (c == '\r' && i < rd && data[i] == '\n') i++;
-            fs_list_add_n(&lines, cur ? cur : "", clen);
-            clen = 0;
-            continue;
-        }
-        if (clen + 1 >= ccap)
-        {
-            size_t nc = ccap ? ccap * 2 : 128;
-            char* nb = (char*)realloc(cur, nc);
-            if (!nb) { lines.ok = 0; break; }
-            cur = nb;
-            ccap = nc;
-        }
-        cur[clen++] = (char)c;
-    }
-    if (lines.ok && clen > 0) fs_list_add_n(&lines, cur ? cur : "", clen);
-    free(cur);
+    unsigned char* data = NULL;
+    size_t rd = 0;
+    int rc = gmb_fsabi_read_all(path, &data, &rd);
+    if (rc != 1) return rc;
+    int ok = gmb_file_split_lines_bytes(data, rd, 1, out_items, out_count);
     free(data);
-    if (!lines.ok)
-    {
-        if (lines.items)
-        {
-            for (int k = 0; k < lines.count; k++) free(lines.items[k]);
-            free(lines.items);
-        }
-        return 0;
-    }
-    *out_items = lines.items;
-    *out_count = lines.count;
-    return 1;
+    return ok ? 1 : 0;
 }
 
 int gmb_fsabi_same_path(const char* a, const char* b)

@@ -77,8 +77,30 @@ public static class FileReadWriteUtils
     /// <param name="encoding">The character encoding to use.</param>
     /// <returns>A string array containing all lines of the file.</returns>
     /// <exception cref="FileNotFoundException">Thrown if the file does not exist.</exception>
-    public static string[] CoreReadAllLines(FileInfo file, Encoding encoding) =>
-        File.ReadAllLines(file.FullName, encoding);
+    public static string[] CoreReadAllLines(FileInfo file, Encoding encoding)
+    {
+        var bytes = FileSystemUtilsNative.ReadAllBytes(file.FullName);
+        var kind = FileReadWriteNative.BomKind(bytes, out var bomLen);
+        var enc = kind switch
+        {
+            1 => Encoding.UTF8,
+            2 => Encoding.Unicode,
+            3 => Encoding.BigEndianUnicode,
+            4 => new UTF32Encoding(false, false),
+            5 => new UTF32Encoding(true, false),
+            _ => encoding,
+        };
+        var text = bomLen < bytes.Length ? enc.GetString(bytes, bomLen, bytes.Length - bomLen) : "";
+        return FileReadWriteNative.SplitLinesBytes(Encoding.UTF8.GetBytes(text));
+    }
+
+    private static IEnumerable<string> ReadLinesDeferred(FileInfo file, Encoding? encoding)
+    {
+        var lines = encoding is null
+            ? FileSystemUtilsNative.ReadLines(file.FullName)
+            : CoreReadAllLines(file, encoding);
+        foreach (var line in lines) yield return line;
+    }
 
     /// <summary>
     /// Lazily reads lines from the specified file using the default encoding (UTF-8).
@@ -94,7 +116,7 @@ public static class FileReadWriteUtils
     /// <param name="file">The <see cref="FileInfo"/> representing the file to read.</param>
     /// <returns>An <see cref="IEnumerable{T}"/> that yields lines one at a time.</returns>
     /// <exception cref="FileNotFoundException">Thrown if the file does not exist.</exception>
-    public static IEnumerable<string> CoreReadLines(FileInfo file) => File.ReadLines(file.FullName);
+    public static IEnumerable<string> CoreReadLines(FileInfo file) => ReadLinesDeferred(file, null);
 
     /// <summary>
     /// Lazily reads lines from the specified file using the given encoding.
@@ -114,7 +136,7 @@ public static class FileReadWriteUtils
     /// <returns>An <see cref="IEnumerable{T}"/> that yields lines one at a time.</returns>
     /// <exception cref="FileNotFoundException">Thrown if the file does not exist.</exception>
     public static IEnumerable<string> CoreReadLines(FileInfo file, Encoding encoding) =>
-        File.ReadLines(file.FullName, encoding);
+        ReadLinesDeferred(file, encoding);
 
     /// <summary>
     /// Writes the specified byte array to a file, overwriting it if it exists.
@@ -162,8 +184,28 @@ public static class FileReadWriteUtils
     /// <param name="file">The <see cref="FileInfo"/> representing the file to write.</param>
     /// <param name="contents">The lines to write.</param>
     /// <param name="encoding">The character encoding to use.</param>
-    public static void CoreWriteAllLines(FileInfo file, IEnumerable<string> contents, Encoding encoding) =>
-        File.WriteAllLines(file.FullName, contents, encoding);
+    public static void CoreWriteAllLines(FileInfo file, IEnumerable<string> contents, Encoding encoding)
+        => FileSystemUtilsNative.WriteAllBytes(file.FullName, EncodeLines(encoding, append: false, file, contents));
+
+    private static bool NeedPreamble(Encoding encoding, bool append, FileInfo file)
+        => encoding.GetPreamble().Length > 0
+           && (!append || !FileSystemUtilsNative.FileExists(file.FullName)
+               || FileSystemUtilsNative.FileSize(file.FullName) == 0);
+
+    private static byte[] EncodeLines(Encoding encoding, bool append, FileInfo file, IEnumerable<string> contents)
+    {
+        var pre = NeedPreamble(encoding, append, file) ? encoding.GetPreamble() : [];
+        var nl = encoding.GetBytes(Environment.NewLine);
+        using var ms = new MemoryStream();
+        if (pre.Length > 0) ms.Write(pre, 0, pre.Length);
+        foreach (var line in contents)
+        {
+            var b = encoding.GetBytes(line ?? string.Empty);
+            ms.Write(b, 0, b.Length);
+            ms.Write(nl, 0, nl.Length);
+        }
+        return ms.ToArray();
+    }
 
     /// <summary>
     /// Writes text to a file using the default encoding (UTF-8), overwriting it if it exists.
@@ -196,8 +238,20 @@ public static class FileReadWriteUtils
     /// <param name="file">The <see cref="FileInfo"/> representing the file to write.</param>
     /// <param name="contents">The text to write.</param>
     /// <param name="encoding">The character encoding to use.</param>
-    public static void CoreWriteAllText(FileInfo file, string contents, Encoding encoding) =>
-        File.WriteAllText(file.FullName, contents, encoding);
+    public static void CoreWriteAllText(FileInfo file, string contents, Encoding encoding)
+        => FileSystemUtilsNative.WriteAllBytes(file.FullName,
+            EncodeText(encoding, append: false, file, contents));
+
+    private static byte[] EncodeText(Encoding encoding, bool append, FileInfo file, string contents)
+    {
+        var body = encoding.GetBytes(contents ?? string.Empty);
+        if (!NeedPreamble(encoding, append, file)) return body;
+        var pre = encoding.GetPreamble();
+        var result = new byte[pre.Length + body.Length];
+        Buffer.BlockCopy(pre, 0, result, 0, pre.Length);
+        Buffer.BlockCopy(body, 0, result, pre.Length, body.Length);
+        return result;
+    }
 
     /// <summary>
     /// Appends a collection of lines to a file using the default encoding (UTF-8).
@@ -234,8 +288,8 @@ public static class FileReadWriteUtils
     /// <param name="file">The <see cref="FileInfo"/> representing the file.</param>
     /// <param name="contents">The lines to append.</param>
     /// <param name="encoding">The character encoding to use.</param>
-    public static void CoreAppendAllLines(FileInfo file, IEnumerable<string> contents, Encoding encoding) =>
-        File.AppendAllLines(file.FullName, contents, encoding);
+    public static void CoreAppendAllLines(FileInfo file, IEnumerable<string> contents, Encoding encoding)
+        => FileSystemUtilsNative.WriteAllBytes(file.FullName, EncodeLines(encoding, append: true, file, contents), append: true);
 
     /// <summary>
     /// Appends text to a file using the default encoding (UTF-8).
@@ -272,8 +326,8 @@ public static class FileReadWriteUtils
     /// <param name="file">The <see cref="FileInfo"/> representing the file.</param>
     /// <param name="contents">The text to append.</param>
     /// <param name="encoding">The character encoding to use.</param>
-    public static void CoreAppendAllText(FileInfo file, string contents, Encoding encoding) =>
-        File.AppendAllText(file.FullName, contents, encoding);
+    public static void CoreAppendAllText(FileInfo file, string contents, Encoding encoding)
+        => FileSystemUtilsNative.WriteAllBytes(file.FullName, EncodeText(encoding, append: true, file, contents), append: true);
 
     /// <summary>Legge fino a bytesToRead byte da un BinaryReader, gestendo fine file.</summary>
     public static byte[] ReadBytes(BinaryReader reader, int bytesToRead)

@@ -3322,3 +3322,14 @@ formattano i warning di `gmbadmin` assente o avvio fallito; `FirstUseBootstrapNa
 `deprecated/commonlib/FirstUseBootstrap.cs` e nuovo archivio
 `deprecated/commonlib/FirstUseBootstrapNative.cs` (copia da HEAD prima della modifica).
 Verifica: `FirstUseBootstrapCBackedTests` 3/3; build standard verdi.
+
+## commonlib/io/ — overload Encoding e split righe condiviso nel runtime C
+
+`gmb_file_split_lines_bytes` e `gmb_file_bom_kind` in `gmb_file.c` centralizzano lo split
+delle righe UTF-8 (CR/LF/CRLF, BOM opzionale) e il riconoscimento BOM UTF-8/16/32;
+`gmb_fsabi_read_lines` riusa lo splitter C. `FileReadWriteNative` espone
+`BomKind`/`SplitLinesBytes`; gli overload con `Encoding` di `FileReadWriteUtils` usano
+I/O byte nel runtime C con BOM/preamble e newline dell'encoding (adapter host Encoding).
+Originali già in `deprecated/commonlib/io/FileReadWriteUtils.cs` e
+`FileReadWriteNative.cs`. Verifica: `FileReadWriteCBackedTests` 7/7 +
+`FileSystemUtilsCBackedTests` 7/7; build standard verdi.
