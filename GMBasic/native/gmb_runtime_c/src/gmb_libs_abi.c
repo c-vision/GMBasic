@@ -698,3 +698,26 @@ int gmb_libs_manifest_candidates(const char* shared_config_dir, const char* app_
     *out_count = 3;
     return 1;
 }
+
+char* gmb_libs_format_size(long long bytes, const char* decimal_sep)
+{
+    const char* sep = (decimal_sep && *decimal_sep) ? decimal_sep : ".";
+    char buf[64];
+    if (bytes >= 1048576)
+        snprintf(buf, sizeof(buf), "%.1f MB", (double)bytes / 1048576.0);
+    else if (bytes >= 1024)
+        snprintf(buf, sizeof(buf), "%.0f KB", (double)bytes / 1024.0);
+    else
+        snprintf(buf, sizeof(buf), "%lld B", bytes);
+    const char* dot = strchr(buf, '.');
+    if (!dot) return strdup(buf);
+    size_t prefix = (size_t)(dot - buf);
+    size_t sl = strlen(sep);
+    size_t rest = strlen(dot + 1);
+    char* out = (char*)malloc(prefix + sl + rest + 1);
+    if (!out) return NULL;
+    memcpy(out, buf, prefix);
+    memcpy(out + prefix, sep, sl);
+    memcpy(out + prefix + sl, dot + 1, rest + 1);
+    return out;
+}

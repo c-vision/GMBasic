@@ -184,6 +184,21 @@ public class LibsResolverCBackedTests
     }
 
     [Fact]
+    public void FormatSize_Sul_C()
+    {
+        var nativeType = typeof(LibsResolver).Assembly.GetType("CommonLib.LibsResolverNative")!;
+        var fmt = nativeType.GetMethod("FormatSize",
+            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+        string Call(long bytes, string? sep)
+            => (string)fmt.Invoke(null, new object?[] { bytes, sep })!;
+        Assert.Equal("512 B", Call(512, "."));
+        Assert.Equal("2 KB", Call(2048, "."));
+        Assert.Equal("1.5 MB", Call(1572864, "."));
+        Assert.Equal("1,5 MB", Call(1572864, ","));
+        Assert.Equal("1.5 MB", Call(1572864, null));
+    }
+
+    [Fact]
     public void ManifestCandidates_Ordine_Sul_C()
     {
         var nativeType = typeof(LibsResolver).Assembly.GetType("CommonLib.LibsResolverNative")!;

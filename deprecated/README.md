@@ -3377,3 +3377,11 @@ append), scrittura byte e newline per riga; `FileSystemUtilsNative.WriteEncodedT
 preparando solo i byte via host Encoding. Originali già in
 `deprecated/commonlib/io/FileReadWriteUtils.cs` e `FileSystemUtilsNative.cs`. Verifica:
 `FileReadWriteCBackedTests` 7/7 + `FileSystemUtilsCBackedTests` 8/8; build standard verdi.
+
+## commonlib/libs/ — formattazione dimensione nel runtime C
+
+`gmb_libs_format_size` in `gmb_libs_abi.c` formatta byte/KB/MB con il separatore decimale
+fornito dall'adapter host (`CultureInfo.CurrentCulture`); `LibsResolverNative.FormatSize`
+espone la P/Invoke e `LibsResolver.Fmt` rimuove l'interpolazione managed. Originali già in
+`deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`. Verifica:
+`LibsResolverCBackedTests` 12/12; build standard verdi.

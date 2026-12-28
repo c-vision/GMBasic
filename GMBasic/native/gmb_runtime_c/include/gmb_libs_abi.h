@@ -102,6 +102,10 @@ int gmb_libs_base_groups_for_manifest(const char* const* groups, int count,
 int gmb_libs_manifest_candidates(const char* shared_config_dir, const char* app_base,
                                  char*** out_items, int* out_count);
 
+/* Dimensione leggibile (LibsResolver log): "<n> B", "%.0f KB", "%.1f MB" con separatore
+ * decimale indicato dall'host (NULL/vuoto = '.'). Stringa heap (gmb_libs_free). */
+char* gmb_libs_format_size(long long bytes, const char* decimal_sep);
+
 #ifdef __cplusplus
 }
 #endif

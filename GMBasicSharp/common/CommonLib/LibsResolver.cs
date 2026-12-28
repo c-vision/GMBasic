@@ -498,8 +498,9 @@ public static class LibsResolver
         catch { /* niente symlink (es. Windows senza privilegi): il file versionato resta usabile */ }
     }
 
-    private static string Fmt(long b) =>
-        b >= 1_048_576 ? $"{b / 1048576.0:F1} MB" : b >= 1024 ? $"{b / 1024.0:F0} KB" : $"{b} B";
+    private static string Fmt(long b)
+        => LibsResolverNative.FormatSize(b,
+            System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator);
 
     /// <summary>Verifica di integrità dei gruppi indicati (uso: bootstrap, CI, `gmb libs check`).</summary>
     public static async Task<IReadOnlyList<LibsFileState>> CheckAsync(IEnumerable<string>? groups = null,

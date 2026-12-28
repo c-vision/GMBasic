@@ -113,6 +113,10 @@ internal static class LibsResolverNative
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? appBase,
         out IntPtr items, out int count);
 
+    [DllImport(Lib, EntryPoint = "gmb_libs_format_size", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr FormatSizeRaw(long bytes,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? decimalSep);
+
     private static string ReadPath(Func<byte[], nuint, int> call)
     {
         var buf = new byte[4096];
@@ -249,6 +253,14 @@ internal static class LibsResolverNative
         var result = new int[count];
         for (var i = 0; i < count; i++) result[i] = Marshal.ReadInt32(items, i * sizeof(int));
         return result;
+    }
+
+    internal static string FormatSize(long bytes, string? decimalSep)
+    {
+        var p = FormatSizeRaw(bytes, decimalSep);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { Free(p); }
     }
 
     internal static string[] ManifestCandidates(string? sharedConfigDir, string? appBase)
