@@ -3514,3 +3514,13 @@ alloca il buffer esatto (count<=0 → vuoto; -1 argomenti/seek; -2 file assente)
 buffer/trim managed (`Array.Copy`) e copiano solo il risultato C. Originali già in
 `deprecated/commonlib/http/HttpRange.cs` e `FileSystemUtilsNative.cs`. Verifica:
 `HttpUtilsCBackedTests` 3/3 + `FileSystemUtilsCBackedTests` 8/8; build standard verdi.
+
+## commonlib/io/ — conteggio byte ReadBytes/WriteBytes nel runtime C
+
+`gmb_fs_read_bytes_count` calcola il minimo tra richiesta e disponibile (0 se non
+leggibili) e `gmb_fs_write_bytes_count` applica default/limite alla lunghezza del buffer
+in `gmb_fsutil.c`; `FileSystemUtilsNative.ReadBytesCount`/`WriteBytesCount` espongono le
+P/Invoke e `FileReadWriteUtils.ReadBytes`/`WriteBytes` rimuovono `Math.Min` e la logica di
+conteggio managed mantenendo solo stream/byte host. Originali già in
+`deprecated/commonlib/io/FileReadWriteUtils.cs` e `FileSystemUtilsNative.cs`. Verifica:
+`FileReadWriteCBackedTests` 8/8 (nuovo test conteggi); build standard verdi.

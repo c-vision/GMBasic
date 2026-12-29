@@ -310,25 +310,23 @@ public static class FileReadWriteUtils
     /// <summary>Legge fino a bytesToRead byte da un BinaryReader, gestendo fine file.</summary>
     public static byte[] ReadBytes(BinaryReader reader, int bytesToRead)
     {
-        if (bytesToRead <= 0) return [];
-        var bytesAvailable = reader.BaseStream.Length - reader.BaseStream.Position;
-        if (bytesAvailable <= 0) return [];
-        var actualBytesToRead = (int)Math.Min(bytesToRead, bytesAvailable);
-        return reader.ReadBytes(actualBytesToRead);
+        var available = reader.BaseStream.Length - reader.BaseStream.Position;
+        var count = FileSystemUtilsNative.ReadBytesCount(bytesToRead, available);
+        return count > 0 ? reader.ReadBytes(count) : [];
     }
 
     /// <summary>Scrive byte in un BinaryWriter da un buffer (byte[] o sbyte[]).</summary>
     public static int WriteBytes(BinaryWriter writer, object buffer, int? bytesToWrite = null)
     {
-        byte[] bytes;
-        if (buffer is sbyte[] sbyteArray)
-            bytes = (byte[])(Array)sbyteArray;
-        else if (buffer is byte[] byteArray)
-            bytes = byteArray;
-        else
-            return 0;
-        var count = bytesToWrite ?? bytes.Length;
-        count = Math.Min(count, bytes.Length);
+        byte[]? bytes = buffer switch
+        {
+            sbyte[] sbyteArray => (byte[])(Array)sbyteArray,
+            byte[] byteArray => byteArray,
+            _ => null
+        };
+        if (bytes is null) return 0;
+        var count = FileSystemUtilsNative.WriteBytesCount(bytesToWrite ?? 0,
+            bytesToWrite.HasValue ? 1 : 0, bytes.Length);
         if (count > 0) writer.Write(bytes, 0, count);
         return count;
     }

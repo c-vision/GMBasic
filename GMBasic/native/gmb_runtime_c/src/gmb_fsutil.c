@@ -271,3 +271,16 @@ long long gmb_fs_read_slice_alloc(const char* path, long long start, long long c
     *out_len = got;
     return (long long)got;
 }
+
+int gmb_fs_read_bytes_count(int requested, long long available)
+{
+    if (requested <= 0 || available <= 0) return 0;
+    return (long long)requested < available ? requested : (int)available;
+}
+
+int gmb_fs_write_bytes_count(int requested, int has_requested, int length)
+{
+    if (length < 0) return 0;
+    int count = has_requested ? requested : length;
+    return count > length ? length : count;
+}

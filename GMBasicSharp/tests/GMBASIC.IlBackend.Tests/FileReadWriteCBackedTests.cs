@@ -218,6 +218,27 @@ public class FileReadWriteCBackedTests
     }
 
     [Fact]
+    public void ReadBytes_WriteBytes_Count_Sul_C()
+    {
+        var data = new byte[] { 1, 2, 3, 4, 5 };
+        using var reader = new BinaryReader(new MemoryStream(data));
+        Assert.Empty(FileReadWriteUtils.ReadBytes(reader, -1));
+        Assert.Empty(FileReadWriteUtils.ReadBytes(reader, 0));
+        Assert.Equal(new byte[] { 1, 2, 3 }, FileReadWriteUtils.ReadBytes(reader, 3));
+        Assert.Equal(new byte[] { 4, 5 }, FileReadWriteUtils.ReadBytes(reader, 10));
+        Assert.Empty(FileReadWriteUtils.ReadBytes(reader, 2));
+
+        using var ms = new MemoryStream();
+        using var writer = new BinaryWriter(ms);
+        Assert.Equal(3, FileReadWriteUtils.WriteBytes(writer, new byte[] { 1, 2, 3 }));
+        Assert.Equal(2, FileReadWriteUtils.WriteBytes(writer, new sbyte[] { 4, 5, 6 }, 2));
+        Assert.Equal(-1, FileReadWriteUtils.WriteBytes(writer, new byte[] { 9 }, -1));
+        Assert.Equal(0, FileReadWriteUtils.WriteBytes(writer, "x"));
+        writer.Flush();
+        Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, ms.ToArray());
+    }
+
+    [Fact]
     public void SplitCsvLine_Sul_C()
     {
         Assert.Equal(["a", "b", "c"], FileReadWriteUtils.SplitCsvLine("a,b,c"));

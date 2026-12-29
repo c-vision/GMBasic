@@ -459,6 +459,14 @@ internal static class FileSystemUtilsNative
     internal static long ReadSliceAlloc(string path, long start, long count, out IntPtr data, out nuint len)
         => p_read_slice_alloc(path, start, count, out data, out len);
     internal static void Free(IntPtr p) => p_fsabi_free(p);
+
+    [DllImport(Lib, EntryPoint = "gmb_fs_read_bytes_count", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_read_bytes_count(int requested, long available);
+    [DllImport(Lib, EntryPoint = "gmb_fs_write_bytes_count", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_write_bytes_count(int requested, int hasRequested, int length);
+    internal static int ReadBytesCount(int requested, long available) => p_read_bytes_count(requested, available);
+    internal static int WriteBytesCount(int requested, int hasRequested, int length)
+        => p_write_bytes_count(requested, hasRequested, length);
     internal static int CopyIfNewer(string src, string dst) => p_copy_if_newer(src, dst);
     internal static string? CopyTreeNewer(string src, string dst)
     {

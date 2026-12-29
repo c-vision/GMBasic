@@ -47,6 +47,12 @@ void  gmb_fs_error_free(char* p);
 long long gmb_fs_read_slice_alloc(const char* path, long long start, long long count,
                                   unsigned char** out, size_t* out_len);
 
+/* Conteggio byte per CommonLib.FileReadWriteUtils.ReadBytes/WriteBytes:
+ * read: 0 se requested<=0 o available<=0, altrimenti min(requested, available);
+ * write: requested se has_requested, altrimenti length; mai oltre length. */
+int gmb_fs_read_bytes_count(int requested, long long available);
+int gmb_fs_write_bytes_count(int requested, int has_requested, int length);
+
 #ifdef __cplusplus
 }
 #endif
