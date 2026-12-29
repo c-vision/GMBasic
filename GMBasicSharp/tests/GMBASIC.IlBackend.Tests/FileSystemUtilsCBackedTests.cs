@@ -70,8 +70,9 @@ public class FileSystemUtilsCBackedTests
             var dst2 = Path.Combine(root, "dst2");
             FileSystemUtils.CoreDirectoryCopy(src, dst2, copySubDirs: true, overwrite: false);
             Assert.True(File.Exists(Path.Combine(dst2, "sub", "b.txt")));
-            Assert.Throws<IOException>(() =>
+            var dupDest = Assert.Throws<IOException>(() =>
                 FileSystemUtils.CoreDirectoryCopy(src, dst2, copySubDirs: true, overwrite: false));
+            Assert.Equal($"File già esistente nella destinazione: {dst2}", dupDest.Message);
             FileSystemUtils.CoreDirectoryCopy(src, dst2, copySubDirs: true, overwrite: true);
 
             var di = FileSystemUtils.CoreCreateDirectory(Path.Combine(root, "x", "y", "z"));
@@ -90,7 +91,9 @@ public class FileSystemUtilsCBackedTests
             Assert.True(File.Exists(Path.Combine(moved, "a.txt")));
             FileSystemUtils.CoreDeleteDirectory(moved, true);
             Assert.False(Directory.Exists(moved));
-            Assert.Throws<DirectoryNotFoundException>(() => FileSystemUtils.CoreDeleteDirectory(moved, true));
+            var missingDir = Assert.Throws<DirectoryNotFoundException>(() =>
+                FileSystemUtils.CoreDeleteDirectory(moved, true));
+            Assert.Equal($"Directory non trovata: {moved}", missingDir.Message);
         }
         finally { Directory.Delete(root, true); }
     }
@@ -117,7 +120,9 @@ public class FileSystemUtilsCBackedTests
             FileSystemUtils.CoreCopyFile(f, copy);
             Assert.Equal(3, FileSystemUtils.CoreCountLines(new FileInfo(f)));
             File.WriteAllText(copy, "x");
-            Assert.Throws<IOException>(() => FileSystemUtils.CoreCopyFile(f, copy, overwrite: false));
+            var existingFile = Assert.Throws<IOException>(() =>
+                FileSystemUtils.CoreCopyFile(f, copy, overwrite: false));
+            Assert.Equal($"File già esistente: {copy}", existingFile.Message);
             FileSystemUtils.CoreCopyFile(f, copy, overwrite: true);
             Assert.Equal(FileSystemUtils.CoreGetFileSize(f), FileSystemUtils.CoreGetFileSize(copy));
 
@@ -126,8 +131,12 @@ public class FileSystemUtilsCBackedTests
             Assert.False(File.Exists(copy));
             Assert.True(File.Exists(moved));
             FileSystemUtils.CoreDeleteFile(moved);
-            Assert.Throws<FileNotFoundException>(() => FileSystemUtils.CoreDeleteFile(moved));
-            Assert.Throws<FileNotFoundException>(() => FileSystemUtils.CoreMoveFile(moved, copy));
+            var missingDelete = Assert.Throws<FileNotFoundException>(() =>
+                FileSystemUtils.CoreDeleteFile(moved));
+            Assert.Equal($"File non trovato: {moved}", missingDelete.Message);
+            var missingMove = Assert.Throws<FileNotFoundException>(() =>
+                FileSystemUtils.CoreMoveFile(moved, copy));
+            Assert.Equal($"File non trovato: {moved}", missingMove.Message);
         }
         finally { Directory.Delete(root, true); }
     }
@@ -244,17 +253,20 @@ public class FileSystemUtilsCBackedTests
         {
             var deep = Path.Combine(root, "a", "b", "c.txt");
             Assert.Equal(Path.Combine(root, "a"), FileSystemUtils.CoreGetParentDirectoryFromFilePath(deep));
-            Assert.Throws<ArgumentException>(() =>
+            var emptyFile = Assert.Throws<ArgumentException>(() =>
                 FileSystemUtils.CoreGetParentDirectoryFromFilePath("   "));
-            Assert.Throws<InvalidOperationException>(() =>
+            Assert.StartsWith("Il percorso del file non può essere vuoto.", emptyFile.Message);
+            var rootFile = Assert.Throws<InvalidOperationException>(() =>
                 FileSystemUtils.CoreGetParentDirectoryFromFilePath("file.txt"));
+            Assert.Equal("Impossibile determinare la directory del file (percorso radice?)", rootFile.Message);
             Assert.Throws<InvalidOperationException>(() =>
                 FileSystemUtils.CoreGetParentDirectoryFromFilePath("/a"));
 
             Assert.Equal(Path.GetDirectoryName(deep),
                 FileSystemUtils.CoreCompilationProjectPathNormalized(deep));
-            Assert.Throws<ArgumentException>(() =>
+            var invalidCompile = Assert.Throws<ArgumentException>(() =>
                 FileSystemUtils.CoreCompilationProjectPathNormalized("   "));
+            Assert.StartsWith("Il percorso filePath non è valido.", invalidCompile.Message);
             Assert.Equal(Path.GetDirectoryName(deep), FileSystemUtils.CoreSourceCodeDirectory(deep));
             Assert.Equal("", FileSystemUtils.CoreSourceCodeDirectory("   "));
             if (FileSystemUtils.CoreAppPath().Length > 1)

@@ -34,6 +34,11 @@ int  gmb_fs_special_folder_parse(const char* name, int* out_value);
 char* gmb_fs_special_folder_invalid_error(const char* name);
 void  gmb_fs_special_folder_free(char* p);
 
+/* Messaggi errore CommonLib.FileSystemUtils (heap, liberare con gmb_fs_error_free):
+ * kind 1..20; a/b sono i segnaposto (%s) delle voci parametriche (path, src/dest). */
+char* gmb_fs_error_text(int kind, const char* a, const char* b);
+void  gmb_fs_error_free(char* p);
+
 #ifdef __cplusplus
 }
 #endif

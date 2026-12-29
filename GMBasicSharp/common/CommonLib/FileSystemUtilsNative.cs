@@ -204,6 +204,19 @@ internal static class FileSystemUtilsNative
     private static extern IntPtr p_special_folder_invalid_error([MarshalAs(UnmanagedType.LPUTF8Str)] string? name);
     [DllImport(Lib, EntryPoint = "gmb_fs_special_folder_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void p_special_folder_free(IntPtr p);
+    [DllImport(Lib, EntryPoint = "gmb_fs_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_fs_error_text(int kind,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? a, [MarshalAs(UnmanagedType.LPUTF8Str)] string? b);
+    [DllImport(Lib, EntryPoint = "gmb_fs_error_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_fs_error_free(IntPtr p);
+
+    internal static string ErrorText(int kind, string? a = null, string? b = null)
+    {
+        var p = p_fs_error_text(kind, a, b);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { p_fs_error_free(p); }
+    }
 
     internal static bool SpecialFolderParse(string? name, out int value)
         => p_special_folder_parse(name, out value) != 0;

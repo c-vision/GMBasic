@@ -133,7 +133,7 @@ public static class FileSystemUtils
             Environment.SpecialFolderOption.Create);
         var appPath = FileSystemUtilsNative.PathJoin(basePath, appName);
         if (!FileSystemUtilsNative.MkdirP(appPath))
-            throw new IOException($"Impossibile creare la cartella dati utente: {appPath}");
+            throw new IOException(FileSystemUtilsNative.ErrorText(1, appPath));
         return appPath;
     }
     
@@ -148,13 +148,11 @@ public static class FileSystemUtils
     {
         var rc = FileSystemUtilsNative.ParentOfFileDir(filePath, out var parent);
         if (rc == 1)
-            throw new ArgumentException("Il percorso del file non può essere vuoto.", nameof(filePath));
+            throw new ArgumentException(FileSystemUtilsNative.ErrorText(2), nameof(filePath));
         if (rc == 2)
-            throw new InvalidOperationException(
-                "Impossibile determinare la directory del file (percorso radice?)");
+            throw new InvalidOperationException(FileSystemUtilsNative.ErrorText(3));
         if (rc != 0)
-            throw new InvalidOperationException(
-                $"Impossibile determinare la directory padre di: {filePath}");
+            throw new InvalidOperationException(FileSystemUtilsNative.ErrorText(4, filePath));
         return parent;
     }
 
@@ -171,7 +169,7 @@ public static class FileSystemUtils
     public static string CoreGetFolderPath(string folderName)
     {
         if (string.IsNullOrWhiteSpace(folderName))
-            throw new ArgumentException("Il nome della cartella non può essere vuoto.", nameof(folderName));
+            throw new ArgumentException(FileSystemUtilsNative.ErrorText(5), nameof(folderName));
         if (FileSystemUtilsNative.SpecialFolderParse(folderName, out var specialFolder))
             return Environment.GetFolderPath((Environment.SpecialFolder)specialFolder);
         throw new ArgumentException(FileSystemUtilsNative.SpecialFolderInvalidError(folderName), nameof(folderName));
@@ -219,11 +217,10 @@ public static class FileSystemUtils
     {
         var normalizedPath = CoreNormalizePath(filePath);
         if (string.IsNullOrWhiteSpace(normalizedPath))
-            throw new ArgumentException("Il percorso filePath non è valido.", nameof(filePath));
+            throw new ArgumentException(FileSystemUtilsNative.ErrorText(6), nameof(filePath));
         var directory = FileSystemUtilsNative.PathDirName(normalizedPath);
         if (string.IsNullOrWhiteSpace(directory))
-            throw new InvalidOperationException(
-                $"Impossibile determinare la directory per: '{normalizedPath}'");
+            throw new InvalidOperationException(FileSystemUtilsNative.ErrorText(7, normalizedPath));
         return directory;
     }
 
@@ -267,7 +264,7 @@ public static class FileSystemUtils
     {
         if (fileInfo.Directory == null) return null;
         if (!FileSystemUtilsNative.MkdirP(fileInfo.Directory.FullName))
-            throw new IOException($"Impossibile creare la directory: {fileInfo.Directory.FullName}");
+            throw new IOException(FileSystemUtilsNative.ErrorText(8, fileInfo.Directory.FullName));
         return fileInfo.Directory;
     }
 
@@ -281,9 +278,9 @@ public static class FileSystemUtils
     {
         var rc = FileSystemUtilsNative.DeleteDir(path, recursive);
         if (rc == 1)
-            throw new DirectoryNotFoundException($"Directory non trovata: {path}");
+            throw new DirectoryNotFoundException(FileSystemUtilsNative.ErrorText(9, path));
         if (rc != 0)
-            throw new IOException($"Impossibile eliminare la directory: {path}");
+            throw new IOException(FileSystemUtilsNative.ErrorText(10, path));
     }
 
     /// <summary>
@@ -296,9 +293,9 @@ public static class FileSystemUtils
     {
         var rc = FileSystemUtilsNative.MoveDir(src, dest);
         if (rc == 1)
-            throw new DirectoryNotFoundException($"Directory non trovata: {src}");
+            throw new DirectoryNotFoundException(FileSystemUtilsNative.ErrorText(9, src));
         if (rc != 0)
-            throw new IOException($"Impossibile spostare la directory: {src} -> {dest}");
+            throw new IOException(FileSystemUtilsNative.ErrorText(11, src, dest));
     }
 
     /// <summary>
@@ -313,11 +310,11 @@ public static class FileSystemUtils
     {
         var rc = FileSystemUtilsNative.CopyDir(sourceDirName, destDirName, copySubDirs, overwrite);
         if (rc == 1)
-            throw new DirectoryNotFoundException($"La directory sorgente non esiste: {sourceDirName}");
+            throw new DirectoryNotFoundException(FileSystemUtilsNative.ErrorText(12, sourceDirName));
         if (rc == 3)
-            throw new IOException($"File già esistente nella destinazione: {destDirName}");
+            throw new IOException(FileSystemUtilsNative.ErrorText(13, destDirName));
         if (rc != 0)
-            throw new IOException($"Impossibile copiare la directory: {sourceDirName} -> {destDirName}");
+            throw new IOException(FileSystemUtilsNative.ErrorText(14, sourceDirName, destDirName));
     }
 
     /// <summary>
@@ -341,7 +338,7 @@ public static class FileSystemUtils
         SearchOption searchOption, Func<FileInfo, bool> predicate)
     {
         if (!FileSystemUtilsNative.DirExists(directory.FullName))
-            throw new DirectoryNotFoundException($"Directory non trovata: {directory.FullName}");
+            throw new DirectoryNotFoundException(FileSystemUtilsNative.ErrorText(9, directory.FullName));
         return FileSystemUtilsNative
             .ListDir(directory.FullName, searchPattern, ListKindFiles,
                 searchOption == SearchOption.AllDirectories)
@@ -395,7 +392,7 @@ public static class FileSystemUtils
         SearchOption searchOption, Func<FileInfo, bool> predicate)
     {
         if (!FileSystemUtilsNative.DirExists(directory.FullName))
-            throw new DirectoryNotFoundException($"Directory non trovata: {directory.FullName}");
+            throw new DirectoryNotFoundException(FileSystemUtilsNative.ErrorText(9, directory.FullName));
         var paths = FileSystemUtilsNative.ListDirMulti(directory.FullName, searchPatterns,
             ListKindFiles, searchOption == SearchOption.AllDirectories);
         var result = new FileInfo[paths.Length];
@@ -422,9 +419,9 @@ public static class FileSystemUtils
     {
         var rc = FileSystemUtilsNative.DeleteFile(path);
         if (rc == 1)
-            throw new FileNotFoundException($"File non trovato: {path}");
+            throw new FileNotFoundException(FileSystemUtilsNative.ErrorText(15, path));
         if (rc != 0)
-            throw new IOException($"Impossibile eliminare il file: {path}");
+            throw new IOException(FileSystemUtilsNative.ErrorText(16, path));
     }
 
     /// <summary>
@@ -437,9 +434,9 @@ public static class FileSystemUtils
     {
         var rc = FileSystemUtilsNative.MoveFile(src, dest);
         if (rc == 1)
-            throw new FileNotFoundException($"File non trovato: {src}");
+            throw new FileNotFoundException(FileSystemUtilsNative.ErrorText(15, src));
         if (rc != 0)
-            throw new IOException($"Impossibile spostare il file: {src} -> {dest}");
+            throw new IOException(FileSystemUtilsNative.ErrorText(17, src, dest));
     }
 
     /// <summary>
@@ -452,11 +449,11 @@ public static class FileSystemUtils
     {
         var rc = FileSystemUtilsNative.CopyFile(src, dest, overwrite);
         if (rc == 1)
-            throw new FileNotFoundException($"File non trovato: {src}");
+            throw new FileNotFoundException(FileSystemUtilsNative.ErrorText(15, src));
         if (rc == 3)
-            throw new IOException($"File già esistente: {dest}");
+            throw new IOException(FileSystemUtilsNative.ErrorText(18, dest));
         if (rc != 0)
-            throw new IOException($"Impossibile copiare il file: {src} -> {dest}");
+            throw new IOException(FileSystemUtilsNative.ErrorText(19, src, dest));
     }
 
     // ========================================================================
@@ -683,7 +680,7 @@ public static class FileSystemUtils
     public static DirectoryInfo CoreCreateDirectory(string directoryPath)
     {
         if (!FileSystemUtilsNative.MkdirP(directoryPath))
-            throw new IOException($"Impossibile creare la directory: {directoryPath}");
+            throw new IOException(FileSystemUtilsNative.ErrorText(8, directoryPath));
         return new DirectoryInfo(directoryPath);
     }
 
@@ -694,6 +691,6 @@ public static class FileSystemUtils
     public static void CoreCreateEmptyFile(string filePath)
     {
         if (FileSystemUtilsNative.CreateEmptyFile(filePath) != 0)
-            throw new IOException($"Impossibile creare il file: {filePath}");
+            throw new IOException(FileSystemUtilsNative.ErrorText(20, filePath));
     }
 }

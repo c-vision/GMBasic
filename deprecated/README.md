@@ -3453,3 +3453,13 @@ hash e ChaCha20/Poly1305 (kind 1..34, con algoritmo/path/curva parametrici);
 interpolazioni managed mantenendo solo il mapping agli eccezionali host. Originali già in
 `deprecated/commonlib/crypto/CryptoUtils.cs` e `CryptoNative.cs`. Verifica:
 `CryptoCBackedTests` 6/6 (assert messaggi errore); build standard verdi.
+
+## commonlib/fs/ — messaggi errore FileSystemUtils nel runtime C
+
+`gmb_fs_error_text`/`gmb_fs_error_free` in `gmb_fsutil.c` centralizzano in C i 20 messaggi
+di errore di cartelle/file (creazione, rimozione, spostamento, copia, esistenza, percorsi
+non validi) con path/src/dest parametrici; `FileSystemUtilsNative.ErrorText` espone la
+P/Invoke con free C e `FileSystemUtils` rimuove stringhe/interpolazioni managed mantenendo
+i tipi di eccezione host. Originali già in `deprecated/commonlib/FileSystemUtils.cs` e
+`FileSystemUtilsNative.cs`. Verifica: `FileSystemUtilsCBackedTests` 8/8 (assert messaggi);
+build standard verdi.

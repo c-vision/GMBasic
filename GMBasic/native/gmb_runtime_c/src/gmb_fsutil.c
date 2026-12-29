@@ -188,3 +188,51 @@ char* gmb_fs_special_folder_invalid_error(const char* name)
 }
 
 void gmb_fs_special_folder_free(char* p) { free(p); }
+
+static char* fs_error_dup(const char* text)
+{
+    size_t n = strlen(text);
+    char* out = (char*)malloc(n + 1);
+    if (out) memcpy(out, text, n + 1);
+    return out;
+}
+
+static char* fs_error_format(const char* fmt, const char* a, const char* b)
+{
+    const char* pa = a ? a : "";
+    const char* pb = b ? b : "";
+    size_t cap = strlen(fmt) + strlen(pa) + strlen(pb) + 1;
+    char* out = (char*)malloc(cap);
+    if (out) snprintf(out, cap, fmt, pa, pb);
+    return out;
+}
+
+char* gmb_fs_error_text(int kind, const char* a, const char* b)
+{
+    switch (kind)
+    {
+        case 1:  return fs_error_format("Impossibile creare la cartella dati utente: %s", a, b);
+        case 2:  return fs_error_dup("Il percorso del file non può essere vuoto.");
+        case 3:  return fs_error_dup("Impossibile determinare la directory del file (percorso radice?)");
+        case 4:  return fs_error_format("Impossibile determinare la directory padre di: %s", a, b);
+        case 5:  return fs_error_dup("Il nome della cartella non può essere vuoto.");
+        case 6:  return fs_error_dup("Il percorso filePath non è valido.");
+        case 7:  return fs_error_format("Impossibile determinare la directory per: '%s'", a, b);
+        case 8:  return fs_error_format("Impossibile creare la directory: %s", a, b);
+        case 9:  return fs_error_format("Directory non trovata: %s", a, b);
+        case 10: return fs_error_format("Impossibile eliminare la directory: %s", a, b);
+        case 11: return fs_error_format("Impossibile spostare la directory: %s -> %s", a, b);
+        case 12: return fs_error_format("La directory sorgente non esiste: %s", a, b);
+        case 13: return fs_error_format("File già esistente nella destinazione: %s", a, b);
+        case 14: return fs_error_format("Impossibile copiare la directory: %s -> %s", a, b);
+        case 15: return fs_error_format("File non trovato: %s", a, b);
+        case 16: return fs_error_format("Impossibile eliminare il file: %s", a, b);
+        case 17: return fs_error_format("Impossibile spostare il file: %s -> %s", a, b);
+        case 18: return fs_error_format("File già esistente: %s", a, b);
+        case 19: return fs_error_format("Impossibile copiare il file: %s -> %s", a, b);
+        case 20: return fs_error_format("Impossibile creare il file: %s", a, b);
+        default: return fs_error_dup("");
+    }
+}
+
+void gmb_fs_error_free(char* p) { free(p); }
