@@ -90,6 +90,18 @@ internal static class TuiPrimitivesNative
     internal static extern int ClipMsgCol(IntPtr m);
     [DllImport(Lib, EntryPoint = "gmb_clipmsg_set_col", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void ClipMsgSetCol(IntPtr m, int col);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_get_flag", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ClipMsgGetFlag(IntPtr m, int id);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_set_flag", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void ClipMsgSetFlag(IntPtr m, int id, int value);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_get_int", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ClipMsgGetInt(IntPtr m, int id);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_set_int", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void ClipMsgSetInt(IntPtr m, int id, int value);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_get_mouse_mod", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ClipMsgGetMouseMod(IntPtr m, int ctrl, int index);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_set_mouse_mod", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void ClipMsgSetMouseMod(IntPtr m, int ctrl, int index, int value);
     [DllImport(Lib, EntryPoint = "gmb_clipmsg_prompt", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int ClipMsgPrompt(IntPtr m, IntPtr buffer, int row, int col,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? text,

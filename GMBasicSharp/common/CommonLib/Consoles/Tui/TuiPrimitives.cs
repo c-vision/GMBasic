@@ -174,8 +174,8 @@ public sealed class MouseAction
     {
         var st = TuiClipper.State;
         if (TuiPrimitivesNative.MouseFromInkeyFlags(inkey, st.MouseX, st.MouseY,
-                st.MouseShift[0], st.MouseShift[1], st.MouseShift[2],
-                st.MouseCtrl[0], st.MouseCtrl[1], st.MouseCtrl[2],
+                st.GetMouseShift(0), st.GetMouseShift(1), st.GetMouseShift(2),
+                st.GetMouseCtrl(0), st.GetMouseCtrl(1), st.GetMouseCtrl(2),
                 out var kind, out var x, out var y, out var mods) == 0)
             return null;
         return new MouseAction((MouseActionKind)kind, x, y, (KeyModifiers)mods);

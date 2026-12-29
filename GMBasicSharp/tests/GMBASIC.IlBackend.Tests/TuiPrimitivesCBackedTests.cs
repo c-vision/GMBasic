@@ -160,13 +160,13 @@ public class TuiPrimitivesCBackedTests
     {
         var st = TuiClipper.State;
         var ox = st.MouseX; var oy = st.MouseY;
-        var os = (bool[])st.MouseShift.Clone();
-        var oc = (bool[])st.MouseCtrl.Clone();
+        var os = new[] { st.GetMouseShift(0), st.GetMouseShift(1), st.GetMouseShift(2) };
+        var oc = new[] { st.GetMouseCtrl(0), st.GetMouseCtrl(1), st.GetMouseCtrl(2) };
         try
         {
             st.MouseX = 7; st.MouseY = 9;
-            st.MouseShift[2] = true;
-            st.MouseCtrl[0] = true;
+            st.SetMouseShift(2, true);
+            st.SetMouseCtrl(0, true);
             var a = MouseAction.Drag(0, 0);
             var back = MouseAction.FromInkeyCode(a.InkeyCode);
             Assert.NotNull(back);
@@ -176,14 +176,14 @@ public class TuiPrimitivesCBackedTests
             Assert.Equal(KeyModifiers.Shift | KeyModifiers.Control, back.Modifiers);
             Assert.Null(MouseAction.FromInkeyCode(1));
 
-            st.MouseShift[2] = false; st.MouseCtrl[0] = false;
-            st.MouseShift[1] = true; st.MouseCtrl[2] = true;
+            st.SetMouseShift(2, false); st.SetMouseCtrl(0, false);
+            st.SetMouseShift(1, true); st.SetMouseCtrl(2, true);
             var onlyMiddle = MouseAction.FromInkeyCode(MouseAction.Click(0, 0).InkeyCode);
             Assert.NotNull(onlyMiddle);
             Assert.Equal(MouseActionKind.Click, onlyMiddle!.Kind);
             Assert.Equal(KeyModifiers.Shift | KeyModifiers.Control, onlyMiddle.Modifiers);
 
-            st.MouseShift[1] = false; st.MouseCtrl[2] = false;
+            st.SetMouseShift(1, false); st.SetMouseCtrl(2, false);
             var plain = MouseAction.FromInkeyCode(MouseAction.Release(0, 0).InkeyCode);
             Assert.NotNull(plain);
             Assert.Equal(MouseActionKind.Release, plain!.Kind);
@@ -192,8 +192,35 @@ public class TuiPrimitivesCBackedTests
         finally
         {
             st.MouseX = ox; st.MouseY = oy;
-            Array.Copy(os, st.MouseShift, os.Length);
-            Array.Copy(oc, st.MouseCtrl, oc.Length);
+            for (var i = 0; i < 3; i++) { st.SetMouseShift(i, os[i]); st.SetMouseCtrl(i, oc[i]); }
         }
+    }
+
+    [Fact]
+    public void TuiClipper_State_Flags_Sul_C()
+    {
+        TuiClipper.Reset();
+        try
+        {
+            var st = TuiClipper.State;
+            Assert.True(st.SetBell);
+            Assert.False(st.SetConfirm);
+            Assert.False(st.SetCentury);
+            Assert.True(st.CursorVisible);
+            st.SetBell = false;
+            st.SetConfirm = true;
+            st.SetCentury = true;
+            st.CursorVisible = false;
+            Assert.False(st.SetBell);
+            Assert.True(st.SetConfirm);
+            Assert.True(st.SetCentury);
+            Assert.False(st.CursorVisible);
+            TuiClipper.SetCursor(true);
+            Assert.True(st.CursorVisible);
+            st.MouseX = 12; st.MouseY = 34;
+            Assert.Equal(12, st.MouseX);
+            Assert.Equal(34, st.MouseY);
+        }
+        finally { TuiClipper.Reset(); }
     }
 }

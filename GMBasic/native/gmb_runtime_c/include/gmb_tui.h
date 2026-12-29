@@ -212,6 +212,14 @@ void gmb_clipmsg_set_text(gmb_clipmsg_t* m, const char* text);
 const char* gmb_clipmsg_text(const gmb_clipmsg_t* m);
 int  gmb_clipmsg_col(const gmb_clipmsg_t* m);
 void gmb_clipmsg_set_col(gmb_clipmsg_t* m, int col);
+/* Stato Clipper C-backed (ex campi TuiClipperState): flag id 0=bell 1=confirm
+ * 2=century 3=cursorVisible; int id 0=mouseX 1=mouseY; mod ctrl=0 shift / 1 ctrl, index 0..2. */
+int  gmb_clipmsg_get_flag(const gmb_clipmsg_t* m, int id);
+void gmb_clipmsg_set_flag(gmb_clipmsg_t* m, int id, int value);
+int  gmb_clipmsg_get_int(const gmb_clipmsg_t* m, int id);
+void gmb_clipmsg_set_int(gmb_clipmsg_t* m, int id, int value);
+int  gmb_clipmsg_get_mouse_mod(const gmb_clipmsg_t* m, int ctrl, int index);
+void gmb_clipmsg_set_mouse_mod(gmb_clipmsg_t* m, int ctrl, int index, int value);
 int  gmb_clipmsg_prompt(gmb_clipmsg_t* m, gmb_screen_buffer_t* b, int row, int col,
                         const char* text, gmb_cell_color_t fg, gmb_cell_color_t bg);
 /* SetStringN: come sopra ma max max_chars celle. Ritorna x avanzato. */

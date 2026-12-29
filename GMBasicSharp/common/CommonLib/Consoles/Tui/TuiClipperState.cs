@@ -43,14 +43,42 @@ public sealed class TuiClipperState
 
     public CellColor Fg { get; set; } = CellColor.White;
     public CellColor Bg { get; set; } = CellColor.Black;
-    public bool SetBell = true;
-    public bool SetConfirm;
-    public bool SetCentury;
-    public bool CursorVisible = true;
-    public int MouseX;
-    public int MouseY;
-    public bool[] MouseShift = new bool[3];
-    public bool[] MouseCtrl = new bool[3];
+    public bool SetBell
+    {
+        get => TuiPrimitivesNative.ClipMsgGetFlag(_msg, 0) != 0;
+        set => TuiPrimitivesNative.ClipMsgSetFlag(_msg, 0, value ? 1 : 0);
+    }
+    public bool SetConfirm
+    {
+        get => TuiPrimitivesNative.ClipMsgGetFlag(_msg, 1) != 0;
+        set => TuiPrimitivesNative.ClipMsgSetFlag(_msg, 1, value ? 1 : 0);
+    }
+    public bool SetCentury
+    {
+        get => TuiPrimitivesNative.ClipMsgGetFlag(_msg, 2) != 0;
+        set => TuiPrimitivesNative.ClipMsgSetFlag(_msg, 2, value ? 1 : 0);
+    }
+    public bool CursorVisible
+    {
+        get => TuiPrimitivesNative.ClipMsgGetFlag(_msg, 3) != 0;
+        set => TuiPrimitivesNative.ClipMsgSetFlag(_msg, 3, value ? 1 : 0);
+    }
+    public int MouseX
+    {
+        get => TuiPrimitivesNative.ClipMsgGetInt(_msg, 0);
+        set => TuiPrimitivesNative.ClipMsgSetInt(_msg, 0, value);
+    }
+    public int MouseY
+    {
+        get => TuiPrimitivesNative.ClipMsgGetInt(_msg, 1);
+        set => TuiPrimitivesNative.ClipMsgSetInt(_msg, 1, value);
+    }
+    public bool GetMouseShift(int index) => TuiPrimitivesNative.ClipMsgGetMouseMod(_msg, 0, index) != 0;
+    public void SetMouseShift(int index, bool value)
+        => TuiPrimitivesNative.ClipMsgSetMouseMod(_msg, 0, index, value ? 1 : 0);
+    public bool GetMouseCtrl(int index) => TuiPrimitivesNative.ClipMsgGetMouseMod(_msg, 1, index) != 0;
+    public void SetMouseCtrl(int index, bool value)
+        => TuiPrimitivesNative.ClipMsgSetMouseMod(_msg, 1, index, value ? 1 : 0);
 
     public TuiClipperState(int width = 80, int height = 24)
     {

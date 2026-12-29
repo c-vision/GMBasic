@@ -504,6 +504,14 @@ struct gmb_clipmsg {
     int row;
     int col;
     char* text;
+    int set_bell;
+    int set_confirm;
+    int set_century;
+    int cursor_visible;
+    int mouse_x;
+    int mouse_y;
+    int mouse_shift[3];
+    int mouse_ctrl[3];
 };
 
 gmb_clipmsg_t* gmb_clipmsg_new(void)
@@ -512,6 +520,8 @@ gmb_clipmsg_t* gmb_clipmsg_new(void)
     if (!m) return NULL;
     m->text = strdup("");
     if (!m->text) { free(m); return NULL; }
+    m->set_bell = 1;
+    m->cursor_visible = 1;
     return m;
 }
 
@@ -533,6 +543,54 @@ int gmb_clipmsg_has_row(const gmb_clipmsg_t* m) { return m ? m->has_row : 0; }
 int gmb_clipmsg_row(const gmb_clipmsg_t* m) { return m ? m->row : 0; }
 int gmb_clipmsg_col(const gmb_clipmsg_t* m) { return m ? m->col : 0; }
 void gmb_clipmsg_set_col(gmb_clipmsg_t* m, int col) { if (m) m->col = col; }
+int gmb_clipmsg_get_flag(const gmb_clipmsg_t* m, int id)
+{
+    if (!m) return 0;
+    switch (id) {
+        case 0: return m->set_bell;
+        case 1: return m->set_confirm;
+        case 2: return m->set_century;
+        case 3: return m->cursor_visible;
+        default: return 0;
+    }
+}
+void gmb_clipmsg_set_flag(gmb_clipmsg_t* m, int id, int value)
+{
+    if (!m) return;
+    int v = value ? 1 : 0;
+    switch (id) {
+        case 0: m->set_bell = v; break;
+        case 1: m->set_confirm = v; break;
+        case 2: m->set_century = v; break;
+        case 3: m->cursor_visible = v; break;
+        default: break;
+    }
+}
+int gmb_clipmsg_get_int(const gmb_clipmsg_t* m, int id)
+{
+    if (!m) return 0;
+    if (id == 0) return m->mouse_x;
+    if (id == 1) return m->mouse_y;
+    return 0;
+}
+void gmb_clipmsg_set_int(gmb_clipmsg_t* m, int id, int value)
+{
+    if (!m) return;
+    if (id == 0) m->mouse_x = value;
+    else if (id == 1) m->mouse_y = value;
+}
+int gmb_clipmsg_get_mouse_mod(const gmb_clipmsg_t* m, int ctrl, int index)
+{
+    if (!m || index < 0 || index > 2) return 0;
+    return ctrl ? m->mouse_ctrl[index] : m->mouse_shift[index];
+}
+void gmb_clipmsg_set_mouse_mod(gmb_clipmsg_t* m, int ctrl, int index, int value)
+{
+    if (!m || index < 0 || index > 2) return;
+    int v = value ? 1 : 0;
+    if (ctrl) m->mouse_ctrl[index] = v;
+    else m->mouse_shift[index] = v;
+}
 const char* gmb_clipmsg_text(const gmb_clipmsg_t* m)
 {
     return (m && m->text) ? m->text : "";

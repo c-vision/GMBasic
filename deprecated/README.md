@@ -3524,3 +3524,14 @@ P/Invoke e `FileReadWriteUtils.ReadBytes`/`WriteBytes` rimuovono `Math.Min` e la
 conteggio managed mantenendo solo stream/byte host. Originali già in
 `deprecated/commonlib/io/FileReadWriteUtils.cs` e `FileSystemUtilsNative.cs`. Verifica:
 `FileReadWriteCBackedTests` 8/8 (nuovo test conteggi); build standard verdi.
+
+## commonlib/tui/ — stato residuo TuiClipperState nel runtime C
+
+Esteso `gmb_clipmsg_t` in `gmb_screen_buffer.c` con bell/confirm/century/cursorVisible,
+mouseX/Y e mouseShift/Ctrl[3] (default bell/cursore attivi) e API
+`gmb_clipmsg_get/set_flag`, `get/set_int`, `get/set_mouse_mod`; `TuiPrimitivesNative`
+espone le P/Invoke; `TuiClipperState` delega i campi al C (proprietà e
+`Get/SetMouseShift/Ctrl`) e `TuiPrimitives.MouseAction.FromInkeyCode` legge i modificatori
+dal C. Originali già in `deprecated/commonlib/tui/TuiClipperState.cs`, `TuiPrimitives.cs`,
+`TuiPrimitivesNative.cs`. Verifica: `TuiPrimitivesCBackedTests` 24/24 (nuovo test stato
+flag/mouse) + `ConsoleRendererCBackedTests` 4/4; build standard verdi.
