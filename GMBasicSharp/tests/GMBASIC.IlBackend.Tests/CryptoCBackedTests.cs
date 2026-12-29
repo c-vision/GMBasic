@@ -46,8 +46,10 @@ public class CryptoCBackedTests
         Assert.Equal(32, CryptoUtils.CoreHashData("sha256", hello).Length);
         Assert.Equal(16, CryptoUtils.CoreHashData("md5", hello).Length);
         Assert.Equal(16, CryptoUtils.CoreHmac("md5", kMd5, hi).Length);
-        Assert.Throws<ArgumentException>(() => CryptoUtils.CoreHashData("NOPE", hello));
-        Assert.Throws<ArgumentException>(() => CryptoUtils.CoreHmac("NOPE", key, msg));
+        var badHash = Assert.Throws<ArgumentException>(() => CryptoUtils.CoreHashData("NOPE", hello));
+        Assert.StartsWith("Unsupported hash algorithm: NOPE", badHash.Message);
+        var badHmac = Assert.Throws<ArgumentException>(() => CryptoUtils.CoreHmac("NOPE", key, msg));
+        Assert.StartsWith("Unsupported HMAC algorithm: NOPE", badHmac.Message);
 
         var supported = CryptoUtils.CoreSupportedHashAlgorithms();
         Assert.Equal(["MD5", "SHA1", "SHA224", "SHA256", "SHA384", "SHA512",
@@ -72,8 +74,12 @@ public class CryptoCBackedTests
             Assert.Equal("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
                 Convert.ToHexString(CryptoUtils.CoreHashFile("SHA256", path)).ToLowerInvariant());
 
-            Assert.Throws<ArgumentException>(() => CryptoUtils.CoreHashFile("NOPE", path));
-            Assert.Throws<FileNotFoundException>(() => CryptoUtils.CoreHashFile("SHA256", path + ".missing"));
+            var badAlg = Assert.Throws<ArgumentException>(() => CryptoUtils.CoreHashFile("NOPE", path));
+            Assert.StartsWith("Unsupported hash algorithm: NOPE", badAlg.Message);
+            var missingPath = path + ".missing";
+            var missing = Assert.Throws<FileNotFoundException>(() => CryptoUtils.CoreHashFile("SHA256", missingPath));
+            Assert.StartsWith($"Could not find file '{missingPath}'.", missing.Message);
+            Assert.Equal(missingPath, missing.FileName);
         }
         finally { try { File.Delete(path); } catch { } }
     }
@@ -125,9 +131,12 @@ public class CryptoCBackedTests
         var data = Encoding.UTF8.GetBytes("hello");
         var enc = CryptoUtils.CoreChaCha20Encrypt(data, key, nonce);
         Assert.Equal(data, CryptoUtils.CoreChaCha20Decrypt(enc, key, nonce));
-        Assert.Throws<ArgumentException>(() => CryptoUtils.CoreChaCha20Encrypt(data, new byte[31], nonce));
-        Assert.Throws<ArgumentException>(() => CryptoUtils.CoreChaCha20Encrypt(data, key, new byte[11]));
-        Assert.Throws<ArgumentException>(() => CryptoUtils.CoreChaCha20Poly1305Encrypt(data, key, new byte[11]));
+        var badKey = Assert.Throws<ArgumentException>(() => CryptoUtils.CoreChaCha20Encrypt(data, new byte[31], nonce));
+        Assert.StartsWith("ChaCha20 requires a 32-byte key.", badKey.Message);
+        var badNonce = Assert.Throws<ArgumentException>(() => CryptoUtils.CoreChaCha20Encrypt(data, key, new byte[11]));
+        Assert.StartsWith("ChaCha20 requires a 12-byte nonce.", badNonce.Message);
+        var badPoly = Assert.Throws<ArgumentException>(() => CryptoUtils.CoreChaCha20Poly1305Encrypt(data, key, new byte[11]));
+        Assert.StartsWith("ChaCha20-Poly1305 requires a 12-byte nonce.", badPoly.Message);
 
         var (ct, tag) = CryptoUtils.CoreChaCha20Poly1305Encrypt(data, key, nonce, Encoding.UTF8.GetBytes("aad"));
         Assert.Equal(data, CryptoUtils.CoreChaCha20Poly1305Decrypt(ct, tag, key, nonce, Encoding.UTF8.GetBytes("aad")));
@@ -154,21 +163,31 @@ public class CryptoCBackedTests
         Assert.Equal(2, both.Length);
         Assert.True(both[0].IsPrivate);
         Assert.False(both[1].IsPrivate);
-        Assert.Throws<ArgumentException>(() => CryptoUtils.ImportKeyFromPem("non-pem"));
-        Assert.Throws<ArgumentException>(() => CryptoUtils.ImportKeyFromPem(""));
+        var badPem = Assert.Throws<ArgumentException>(() => CryptoUtils.ImportKeyFromPem(
+            "-----BEGIN PRIVATE KEY-----\nnotbase64\n-----END PRIVATE KEY-----\n"));
+        Assert.StartsWith("Invalid or unsupported PEM format.", badPem.Message);
+        var noKeyPem = Assert.Throws<ArgumentException>(() => CryptoUtils.ImportKeyFromPem("non-pem"));
+        Assert.StartsWith("No valid key found in PEM data.", noKeyPem.Message);
+        var emptyPem = Assert.Throws<ArgumentException>(() => CryptoUtils.ImportKeyFromPem(""));
+        Assert.StartsWith("No valid key found in PEM data.", emptyPem.Message);
         Assert.Throws<ArgumentException>(() => CryptoUtils.ImportKeyFromPem("   "));
-        Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("DSA"));
-        Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("RSA", 1024));
+        var badKeyAlg = Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("DSA"));
+        Assert.StartsWith("Unsupported key algorithm. Use 'RSA' or 'ECDSA'.", badKeyAlg.Message);
+        var smallRsa = Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("RSA", 1024));
+        Assert.StartsWith("RSA key size must be at least 2048 bits.", smallRsa.Message);
         Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("RSA", 0));
-        Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("ECDSA", null, "curva-non-esiste"));
+        var badCurve = Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("ECDSA", null, "curva-non-esiste"));
+        Assert.StartsWith("Curve ECDSA non supportata: curva-non-esiste", badCurve.Message);
         var (rsaDefaultPriv, rsaDefaultPub) = CryptoUtils.GenerateKeyPair("RSA");
         Assert.True(rsaDefaultPriv.IsPrivate);
         Assert.False(rsaDefaultPub.IsPrivate);
         var ecSig = CryptoUtils.SignData(msg, ecPriv2, "SHA256withECDSA");
         Assert.True(CryptoUtils.VerifySignature(msg, ecSig, ecPub2, "SHA256withECDSA"));
         Assert.False(CryptoUtils.VerifySignature(Encoding.UTF8.GetBytes("tampered"), ecSig, ecPub2, "SHA256withECDSA"));
-        Assert.Throws<ArgumentException>(() => CryptoUtils.SignData(msg, ecPub2, "SHA256withECDSA"));
-        Assert.Throws<ArgumentException>(() => CryptoUtils.VerifySignature(msg, ecSig, ecPriv2, "SHA256withECDSA"));
+        var signPub = Assert.Throws<ArgumentException>(() => CryptoUtils.SignData(msg, ecPub2, "SHA256withECDSA"));
+        Assert.StartsWith("A private key is required for signing.", signPub.Message);
+        var verifyPriv = Assert.Throws<ArgumentException>(() => CryptoUtils.VerifySignature(msg, ecSig, ecPriv2, "SHA256withECDSA"));
+        Assert.StartsWith("A public key is required for verification.", verifyPriv.Message);
 
         var (rsaPriv, rsaPub) = CryptoUtils.GenerateKeyPair("RSA", 2048);
         Assert.Equal("SHA256withRSA", CryptoUtils.GetSignatureAlgorithm(rsaPub));
@@ -177,10 +196,14 @@ public class CryptoCBackedTests
         var big = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("blocco-rsa-oaep-0123456789 ", 20)));
         var enc = CryptoUtils.EncryptAsymmetric(big, rsaPub);
         Assert.Equal(big, CryptoUtils.DecryptAsymmetric(enc, rsaPriv));
-        Assert.Throws<ArgumentException>(() => CryptoUtils.EncryptAsymmetric(msg, ecPub));
-        Assert.Throws<ArgumentException>(() => CryptoUtils.EncryptAsymmetric(msg, rsaPriv));
-        Assert.Throws<ArgumentException>(() => CryptoUtils.DecryptAsymmetric(enc, rsaPub));
-        Assert.Throws<ArgumentException>(() => CryptoUtils.DecryptAsymmetric(enc, ecPriv));
+        var encNonRsa = Assert.Throws<ArgumentException>(() => CryptoUtils.EncryptAsymmetric(msg, ecPub));
+        Assert.StartsWith("Asymmetric encryption is only supported for RSA keys.", encNonRsa.Message);
+        var encPriv = Assert.Throws<ArgumentException>(() => CryptoUtils.EncryptAsymmetric(msg, rsaPriv));
+        Assert.StartsWith("A public key is required for encryption.", encPriv.Message);
+        var decPub = Assert.Throws<ArgumentException>(() => CryptoUtils.DecryptAsymmetric(enc, rsaPub));
+        Assert.StartsWith("A private key is required for decryption.", decPub.Message);
+        var decNonRsa = Assert.Throws<ArgumentException>(() => CryptoUtils.DecryptAsymmetric(enc, ecPriv));
+        Assert.StartsWith("Asymmetric decryption is only supported for RSA keys.", decNonRsa.Message);
         Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("ECDSA", null, "curva_inesistente_xyz"));
         Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("RSA", 1024));
     }

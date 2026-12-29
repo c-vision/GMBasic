@@ -316,3 +316,62 @@ int gmb_crypto_chacha20poly1305_decrypt_checked(const unsigned char* key, size_t
     if (!pt) return 5;
     return gmb_chacha20poly1305_decrypt(key, nonce, aad, aad_len, ct, ct_len, tag, pt) == 0 ? 0 : 5;
 }
+
+static char* crypto_error_dup(const char* text)
+{
+    size_t n = strlen(text);
+    char* out = (char*)malloc(n + 1);
+    if (out) memcpy(out, text, n + 1);
+    return out;
+}
+
+static char* crypto_error_format(const char* fmt, const char* arg)
+{
+    const char* a = arg ? arg : "";
+    size_t cap = strlen(fmt) + strlen(a) + 1;
+    char* out = (char*)malloc(cap);
+    if (out) snprintf(out, cap, fmt, a);
+    return out;
+}
+
+char* gmb_crypto_error_text(int kind, const char* arg)
+{
+    switch (kind)
+    {
+        case 1:  return crypto_error_format("Unsupported hash algorithm: %s", arg);
+        case 2:  return crypto_error_format("Could not find file '%s'.", arg);
+        case 3:  return crypto_error_format("Could not read file '%s'.", arg);
+        case 4:  return crypto_error_format("Unsupported HMAC algorithm: %s", arg);
+        case 5:  return crypto_error_dup("AES-GCM encryption failed.");
+        case 6:  return crypto_error_dup("Invalid encrypted data format or length.");
+        case 7:  return crypto_error_dup("The input is not a valid Base-64 string.");
+        case 8:  return crypto_error_dup("Invalid Base64URL string.");
+        case 9:  return crypto_error_dup("The input is not a valid Hex string.");
+        case 10: return crypto_error_dup("Unsupported key algorithm. Use 'RSA' or 'ECDSA'.");
+        case 11: return crypto_error_dup("RSA key size must be at least 2048 bits.");
+        case 12: return crypto_error_format("Curve ECDSA non supportata: %s", arg);
+        case 13: return crypto_error_dup("Generazione coppia chiavi RSA fallita.");
+        case 14: return crypto_error_dup("Generazione coppia chiavi ECDSA fallita.");
+        case 15: return crypto_error_dup("Generazione coppia chiavi fallita.");
+        case 16: return crypto_error_dup("Export PEM della chiave pubblica fallito.");
+        case 17: return crypto_error_dup("Invalid or unsupported PEM format.");
+        case 18: return crypto_error_dup("No valid key found in PEM data.");
+        case 19: return crypto_error_dup("A private key is required for signing.");
+        case 20: return crypto_error_dup("Signing failed.");
+        case 21: return crypto_error_dup("A public key is required for verification.");
+        case 22: return crypto_error_dup("A public key is required for encryption.");
+        case 23: return crypto_error_dup("Asymmetric encryption is only supported for RSA keys.");
+        case 24: return crypto_error_dup("Asymmetric encryption failed.");
+        case 25: return crypto_error_dup("A private key is required for decryption.");
+        case 26: return crypto_error_dup("Asymmetric decryption is only supported for RSA keys.");
+        case 27: return crypto_error_dup("Asymmetric decryption failed.");
+        case 28: return crypto_error_dup("Password hash failed.");
+        case 29: return crypto_error_dup("ChaCha20 requires a 32-byte key.");
+        case 30: return crypto_error_dup("ChaCha20 requires a 12-byte nonce.");
+        case 31: return crypto_error_dup("ChaCha20 failed.");
+        case 32: return crypto_error_dup("ChaCha20-Poly1305 requires a 32-byte key.");
+        case 33: return crypto_error_dup("ChaCha20-Poly1305 requires a 12-byte nonce.");
+        case 34: return crypto_error_dup("ChaCha20-Poly1305 encryption failed.");
+        default: return crypto_error_dup("");
+    }
+}

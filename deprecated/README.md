@@ -3443,3 +3443,13 @@ calcolano il clamp, allocano il buffer piatto (10 int/cella) e copiano le celle;
 `ScreenBuffer.CopyCellsClipped` rimuove `Math.Min`/allocazione managed e converte solo il
 buffer C in `ScreenCell[,]`. Originale già in `deprecated/commonlib/tui/ScreenBuffer.cs`.
 Verifica: `ConsoleRendererCBackedTests` 4/4; build standard verdi.
+
+## commonlib/crypto/ — messaggi errore CryptoUtils nel runtime C
+
+`gmb_crypto_error_text` in `gmb_crypto_abi.c` centralizza in C i messaggi di
+validazione/errore di hash, HMAC, AES-GCM, Base64/Hex, PEM, chiavi asimmetriche, password
+hash e ChaCha20/Poly1305 (kind 1..34, con algoritmo/path/curva parametrici);
+`CryptoNative.ErrorText` espone la P/Invoke con free C e `CryptoUtils` rimuove stringhe e
+interpolazioni managed mantenendo solo il mapping agli eccezionali host. Originali già in
+`deprecated/commonlib/crypto/CryptoUtils.cs` e `CryptoNative.cs`. Verifica:
+`CryptoCBackedTests` 6/6 (assert messaggi errore); build standard verdi.

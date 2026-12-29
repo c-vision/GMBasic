@@ -26,7 +26,7 @@ public static class CryptoUtils
         var n = CryptoNative.HashNamed(algorithmName, input, (nuint)input.Length,
             outBuf, (nuint)outBuf.Length);
         if (n <= 0)
-            throw new ArgumentException($"Unsupported hash algorithm: {algorithmName}", nameof(algorithmName));
+            throw new ArgumentException(CryptoNative.ErrorText(1, algorithmName), nameof(algorithmName));
         if (n == outBuf.Length) return outBuf;
         var result = new byte[n];
         Array.Copy(outBuf, result, n);
@@ -39,11 +39,11 @@ public static class CryptoUtils
         var rc = CryptoNative.HashFileNamed(algorithmName, filePath, outBuf,
             (nuint)outBuf.Length, out var n);
         if (rc == 1)
-            throw new ArgumentException($"Unsupported hash algorithm: {algorithmName}", nameof(algorithmName));
+            throw new ArgumentException(CryptoNative.ErrorText(1, algorithmName), nameof(algorithmName));
         if (rc == 2)
-            throw new FileNotFoundException($"Could not find file '{filePath}'.", filePath);
+            throw new FileNotFoundException(CryptoNative.ErrorText(2, filePath), filePath);
         if (rc != 0 || n <= 0 || n > outBuf.Length)
-            throw new IOException($"Could not read file '{filePath}'.");
+            throw new IOException(CryptoNative.ErrorText(3, filePath));
         if (n == outBuf.Length) return outBuf;
         var result = new byte[n];
         Array.Copy(outBuf, result, n);
@@ -60,7 +60,7 @@ public static class CryptoUtils
         var n = CryptoNative.HmacNamed(algorithmName, k, (nuint)k.Length, d, (nuint)d.Length,
             outBuf, (nuint)outBuf.Length);
         if (n <= 0)
-            throw new ArgumentException($"Unsupported HMAC algorithm: {algorithmName}", nameof(algorithmName));
+            throw new ArgumentException(CryptoNative.ErrorText(4, algorithmName), nameof(algorithmName));
         if (n == outBuf.Length) return outBuf;
         var result = new byte[n];
         Array.Copy(outBuf, result, n);
@@ -70,7 +70,7 @@ public static class CryptoUtils
     public static byte[] CoreAesEncrypt(byte[] data, string password)
     {
         var p = CryptoNative.AesEncryptPassword(data, (nuint)data.Length, password, out var n);
-        if (p == IntPtr.Zero) throw new CryptographicException("AES-GCM encryption failed.");
+        if (p == IntPtr.Zero) throw new CryptographicException(CryptoNative.ErrorText(5));
         return CryptoNative.TakeBytes(p, n);
     }
 
@@ -79,7 +79,7 @@ public static class CryptoUtils
         var rc = CryptoNative.AesDecryptChecked(encryptedData, (nuint)encryptedData.Length,
             password, out var p, out var n);
         if (rc == 1)
-            throw new ArgumentException("Invalid encrypted data format or length.", nameof(encryptedData));
+            throw new ArgumentException(CryptoNative.ErrorText(6), nameof(encryptedData));
         if (rc != 0 || p == IntPtr.Zero) throw new AuthenticationTagMismatchException();
         return CryptoNative.TakeBytes(p, n);
     }
@@ -109,7 +109,7 @@ public static class CryptoUtils
     public static byte[] CoreFromBase64(string base64String)
     {
         if (CryptoNative.Base64DecodeChecked(base64String, out var p, out var len) == 0 || p == IntPtr.Zero)
-            throw new FormatException("The input is not a valid Base-64 string.");
+            throw new FormatException(CryptoNative.ErrorText(7));
         return CryptoNative.TakeBytes(p, len);
     }
 
@@ -119,7 +119,7 @@ public static class CryptoUtils
     public static byte[] CoreFromBase64Url(string base64UrlString)
     {
         var p = CryptoNative.Base64UrlDecode(base64UrlString, out var len);
-        if (p == IntPtr.Zero) throw new FormatException("Invalid Base64URL string.");
+        if (p == IntPtr.Zero) throw new FormatException(CryptoNative.ErrorText(8));
         return CryptoNative.TakeBytes(p, len);
     }
 
@@ -130,7 +130,7 @@ public static class CryptoUtils
     {
         var p = CryptoNative.HexDecode(hexString, out var len);
         if (p == IntPtr.Zero && hexString.Length != 0)
-            throw new FormatException("The input is not a valid Hex string.");
+            throw new FormatException(CryptoNative.ErrorText(9));
         return CryptoNative.TakeBytes(p, len);
     }
 
@@ -142,12 +142,12 @@ public static class CryptoUtils
     {
         var rc = CryptoNative.KeygenWithDefault(algorithm, keySize, curveName,
             out var kind, out var privPtr, out var pubPtr);
-        if (rc == 1) throw new ArgumentException("Unsupported key algorithm. Use 'RSA' or 'ECDSA'.");
-        if (rc == 2) throw new ArgumentException("RSA key size must be at least 2048 bits.");
-        if (rc == 3) throw new ArgumentException($"Curve ECDSA non supportata: {curveName}");
-        if (rc == 4) throw new CryptographicException("Generazione coppia chiavi RSA fallita.");
-        if (rc == 5) throw new CryptographicException("Generazione coppia chiavi ECDSA fallita.");
-        if (rc != 0) throw new CryptographicException("Generazione coppia chiavi fallita.");
+        if (rc == 1) throw new ArgumentException(CryptoNative.ErrorText(10));
+        if (rc == 2) throw new ArgumentException(CryptoNative.ErrorText(11));
+        if (rc == 3) throw new ArgumentException(CryptoNative.ErrorText(12, curveName));
+        if (rc == 4) throw new CryptographicException(CryptoNative.ErrorText(13));
+        if (rc == 5) throw new CryptographicException(CryptoNative.ErrorText(14));
+        if (rc != 0) throw new CryptographicException(CryptoNative.ErrorText(15));
         var privPem = TakeString(privPtr);
         var pubPem = TakeString(pubPtr);
         return (new CryptoKey(privPem, true, kind), new CryptoKey(pubPem, false, kind));
@@ -160,15 +160,15 @@ public static class CryptoUtils
         ArgumentNullException.ThrowIfNull(key);
         if (CryptoNative.ExportPemChecked(key.Pem, key.IsPrivate, includePrivate, out var ptr) == 0
             || ptr == IntPtr.Zero)
-            throw new CryptographicException("Export PEM della chiave pubblica fallito.");
+            throw new CryptographicException(CryptoNative.ErrorText(16));
         return TakeString(ptr);
     }
 
     public static CryptoKey[] ImportKeyFromPem(string pemData)
     {
         var rc = CryptoNative.ImportPemList(pemData ?? "", out var list);
-        if (rc < 0) throw new ArgumentException("Invalid or unsupported PEM format.");
-        if (list.Pems.Length == 0) throw new ArgumentException("No valid key found in PEM data.");
+        if (rc < 0) throw new ArgumentException(CryptoNative.ErrorText(17));
+        if (list.Pems.Length == 0) throw new ArgumentException(CryptoNative.ErrorText(18));
         var result = new CryptoKey[list.Pems.Length];
         for (var i = 0; i < result.Length; i++)
             result[i] = new CryptoKey(list.Pems[i], list.Privs[i] != 0, list.Kinds[i]);
@@ -192,9 +192,9 @@ public static class CryptoUtils
         var rc = CryptoNative.SignPemChecked(privateKey.Pem, privateKey.IsPrivate, algorithm,
             data, (nuint)data.Length, out var sigPtr, out var sigLen);
         if (rc == 1)
-            throw new ArgumentException("A private key is required for signing.", nameof(privateKey));
+            throw new ArgumentException(CryptoNative.ErrorText(19), nameof(privateKey));
         if (rc != 0 || sigPtr == IntPtr.Zero)
-            throw new CryptographicException("Signing failed.");
+            throw new CryptographicException(CryptoNative.ErrorText(20));
         return CryptoNative.TakeBytes(sigPtr, sigLen);
     }
 
@@ -204,7 +204,7 @@ public static class CryptoUtils
         var rc = CryptoNative.VerifyPemChecked(publicKey.Pem, publicKey.IsPrivate, algorithm,
             data, (nuint)data.Length, signature, (nuint)signature.Length);
         if (rc == 2)
-            throw new ArgumentException("A public key is required for verification.", nameof(publicKey));
+            throw new ArgumentException(CryptoNative.ErrorText(21), nameof(publicKey));
         return rc == 1;
     }
 
@@ -214,11 +214,11 @@ public static class CryptoUtils
         var rc = CryptoNative.RsaOaepEncryptChecked(publicKey.Pem, publicKey.IsPrivate, publicKey.Kind,
             data, (nuint)data.Length, out var ptr, out var len);
         if (rc == 1)
-            throw new ArgumentException("A public key is required for encryption.", nameof(publicKey));
+            throw new ArgumentException(CryptoNative.ErrorText(22), nameof(publicKey));
         if (rc == 2)
-            throw new ArgumentException("Asymmetric encryption is only supported for RSA keys.", nameof(publicKey));
+            throw new ArgumentException(CryptoNative.ErrorText(23), nameof(publicKey));
         if (rc != 0 || ptr == IntPtr.Zero)
-            throw new CryptographicException("Asymmetric encryption failed.");
+            throw new CryptographicException(CryptoNative.ErrorText(24));
         return CryptoNative.TakeBytes(ptr, len);
     }
 
@@ -228,18 +228,18 @@ public static class CryptoUtils
         var rc = CryptoNative.RsaOaepDecryptChecked(privateKey.Pem, privateKey.IsPrivate, privateKey.Kind,
             encryptedData, (nuint)encryptedData.Length, out var ptr, out var len);
         if (rc == 1)
-            throw new ArgumentException("A private key is required for decryption.", nameof(privateKey));
+            throw new ArgumentException(CryptoNative.ErrorText(25), nameof(privateKey));
         if (rc == 2)
-            throw new ArgumentException("Asymmetric decryption is only supported for RSA keys.", nameof(privateKey));
+            throw new ArgumentException(CryptoNative.ErrorText(26), nameof(privateKey));
         if (rc != 0 || ptr == IntPtr.Zero)
-            throw new CryptographicException("Asymmetric decryption failed.");
+            throw new CryptographicException(CryptoNative.ErrorText(27));
         return CryptoNative.TakeBytes(ptr, len);
     }
 
     public static string CorePasswordHash(string password)
     {
         var p = CryptoNative.PasswordHash(password);
-        if (p == IntPtr.Zero) throw new CryptographicException("Password hash failed.");
+        if (p == IntPtr.Zero) throw new CryptographicException(CryptoNative.ErrorText(28));
         return CryptoNative.TakeString(p);
     }
 
@@ -257,9 +257,9 @@ public static class CryptoUtils
         var output = new byte[data.Length];
         var rc = CryptoNative.ChaCha20Checked(key, (nuint)key.Length, nonce, (nuint)nonce.Length,
             data, (nuint)data.Length, output);
-        if (rc == 1) throw new ArgumentException("ChaCha20 requires a 32-byte key.", nameof(key));
-        if (rc == 2) throw new ArgumentException("ChaCha20 requires a 12-byte nonce.", nameof(nonce));
-        if (rc != 0) throw new CryptographicException("ChaCha20 failed.");
+        if (rc == 1) throw new ArgumentException(CryptoNative.ErrorText(29), nameof(key));
+        if (rc == 2) throw new ArgumentException(CryptoNative.ErrorText(30), nameof(nonce));
+        if (rc != 0) throw new CryptographicException(CryptoNative.ErrorText(31));
         return output;
     }
 
@@ -272,9 +272,9 @@ public static class CryptoUtils
         var rc = CryptoNative.ChaCha20Poly1305EncryptChecked(key, (nuint)key.Length,
             nonce, (nuint)nonce.Length, a, (nuint)a.Length,
             plaintext, (nuint)plaintext.Length, ct, tag);
-        if (rc == 1) throw new ArgumentException("ChaCha20-Poly1305 requires a 32-byte key.", nameof(key));
-        if (rc == 2) throw new ArgumentException("ChaCha20-Poly1305 requires a 12-byte nonce.", nameof(nonce));
-        if (rc != 0) throw new CryptographicException("ChaCha20-Poly1305 encryption failed.");
+        if (rc == 1) throw new ArgumentException(CryptoNative.ErrorText(32), nameof(key));
+        if (rc == 2) throw new ArgumentException(CryptoNative.ErrorText(33), nameof(nonce));
+        if (rc != 0) throw new CryptographicException(CryptoNative.ErrorText(34));
         return (ct, tag);
     }
 

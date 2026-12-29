@@ -40,6 +40,11 @@ int   gmb_crypto_chacha20poly1305_decrypt_checked(const unsigned char* key, size
                                                   const unsigned char* tag, size_t tag_len,
                                                   unsigned char* pt);
 
+/* Messaggi errore/validazione CommonLib.CryptoUtils (heap, liberare con
+ * gmb_crypto_abi_free): kind 1..34, arg usato dai kind con segnaposto
+ * (1/4 algoritmo, 2/3 path, 12 curva). Vedi gmb_crypto_abi.c per la tabella. */
+char* gmb_crypto_error_text(int kind, const char* arg);
+
 /* Selezione per nome (case-insensitive ASCII) di hash/HMAC: scrive in out (cap >= size)
  * e ritorna la lunghezza del digest, 0 se algoritmo sconosciuto o buffer insufficiente. */
 int   gmb_crypto_hash_named(const char* algorithm, const unsigned char* data, size_t len,
