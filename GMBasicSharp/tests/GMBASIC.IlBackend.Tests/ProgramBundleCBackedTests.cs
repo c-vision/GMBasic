@@ -39,6 +39,11 @@ public class ProgramBundleCBackedTests
             var third = ProgramBundle.CopyNextTo(outDir, main);
             Assert.Contains(outSettings, third);
             Assert.Contains("0.7", File.ReadAllText(outSettings));
+
+            var blocked = Path.Combine(root, "blocked-out");
+            File.WriteAllText(blocked, "x");
+            var badOut = Assert.Throws<IOException>(() => ProgramBundle.CopyNextTo(blocked, main));
+            Assert.Equal($"Impossibile creare la cartella di output: {blocked}", badOut.Message);
         }
         finally { Directory.Delete(root, true); }
     }

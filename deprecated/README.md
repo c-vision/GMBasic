@@ -3483,3 +3483,14 @@ mancante/destinazione/creazione/estrazione/lettura (kind 1..9, arg algoritmo/nom
 stringhe/interpolazioni managed. Originali già in
 `deprecated/commonlib/compression/CompressionUtils.cs` e `NativeCompress.cs`. Verifica:
 `CompressionCBackedTests` 2/2 (assert messaggi); build standard verdi.
+
+## commonlib/io/ — messaggi errore I/O residui nel runtime C (`gmb_fs_error_text`)
+
+Esteso `gmb_fs_error_text` in `gmb_fsutil.c` con kind 21..26: scrittura file, file not
+found, lettura slice HTTP, aggiornamento `.env`, chiave `.env` vuota, creazione cartella
+output bundle; `EnvFile`, `ImageUtils`, `HttpClientHelper.SaveToFile`, `HttpRange` e
+`ProgramBundle` usano `FileSystemUtilsNative.ErrorText`, senza stringhe/interpolazioni
+managed. Originali già in `deprecated/commonlib/env/`, `media/`, `http/`, `bundle/` e
+`FileSystemUtilsNative.cs`. Verifica: `EnvFileCBackedTests` 1/1, `HttpUtilsCBackedTests`
+3/3, `MediaCBackedTests` 2/2, `ProgramBundleCBackedTests` 8/8, `HttpClientCBackedTests`
+6/6, `FileSystemUtilsCBackedTests` 8/8; build standard verdi.

@@ -48,7 +48,7 @@ public sealed class FetchResult
     public void SaveToFile(string path)
     {
         var rc = FileSystemUtilsNative.WriteIfChanged(path, BodyBytes ?? System.Array.Empty<byte>());
-        if (rc < 0) throw new System.IO.IOException($"Impossibile scrivere il file: {path}");
+        if (rc < 0) throw new System.IO.IOException(FileSystemUtilsNative.ErrorText(21, path));
     }
 }
 

@@ -45,8 +45,10 @@ public class HttpUtilsCBackedTests
             Assert.Equal(new byte[] { 5, 6 }, CommonLib.Http.HttpRange.ReadSlice(tmp, 5, 10));
             Assert.Empty(CommonLib.Http.HttpRange.ReadSlice(tmp, 99, 3));
             Assert.Empty(CommonLib.Http.HttpRange.ReadSlice(tmp, 0, 0));
-            Assert.Throws<FileNotFoundException>(() =>
-                CommonLib.Http.HttpRange.ReadSlice(tmp + ".missing", 0, 3));
+            var missing = tmp + ".missing";
+            var missingEx = Assert.Throws<FileNotFoundException>(() =>
+                CommonLib.Http.HttpRange.ReadSlice(missing, 0, 3));
+            Assert.StartsWith($"Could not find file '{missing}'.", missingEx.Message);
         }
         finally { try { File.Delete(tmp); } catch { } }
     }

@@ -93,13 +93,13 @@ public static class EnvFile
         switch (EnvFileNative.KeyStatus(key))
         {
             case 1: throw new ArgumentNullException(nameof(key));
-            case 2: throw new ArgumentException("La chiave non può essere vuota.", nameof(key));
+            case 2: throw new ArgumentException(FileSystemUtilsNative.ErrorText(25), nameof(key));
         }
         var file = path ?? DefaultPath;
         lock (Lock)
         {
             if (EnvFileNative.SetValue(file, key, value) != 0)
-                throw new IOException($"Impossibile aggiornare il file .env: {file}");
+                throw new IOException(FileSystemUtilsNative.ErrorText(24, file));
             Environment.SetEnvironmentVariable(key, value);
         }
     }

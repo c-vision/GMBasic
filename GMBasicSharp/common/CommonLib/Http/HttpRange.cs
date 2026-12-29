@@ -44,8 +44,8 @@ public static class HttpRange
         var n = FileSystemUtilsNative.ReadSlice(path, start, count, buffer);
         if (n < 0)
         {
-            if (n == -2) throw new FileNotFoundException($"Could not find file '{path}'.", path);
-            throw new IOException($"Impossibile leggere la fetta del file: {path}");
+            if (n == -2) throw new FileNotFoundException(FileSystemUtilsNative.ErrorText(22, path), path);
+            throw new IOException(FileSystemUtilsNative.ErrorText(23, path));
         }
         if (n == buffer.Length) return buffer;
         var trimmed = new byte[checked((int)n)];

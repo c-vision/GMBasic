@@ -46,7 +46,7 @@ public static class ProgramBundle
         var written = new List<string>();
         if (string.IsNullOrWhiteSpace(outputDir)) return written;
         if (!FileSystemUtilsNative.MkdirP(outputDir))
-            throw new IOException($"Impossibile creare la cartella di output: {outputDir}");
+            throw new IOException(FileSystemUtilsNative.ErrorText(26, outputDir));
 
         // app.settings.json DEL PROGRAMMA (serve ai settings minimi e ai cervelli dichiarati)
         var appPathC = ProgramBundleNative.BundleAppPath(basFile);

@@ -34,8 +34,10 @@ int  gmb_fs_special_folder_parse(const char* name, int* out_value);
 char* gmb_fs_special_folder_invalid_error(const char* name);
 void  gmb_fs_special_folder_free(char* p);
 
-/* Messaggi errore CommonLib.FileSystemUtils (heap, liberare con gmb_fs_error_free):
- * kind 1..20; a/b sono i segnaposto (%s) delle voci parametriche (path, src/dest). */
+/* Messaggi errore CommonLib (heap, liberare con gmb_fs_error_free):
+ * kind 1..20 FileSystemUtils, 21 scrittura file, 22 file not found,
+ * 23 lettura fetta, 24 aggiornamento .env, 25 chiave .env vuota,
+ * 26 creazione cartella output bundle; a/b sono i segnaposto (%s). */
 char* gmb_fs_error_text(int kind, const char* a, const char* b);
 void  gmb_fs_error_free(char* p);
 

@@ -231,6 +231,12 @@ char* gmb_fs_error_text(int kind, const char* a, const char* b)
         case 18: return fs_error_format("File già esistente: %s", a, b);
         case 19: return fs_error_format("Impossibile copiare il file: %s -> %s", a, b);
         case 20: return fs_error_format("Impossibile creare il file: %s", a, b);
+        case 21: return fs_error_format("Impossibile scrivere il file: %s", a, b);
+        case 22: return fs_error_format("Could not find file '%s'.", a, b);
+        case 23: return fs_error_format("Impossibile leggere la fetta del file: %s", a, b);
+        case 24: return fs_error_format("Impossibile aggiornare il file .env: %s", a, b);
+        case 25: return fs_error_dup("La chiave non può essere vuota.");
+        case 26: return fs_error_format("Impossibile creare la cartella di output: %s", a, b);
         default: return fs_error_dup("");
     }
 }

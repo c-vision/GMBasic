@@ -37,7 +37,7 @@ public static class ImageUtils
         {
             var png = EncodePng(rgba, w, h);
             if (FileSystemUtilsNative.WriteIfChanged(path, png) < 0)
-                throw new System.IO.IOException($"Impossibile scrivere il file: {path}");
+                throw new System.IO.IOException(FileSystemUtilsNative.ErrorText(21, path));
             return true;
         }
         catch (Exception ex) { error = MediaNative.ImageWriteError(ex.Message); return false; }

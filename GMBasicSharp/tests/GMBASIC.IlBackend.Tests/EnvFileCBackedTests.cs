@@ -44,7 +44,10 @@ public class EnvFileCBackedTests
             Assert.Contains($"{key5}=annidato\n", File.ReadAllText(nestedPath));
             Environment.SetEnvironmentVariable(key5, null);
             Assert.Throws<ArgumentNullException>(() => EnvFile.Set(null!, "x", path));
-            Assert.Throws<ArgumentException>(() => EnvFile.Set("   ", "x", path));
+            var emptyKey = Assert.Throws<ArgumentException>(() => EnvFile.Set("   ", "x", path));
+            Assert.StartsWith("La chiave non può essere vuota.", emptyKey.Message);
+            var badTarget = Assert.Throws<IOException>(() => EnvFile.Set(key5, "x", dir));
+            Assert.Equal($"Impossibile aggiornare il file .env: {dir}", badTarget.Message);
             Environment.SetEnvironmentVariable(key4, null);
         }
         finally
