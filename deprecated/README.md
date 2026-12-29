@@ -3588,6 +3588,15 @@ valore non valido con indice/re/im; `MathNative.FftInvalidText` espone la P/Invo
 guardie e tipi di eccezione host. Originali già in `deprecated/commonlib/numerics/`.
 Verifica: `NumericsCBackedTests` 42/42 (assert messaggi); build standard verdi.
 
+## commonlib/numerics/ — messaggi errore Stats/HypothesisTests nel runtime C
+
+Esteso `gmb_anf_error_text` in `gmb_analysis_flat.c` (kind 24..50) con i messaggi di Stats
+descrittive/distribuzioni e HypothesisTests (campioni, CHI2, FISHER, SHAPIRO, lunghezze
+appaiate); `Stats.cs`/`HypothesisTests.cs` rimuovono stringhe/interpolazioni managed
+mantenendo guardie e tipi di eccezione host. Originali già in
+`deprecated/commonlib/numerics/Stats.cs`, `HypothesisTests.cs`. Verifica:
+`NumericsCBackedTests` 42/42 (assert messaggi); build standard verdi.
+
 ## commonlib/convert/ — booleani e delimitatori contenitore nel runtime C
 
 `gmb_conv_bool_text` e `gmb_conv_delimiter` in `gmb_conv_abi.c` forniscono in C

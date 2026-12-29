@@ -666,6 +666,37 @@ char* gmb_anf_error_text(int kind, long long a, long long b)
         case 21: s = "Numero di punti insufficiente per k cluster."; break;
         case 22: s = "Gli array real e imag devono avere la stessa lunghezza."; break;
         case 23: s = "d non può essere 0."; break;
+        case 24: s = "L'array di dati per MEAN non può essere vuoto."; break;
+        case 25: s = "L'array di dati per MEDIAN non può essere vuoto."; break;
+        case 26: s = "L'array di dati per VARIANCE deve contenere almeno due elementi."; break;
+        case 27: s = "L'array di dati per STDDEV deve contenere almeno due elementi."; break;
+        case 28: s = "L'array di dati per SKEWNESS deve contenere almeno tre elementi."; break;
+        case 29: s = "L'array di dati per KURTOSIS deve contenere almeno quattro elementi."; break;
+        case 30: s = "Gli array di dati per CORRELATION non possono essere vuoti."; break;
+        case 31: s = "Gli array di dati per CORRELATION devono avere la stessa lunghezza."; break;
+        case 32: s = "L'array di dati per MIN non può essere vuoto."; break;
+        case 33: s = "L'array di dati per MAX non può essere vuoto."; break;
+        case 34: s = "Array vuoto"; break;
+        case 35: s = "Il percentile deve essere tra 0 e 1"; break;
+        case 36: s = "L'array di dati per MAD non può essere vuoto."; break;
+        case 37: s = "La deviazione standard deve essere positiva."; break;
+        case 38: s = "Il valore massimo deve essere maggiore del minimo."; break;
+        case 39: s = "Parametri non validi."; break;
+        case 40: s = "La probabilità p deve essere tra 0 e 1."; break;
+        case 41: {
+            char* out = (char*)malloc(96);
+            if (out) snprintf(out, 96, "Il campione richiede almeno %lld osservazioni.", a);
+            return out;
+        }
+        case 42: s = "Il campione contiene valori non finiti."; break;
+        case 43: s = "CHI2 richiede vettori della stessa lunghezza."; break;
+        case 44: s = "CHI2 richiede osservazioni non negative e attese positive."; break;
+        case 45: s = "Le frequenze osservate e attese devono avere la stessa somma."; break;
+        case 46: s = "FISHER richiede conteggi non negativi."; break;
+        case 47: s = "La deviazione standard della popolazione deve essere positiva."; break;
+        case 48: s = "SHAPIRO supporta al massimo 5000 osservazioni."; break;
+        case 49: s = "I campioni devono avere la stessa lunghezza."; break;
+        case 50: s = "Il t-test appaiato richiede campioni della stessa lunghezza."; break;
         default: s = ""; break;
     }
     size_t n = strlen(s) + 1;

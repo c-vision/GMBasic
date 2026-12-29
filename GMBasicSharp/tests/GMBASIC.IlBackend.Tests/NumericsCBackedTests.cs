@@ -620,24 +620,35 @@ public class NumericsCBackedTests
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([1.0], [1.0]));
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([1.0, double.NaN], [1.0, 1.0]));
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([1.0, 2.0], [1.0]));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([-1.0, 3.0], [1.0, 1.0]));
+        var chiLen = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([1.0, 2.0], [1.0, 1.0, 1.0]));
+        Assert.StartsWith("CHI2 richiede vettori della stessa lunghezza.", chiLen.Message);
+        var chiNeg = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([-1.0, 3.0], [1.0, 1.0]));
+        Assert.StartsWith("CHI2 richiede osservazioni non negative e attese positive.", chiNeg.Message);
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([1.0, 1.0], [1.0, 0.0]));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([1.0, 2.0], [1.0, 2.1]));
+        var chiSum = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ChiSquareGoodnessOfFit([1.0, 2.0], [1.0, 2.1]));
+        Assert.StartsWith("Le frequenze osservate e attese devono avere la stessa somma.", chiSum.Message);
     }
 
     [Fact]
     public void Hypothesis_Sample_Validation_Is_In_C()
     {
         Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.TTestIndependent(null!, [1.0, 2.0]));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.TTestIndependent([1.0], [1.0, 2.0]));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.TTestIndependent([1.0, double.NaN], [1.0, 2.0]));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.TTestPaired([1.0, 2.0], [1.0, 2.0, 3.0]));
+        var shortSample = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.TTestIndependent([1.0], [1.0, 2.0]));
+        Assert.StartsWith("Il campione richiede almeno 2 osservazioni.", shortSample.Message);
+        var nonFinite = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.TTestIndependent([1.0, double.NaN], [1.0, 2.0]));
+        Assert.StartsWith("Il campione contiene valori non finiti.", nonFinite.Message);
+        var pairedLen = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.TTestPaired([1.0, 2.0], [1.0, 2.0, 3.0]));
+        Assert.StartsWith("Il t-test appaiato richiede campioni della stessa lunghezza.", pairedLen.Message);
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.TTestOneSample([1.0], 0.0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.ZTestOneSample([1.0, 2.0], 0.0, 0.0));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.KolmogorovSmirnovTwoSample([], [1.0]));
+        var zErr = Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.ZTestOneSample([1.0, 2.0], 0.0, 0.0));
+        Assert.Contains("La deviazione standard della popolazione deve essere positiva.", zErr.Message);
+        var emptyKs = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.KolmogorovSmirnovTwoSample([], [1.0]));
+        Assert.StartsWith("Il campione richiede almeno 1 osservazioni.", emptyKs.Message);
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ShapiroWilk([1.0, 2.0]));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ShapiroWilk(new double[5001]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.FisherExact(-1, 1, 1, 1));
+        var shapiro = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.ShapiroWilk(new double[5001]));
+        Assert.StartsWith("SHAPIRO supporta al massimo 5000 osservazioni.", shapiro.Message);
+        var fisher = Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.FisherExact(-1, 1, 1, 1));
+        Assert.Contains("FISHER richiede conteggi non negativi.", fisher.Message);
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.NormalityTest([1.0, 2.0]));
         var tt = CommonLib.Numerics.TTestIndependent([1.0, 2.0, 3.0, 4.0], [2.0, 3.0, 4.0, 5.0]);
         AssertClose(6.0, tt.DegreesOfFreedom);
@@ -718,7 +729,8 @@ public class NumericsCBackedTests
     public void Descriptive_Stats_Validation_Is_In_C()
     {
         Assert.Equal(2.0, CommonLib.Numerics.Mean([1.0, 2.0, 3.0]));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Mean([]));
+        var meanErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Mean([]));
+        Assert.StartsWith("L'array di dati per MEAN non può essere vuoto.", meanErr.Message);
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Mean(null!));
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Median([]));
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Variance([1.0]));
@@ -730,7 +742,8 @@ public class NumericsCBackedTests
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Min([]));
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Max([]));
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Percentile([], 0.5));
-        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.Percentile([1.0, 2.0], 1.5));
+        var pctErr = Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.Percentile([1.0, 2.0], 1.5));
+        Assert.Contains("Il percentile deve essere tra 0 e 1", pctErr.Message);
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Mad([]));
     }
 

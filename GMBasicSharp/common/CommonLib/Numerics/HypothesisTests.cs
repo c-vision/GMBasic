@@ -39,8 +39,7 @@ public static partial class Numerics
     /// <exception cref="ArgumentException">Sollevata se i campioni sono troppo corti o hanno lunghezze diverse.</exception>
     public static StatisticalTestResult TTestPaired(double[] first, double[] second)
     {
-        ValidatePair(first, second, 2, true,
-            "Il t-test appaiato richiede campioni della stessa lunghezza.");
+        ValidatePair(first, second, 2, true, paired: true);
         return HypothesisNative.TTestPaired(first, second);
     }
 
@@ -71,15 +70,15 @@ public static partial class Numerics
         switch (HypothesisNative.Chi2Check(observed, observed?.Length ?? 0, expected, expected?.Length ?? 0))
         {
             case 1: throw new ArgumentNullException(nameof(observed));
-            case 2: throw new ArgumentException("Il campione richiede almeno 2 osservazioni.", nameof(observed));
-            case 3: throw new ArgumentException("Il campione contiene valori non finiti.", nameof(observed));
+            case 2: throw new ArgumentException(MathNative.ErrorText(41, 2), nameof(observed));
+            case 3: throw new ArgumentException(MathNative.ErrorText(42), nameof(observed));
             case 4: throw new ArgumentNullException(nameof(expected));
-            case 5: throw new ArgumentException("Il campione richiede almeno 2 osservazioni.", nameof(expected));
-            case 6: throw new ArgumentException("Il campione contiene valori non finiti.", nameof(expected));
-            case 7: throw new ArgumentException("CHI2 richiede vettori della stessa lunghezza.", nameof(expected));
+            case 5: throw new ArgumentException(MathNative.ErrorText(41, 2), nameof(expected));
+            case 6: throw new ArgumentException(MathNative.ErrorText(42), nameof(expected));
+            case 7: throw new ArgumentException(MathNative.ErrorText(43), nameof(expected));
             case 8:
-            case 9: throw new ArgumentException("CHI2 richiede osservazioni non negative e attese positive.");
-            case 10: throw new ArgumentException("Le frequenze osservate e attese devono avere la stessa somma.");
+            case 9: throw new ArgumentException(MathNative.ErrorText(44));
+            case 10: throw new ArgumentException(MathNative.ErrorText(45));
         }
         return HypothesisNative.Chi2(observed!, expected!);
     }
@@ -96,7 +95,7 @@ public static partial class Numerics
     public static StatisticalTestResult FisherExact(int a, int b, int c, int d)
     {
         if (HypothesisNative.CheckFisher4(a, b, c, d) != 0)
-            throw new ArgumentOutOfRangeException(nameof(a), "FISHER richiede conteggi non negativi.");
+            throw new ArgumentOutOfRangeException(nameof(a), MathNative.ErrorText(46));
 
         return HypothesisNative.Fisher(a, b, c, d);
     }
@@ -120,7 +119,7 @@ public static partial class Numerics
         if (HypothesisNative.CheckZTest(populationStandardDeviation) != 0)
             throw new ArgumentOutOfRangeException(
                 nameof(populationStandardDeviation),
-                "La deviazione standard della popolazione deve essere positiva.");
+                MathNative.ErrorText(47));
         return HypothesisNative.ZTest(sample, populationMean, populationStandardDeviation);
     }
 
@@ -148,7 +147,7 @@ public static partial class Numerics
     {
         ValidateSample(sample, nameof(sample), 3);
         if (HypothesisNative.CheckMaxLen(sample.Length, 5000) != 0)
-            throw new ArgumentException("SHAPIRO supporta al massimo 5000 osservazioni.", nameof(sample));
+            throw new ArgumentException(MathNative.ErrorText(48), nameof(sample));
 
         return HypothesisNative.ShapiroWilk(sample);
     }
@@ -174,18 +173,18 @@ public static partial class Numerics
     /// <exception cref="ArgumentNullException">Sollevata se il campione è null.</exception>
     /// <exception cref="ArgumentException">Sollevata se dimensione o valori non sono validi.</exception>
     private static void ValidatePair(double[] first, double[] second, int minimumLength,
-        bool requireSameLength, string? differentLengthMessage = null)
+        bool requireSameLength, bool paired = false)
     {
         switch (HypothesisNative.CheckPair(first, first?.Length ?? 0, second, second?.Length ?? 0,
                     minimumLength, requireSameLength))
         {
             case 1: throw new ArgumentNullException(nameof(first));
-            case 2: throw new ArgumentException($"Il campione richiede almeno {minimumLength} osservazioni.", nameof(first));
-            case 3: throw new ArgumentException("Il campione contiene valori non finiti.", nameof(first));
+            case 2: throw new ArgumentException(MathNative.ErrorText(41, minimumLength), nameof(first));
+            case 3: throw new ArgumentException(MathNative.ErrorText(42), nameof(first));
             case 4: throw new ArgumentNullException(nameof(second));
-            case 5: throw new ArgumentException($"Il campione richiede almeno {minimumLength} osservazioni.", nameof(second));
-            case 6: throw new ArgumentException("Il campione contiene valori non finiti.", nameof(second));
-            case 7: throw new ArgumentException(differentLengthMessage ?? "I campioni devono avere la stessa lunghezza.", nameof(second));
+            case 5: throw new ArgumentException(MathNative.ErrorText(41, minimumLength), nameof(second));
+            case 6: throw new ArgumentException(MathNative.ErrorText(42), nameof(second));
+            case 7: throw new ArgumentException(MathNative.ErrorText(paired ? 50 : 49), nameof(second));
         }
     }
 
@@ -194,8 +193,8 @@ public static partial class Numerics
         switch (HypothesisNative.CheckSample(sample, sample?.Length ?? 0, minimumLength))
         {
             case 1: throw new ArgumentNullException(parameterName);
-            case 2: throw new ArgumentException($"Il campione richiede almeno {minimumLength} osservazioni.", parameterName);
-            case 3: throw new ArgumentException("Il campione contiene valori non finiti.", parameterName);
+            case 2: throw new ArgumentException(MathNative.ErrorText(41, minimumLength), parameterName);
+            case 3: throw new ArgumentException(MathNative.ErrorText(42), parameterName);
         }
     }
 

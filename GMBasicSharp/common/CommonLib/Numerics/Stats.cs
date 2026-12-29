@@ -69,7 +69,7 @@ public static partial class Numerics
     public static double Mean(double[] data)
     {
         if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 1) != 0)
-            throw new ArgumentException("L'array di dati per MEAN non può essere vuoto.");
+            throw new ArgumentException(MathNative.ErrorText(24));
         return AnalysisNative.Mean(data);
     }
 
@@ -83,7 +83,7 @@ public static partial class Numerics
     public static double Median(double[] data)
     {
         if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 1) != 0)
-            throw new ArgumentException("L'array di dati per MEDIAN non può essere vuoto.");
+            throw new ArgumentException(MathNative.ErrorText(25));
         return AnalysisNative.Median(data);
     }
 
@@ -97,7 +97,7 @@ public static partial class Numerics
     public static double Variance(double[] data)
     {
         if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 2) != 0)
-            throw new ArgumentException("L'array di dati per VARIANCE deve contenere almeno due elementi.");
+            throw new ArgumentException(MathNative.ErrorText(26));
         return AnalysisNative.Variance(data);
     }
 
@@ -111,7 +111,7 @@ public static partial class Numerics
     public static double StdDev(double[] data)
     {
         if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 2) != 0)
-            throw new ArgumentException("L'array di dati per STDDEV deve contenere almeno due elementi.");
+            throw new ArgumentException(MathNative.ErrorText(27));
         return AnalysisNative.StdDev(data);
     }
 
@@ -125,7 +125,7 @@ public static partial class Numerics
     public static double Skewness(double[] data)
     {
         if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 3) != 0)
-            throw new ArgumentException("L'array di dati per SKEWNESS deve contenere almeno tre elementi.");
+            throw new ArgumentException(MathNative.ErrorText(28));
         return AnalysisNative.Skewness(data);
     }
 
@@ -139,7 +139,7 @@ public static partial class Numerics
     public static double Kurtosis(double[] data)
     {
         if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 4) != 0)
-            throw new ArgumentException("L'array di dati per KURTOSIS deve contenere almeno quattro elementi.");
+            throw new ArgumentException(MathNative.ErrorText(29));
         return AnalysisNative.Kurtosis(data);
     }
 
@@ -155,8 +155,8 @@ public static partial class Numerics
     {
         switch (AnalysisNative.CheckCorrelation(dataA, dataA?.Length ?? 0, dataB, dataB?.Length ?? 0))
         {
-            case 1: throw new ArgumentException("Gli array di dati per CORRELATION non possono essere vuoti.");
-            case 2: throw new ArgumentException("Gli array di dati per CORRELATION devono avere la stessa lunghezza.");
+            case 1: throw new ArgumentException(MathNative.ErrorText(30));
+            case 2: throw new ArgumentException(MathNative.ErrorText(31));
         }
         return AnalysisNative.Correlation(dataA, dataB);
     }
@@ -171,7 +171,7 @@ public static partial class Numerics
     public static double Min(double[] data)
     {
         if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 1) != 0)
-            throw new ArgumentException("L'array di dati per MIN non può essere vuoto.");
+            throw new ArgumentException(MathNative.ErrorText(32));
         return AnalysisNative.Min(data);
     }
 
@@ -185,7 +185,7 @@ public static partial class Numerics
     public static double Max(double[] data)
     {
         if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 1) != 0)
-            throw new ArgumentException("L'array di dati per MAX non può essere vuoto.");
+            throw new ArgumentException(MathNative.ErrorText(33));
         return AnalysisNative.Max(data);
     }
 
@@ -201,9 +201,9 @@ public static partial class Numerics
     public static double Percentile(double[] data, double fraction)
     {
         if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 1) != 0)
-            throw new ArgumentException("Array vuoto");
+            throw new ArgumentException(MathNative.ErrorText(34));
         if (AnalysisNative.CheckFraction(fraction) != 0)
-            throw new ArgumentOutOfRangeException(nameof(fraction), "Il percentile deve essere tra 0 e 1");
+            throw new ArgumentOutOfRangeException(nameof(fraction), MathNative.ErrorText(35));
         return AnalysisNative.PercentileFraction(data, fraction);
     }
 
@@ -217,7 +217,7 @@ public static partial class Numerics
     public static double Mad(double[] data)
     {
         if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 1) != 0)
-            throw new ArgumentException("L'array di dati per MAD non può essere vuoto.");
+            throw new ArgumentException(MathNative.ErrorText(36));
         return AnalysisNative.Mad(data);
     }
 
@@ -252,7 +252,7 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.NormalPdf(0, 1, 0); // circa 0.3989</example>
     public static double NormalPdf(double mean, double stdDev, double x)
     {
-        if (StatsDistNative.CheckPositive(stdDev) != 0) throw new ArgumentOutOfRangeException(nameof(stdDev), "La deviazione standard deve essere positiva.");
+        if (StatsDistNative.CheckPositive(stdDev) != 0) throw new ArgumentOutOfRangeException(nameof(stdDev), MathNative.ErrorText(37));
         return StatsDistNative.NormalPdf(mean, stdDev, x);
     }
 
@@ -267,7 +267,7 @@ public static partial class Numerics
     /// <example>double cdf = Numerics.NormalCdf(0, 1, 0); // restituisce 0.5</example>
     public static double NormalCdf(double mean, double stdDev, double x)
     {
-        if (StatsDistNative.CheckPositive(stdDev) != 0) throw new ArgumentOutOfRangeException(nameof(stdDev), "La deviazione standard deve essere positiva.");
+        if (StatsDistNative.CheckPositive(stdDev) != 0) throw new ArgumentOutOfRangeException(nameof(stdDev), MathNative.ErrorText(37));
         return StatsDistNative.NormalCdf(mean, stdDev, x);
     }
 
@@ -770,7 +770,7 @@ public static partial class Numerics
     /// <example>double pdf = Numerics.UniformPdf(0, 1, 0.5); // restituisce 1.0</example>
     public static double UniformPdf(double min, double max, double x)
     {
-        if (StatsDistNative.CheckBounds(min, max) != 0) throw new ArgumentException("Il valore massimo deve essere maggiore del minimo.");
+        if (StatsDistNative.CheckBounds(min, max) != 0) throw new ArgumentException(MathNative.ErrorText(38));
         return StatsDistNative.UniformPdf(min, max, x);
     }
 
@@ -815,7 +815,7 @@ public static partial class Numerics
     /// <example>double pmf = Numerics.BinomialPmf(0.5, 10, 5); // probabilità di 5 successi su 10</example>
     public static double BinomialPmf(double p, int n, int k)
     {
-        if (StatsDistNative.CheckBinomial(p, n) != 0) throw new ArgumentException("Parametri non validi.");
+        if (StatsDistNative.CheckBinomial(p, n) != 0) throw new ArgumentException(MathNative.ErrorText(39));
         return StatsDistNative.BinomialPmf(p, n, k);
     }
 
@@ -841,7 +841,7 @@ public static partial class Numerics
     /// <example>double pmf = Numerics.GeometricPmf(0.5, 3); // probabilità di successo al 3° tentativo</example>
     public static double GeometricPmf(double p, int k)
     {
-        if (StatsDistNative.CheckProbability(p) != 0) throw new ArgumentException("La probabilità p deve essere tra 0 e 1.");
+        if (StatsDistNative.CheckProbability(p) != 0) throw new ArgumentException(MathNative.ErrorText(40));
         return StatsDistNative.GeometricPmf(p, k);
     }
 
@@ -856,7 +856,7 @@ public static partial class Numerics
     /// <example>double pmf = Numerics.NegativeBinomialPmf(3, 0.5, 2);</example>
     public static double NegativeBinomialPmf(double r, double p, int k)
     {
-        if (StatsDistNative.CheckNegBinom(r, p) != 0) throw new ArgumentException("Parametri non validi.");
+        if (StatsDistNative.CheckNegBinom(r, p) != 0) throw new ArgumentException(MathNative.ErrorText(39));
         // Bug reale pre-esistente: chiamava NegativeBinomial.PMF(p, r, k) — invertiti rispetto
         // alla firma di MathNet stessa (PMF(r, p, k), verificato dallo stack trace di
         // un'eccezione "Invalid parametrization" con p=5 fuori da [0,1] perche' in realta' era r
