@@ -3579,6 +3579,15 @@ mantenendo guardie e tipi di eccezione host. Originali già in
 `deprecated/commonlib/numerics/Math.cs`, `MathNative.cs`. Verifica: `NumericsCBackedTests`
 42/42 (assert messaggi); build standard verdi.
 
+## commonlib/numerics/ — messaggi errore Analysis/Advanced/FFT nel runtime C
+
+Esteso `gmb_anf_error_text` in `gmb_analysis_flat.c` (kind 13..23) con i messaggi di
+dimensionalità/ACF/matrice/ANOVA/ADF/KMeans/FFT, più `gmb_anf_fft_invalid_text` per il
+valore non valido con indice/re/im; `MathNative.FftInvalidText` espone la P/Invoke e
+`Analysis.cs`/`Advanced.cs`/`FFT.cs` rimuovono stringhe/interpolazioni managed mantenendo
+guardie e tipi di eccezione host. Originali già in `deprecated/commonlib/numerics/`.
+Verifica: `NumericsCBackedTests` 42/42 (assert messaggi); build standard verdi.
+
 ## commonlib/convert/ — booleani e delimitatori contenitore nel runtime C
 
 `gmb_conv_bool_text` e `gmb_conv_delimiter` in `gmb_conv_abi.c` forniscono in C

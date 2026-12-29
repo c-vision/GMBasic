@@ -823,13 +823,17 @@ public class NumericsCBackedTests
     [Fact]
     public void Advanced_Validation_Guards_Are_In_C()
     {
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.EuclideanDistanceSquared([1.0], [1.0, 2.0]));
+        var dimErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.EuclideanDistanceSquared([1.0], [1.0, 2.0]));
+        Assert.StartsWith("I punti devono avere la stessa dimensionalità.", dimErr.Message);
         AssertClose(25.0, CommonLib.Numerics.EuclideanDistanceSquared([1.0, 2.0], [4.0, 6.0]));
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.YuleWalker(null!, 1));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.YuleWalker([1.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Anova([[1.0, 2.0]]));
+        var ywErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.YuleWalker([1.0], 2));
+        Assert.StartsWith("ACF troppo corto per l'ordine AR specificato.", ywErr.Message);
+        var anovaGroups = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Anova([[1.0, 2.0]]));
+        Assert.StartsWith("ANOVA richiede almeno due gruppi non vuoti.", anovaGroups.Message);
         Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Anova([[1.0], null!]));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Anova([[1.0], [1.0]]));
+        var anovaDof = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Anova([[1.0], [1.0]]));
+        Assert.StartsWith("ANOVA richiede almeno un grado di libertà interno ai gruppi.", anovaDof.Message);
         var anova = CommonLib.Numerics.Anova([[2.0, 3.0, 4.0, 5.0], [4.0, 5.0, 6.0, 7.0]]);
         AssertClose(4.8, anova.fStat, 1e-12);
     }
@@ -870,10 +874,14 @@ public class NumericsCBackedTests
     [Fact]
     public void Analysis_Adf_KMeans_Validation_Is_In_C()
     {
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.AdfTest([1.0, 2.0, 3.0, 4.0]));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.AdfTest([1.0, 2.0, 3.0, 4.0, 5.0]));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.KMeansCluster([1.0], 0));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.KMeansCluster([1.0], 2));
+        var adf5 = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.AdfTest([1.0, 2.0, 3.0, 4.0]));
+        Assert.StartsWith("Serie troppo corta per il test ADF (minimo 5 punti).", adf5.Message);
+        var adf6 = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.AdfTest([1.0, 2.0, 3.0, 4.0, 5.0]));
+        Assert.StartsWith("Serie troppo corta per il test ADF aumentato.", adf6.Message);
+        var kErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.KMeansCluster([1.0], 0));
+        Assert.StartsWith("k deve essere positivo.", kErr.Message);
+        var clusterErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.KMeansCluster([1.0], 2));
+        Assert.StartsWith("Numero di punti insufficiente per k cluster.", clusterErr.Message);
         var series = Enumerable.Range(0, 50).Select(i => (double)i).ToArray();
         var adf = CommonLib.Numerics.AdfTest(series);
         Assert.True(double.IsFinite(adf.statistic));
@@ -988,8 +996,9 @@ public class NumericsCBackedTests
         AssertClose(1.0, r[0, 1]);
         AssertClose(2.0, r[1, 0]);
         AssertClose(3.0, r[1, 1]);
-        Assert.Throws<ArgumentException>(() =>
+        var subErr = Assert.Throws<ArgumentException>(() =>
             CommonLib.Numerics.SubtractRowVector(m, Vector.Build.DenseOfArray([1.0])));
+        Assert.StartsWith("Il numero di colonne della matrice deve corrispondere alla lunghezza del vettore da sottrarre.", subErr.Message);
     }
 
     [Fact]

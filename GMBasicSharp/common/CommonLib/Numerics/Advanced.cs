@@ -25,7 +25,7 @@ public static partial class Numerics
     public static double EuclideanDistanceSquared(double[] p1, double[] p2)
     {
         if (AnalysisNative.CheckSameLen(p1.Length, p2.Length) != 0)
-            throw new ArgumentException("I punti devono avere la stessa dimensionalità.");
+            throw new ArgumentException(MathNative.ErrorText(13));
         return AnalysisNative.EuclideanDistanceSquared(p1, p2);
     }
 
@@ -87,7 +87,7 @@ public static partial class Numerics
     public static double[] YuleWalker(double[] acf, int p)
     {
         if (AnalysisNative.CheckArray(acf, acf?.Length ?? 0, p + 1) != 0)
-            throw new ArgumentException("ACF troppo corto per l'ordine AR specificato.");
+            throw new ArgumentException(MathNative.ErrorText(14));
 
         return AnalysisNative.YuleWalker(acf, p);
     }
@@ -122,8 +122,7 @@ public static partial class Numerics
     {
         if (AnalysisNative.CheckSameLen(matrix.ColumnCount, rowVector.Count) != 0)
         {
-            throw new ArgumentException(
-                "Il numero di colonne della matrice deve corrispondere alla lunghezza del vettore da sottrarre.");
+            throw new ArgumentException(MathNative.ErrorText(15));
         }
         var rows = matrix.RowCount;
         var cols = matrix.ColumnCount;
@@ -178,8 +177,8 @@ public static partial class Numerics
             sizes[gi] = groups[gi]?.Length ?? 0;
         switch (AnalysisNative.CheckAnova(groupCount, sizes))
         {
-            case 1: throw new ArgumentException("ANOVA richiede almeno due gruppi non vuoti.", nameof(groups));
-            case 2: throw new ArgumentException("ANOVA richiede almeno un grado di libertà interno ai gruppi.", nameof(groups));
+            case 1: throw new ArgumentException(MathNative.ErrorText(16), nameof(groups));
+            case 2: throw new ArgumentException(MathNative.ErrorText(17), nameof(groups));
         }
 
         var sampleCount = 0;

@@ -22,6 +22,7 @@ extern "C" {
  * 8 min>max, 9 Factorial negativo, 10 Factorial>20, 11 Perm/Comb, 12 mod inverse (a,n). */
 char* gmb_anf_error_text(int kind, long long a, long long b);
 char* gmb_anf_mod_inverse_error_text(const char* a, const char* n);
+char* gmb_anf_fft_invalid_text(int index, double re, double im);
 void  gmb_anf_error_free(void* p);
 
 double  gmb_anf_euclidean_distance_squared(const double* a, const double* b, int n);

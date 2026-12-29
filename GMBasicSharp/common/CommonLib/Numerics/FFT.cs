@@ -50,7 +50,7 @@ public static partial class Numerics
         if (real!.Length == 0)
             return new object[0, 2];
         if (imag != null && AnalysisNative.CheckSameLen(real.Length, imag.Length) != 0)
-            throw new ArgumentException("Gli array real e imag devono avere la stessa lunghezza.");
+            throw new ArgumentException(MathNative.ErrorText(22));
         ValidateFinite(real, imag);
         return FlatToObjectMatrix(FftNative.Fft(real, imag, false), real.Length);
     }
@@ -89,7 +89,7 @@ public static partial class Numerics
         if (real!.Length == 0)
             return new object[0, 2];
         if (imag != null && AnalysisNative.CheckSameLen(real.Length, imag.Length) != 0)
-            throw new ArgumentException("Gli array real e imag devono avere la stessa lunghezza.");
+            throw new ArgumentException(MathNative.ErrorText(22));
         ValidateFinite(real, imag);
         return FlatToObjectMatrix(FftNative.Fft(real, imag, true), real.Length);
     }
@@ -101,7 +101,7 @@ public static partial class Numerics
     public static double[] FftFreq(int n, double d = 1.0)
     {
         if (n <= 0) return Array.Empty<double>();
-        if (AnalysisNative.CheckZero(d) != 0) throw new ArgumentException("d non può essere 0.");
+        if (AnalysisNative.CheckZero(d) != 0) throw new ArgumentException(MathNative.ErrorText(23));
         return FftNative.FftFreq(n, d);
     }
 
@@ -135,7 +135,7 @@ public static partial class Numerics
         {
             var r = real[i];
             var im = imag != null ? imag[i] : 0.0;
-            throw new ArgumentException($"Valore non valido in posizione {i}: ({r}, {im})");
+            throw new ArgumentException(MathNative.FftInvalidText(i, r, im));
         }
     }
 

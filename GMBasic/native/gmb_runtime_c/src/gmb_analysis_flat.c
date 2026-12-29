@@ -655,6 +655,17 @@ char* gmb_anf_error_text(int kind, long long a, long long b)
             if (out) snprintf(out, 96, "%lld is not invertible in Z/%lldZ.", a, b);
             return out;
         }
+        case 13: s = "I punti devono avere la stessa dimensionalità."; break;
+        case 14: s = "ACF troppo corto per l'ordine AR specificato."; break;
+        case 15: s = "Il numero di colonne della matrice deve corrispondere alla lunghezza del vettore da sottrarre."; break;
+        case 16: s = "ANOVA richiede almeno due gruppi non vuoti."; break;
+        case 17: s = "ANOVA richiede almeno un grado di libertà interno ai gruppi."; break;
+        case 18: s = "Serie troppo corta per il test ADF (minimo 5 punti)."; break;
+        case 19: s = "Serie troppo corta per il test ADF aumentato."; break;
+        case 20: s = "k deve essere positivo."; break;
+        case 21: s = "Numero di punti insufficiente per k cluster."; break;
+        case 22: s = "Gli array real e imag devono avere la stessa lunghezza."; break;
+        case 23: s = "d non può essere 0."; break;
         default: s = ""; break;
     }
     size_t n = strlen(s) + 1;
@@ -670,6 +681,13 @@ char* gmb_anf_mod_inverse_error_text(const char* a, const char* n)
     size_t cap = strlen(pa) + strlen(pn) + 32;
     char* out = (char*)malloc(cap);
     if (out) snprintf(out, cap, "%s is not invertible in Z/%sZ.", pa, pn);
+    return out;
+}
+
+char* gmb_anf_fft_invalid_text(int index, double re, double im)
+{
+    char* out = (char*)malloc(160);
+    if (out) snprintf(out, 160, "Valore non valido in posizione %d: (%g, %g)", index, re, im);
     return out;
 }
 

@@ -144,6 +144,8 @@ internal static class MathNative
     [DllImport(Lib, EntryPoint = "gmb_anf_mod_inverse_error_text", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr p_mod_inverse_error_text(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? a, [MarshalAs(UnmanagedType.LPUTF8Str)] string? n);
+    [DllImport(Lib, EntryPoint = "gmb_anf_fft_invalid_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_fft_invalid_text(int index, double re, double im);
 
     internal static string ErrorText(int kind, long a = 0, long b = 0)
     {
@@ -156,6 +158,14 @@ internal static class MathNative
     internal static string ModInverseErrorText(string a, string n)
     {
         var p = p_mod_inverse_error_text(a, n);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { p_error_free(p); }
+    }
+
+    internal static string FftInvalidText(int index, double re, double im)
+    {
+        var p = p_fft_invalid_text(index, re, im);
         if (p == IntPtr.Zero) return string.Empty;
         try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
         finally { p_error_free(p); }
