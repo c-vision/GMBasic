@@ -123,8 +123,10 @@ public class FileReadWriteCBackedTests
 
             File.WriteAllText(f, "");
             Assert.Empty(FileReadWriteUtils.CoreReadAllLines(new FileInfo(f)));
-            Assert.Throws<FileNotFoundException>(() =>
-                FileReadWriteUtils.CoreReadAllLines(new FileInfo(Path.Combine(dir, "missing"))));
+            var missingLines = Path.Combine(dir, "missing");
+            var linesErr = Assert.Throws<FileNotFoundException>(() =>
+                FileReadWriteUtils.CoreReadAllLines(new FileInfo(missingLines)));
+            Assert.StartsWith($"Could not find file '{missingLines}'.", linesErr.Message);
             Assert.Equal(0, FileSystemUtils.CoreCountLines(
                 new FileInfo(Path.Combine(dir, "missing")), _ => true));
         }
@@ -163,8 +165,14 @@ public class FileReadWriteCBackedTests
             Assert.Equal(0, new FileInfo(e).Length);
 
             var missing = Path.Combine(dir, "missing");
-            Assert.Throws<FileNotFoundException>(() => FileReadWriteUtils.ReadAllBytes(missing));
-            Assert.Throws<FileNotFoundException>(() => FileReadWriteUtils.CoreReadAllText(missing));
+            var bytesErr = Assert.Throws<FileNotFoundException>(() => FileReadWriteUtils.ReadAllBytes(missing));
+            Assert.StartsWith($"Could not find file '{missing}'.", bytesErr.Message);
+            var textErr = Assert.Throws<FileNotFoundException>(() => FileReadWriteUtils.CoreReadAllText(missing));
+            Assert.StartsWith($"Could not find file '{missing}'.", textErr.Message);
+            var badPath = Path.Combine(dir, "no_such_dir", "out.txt");
+            var writeErr = Assert.Throws<IOException>(() =>
+                FileReadWriteUtils.CoreWriteAllBytes(new FileInfo(badPath), [1, 2]));
+            Assert.StartsWith($"Impossibile scrivere il file: {badPath}", writeErr.Message);
 
             var big = new byte[100000];
             for (var i = 0; i < big.Length; i++) big[i] = (byte)(i * 31);

@@ -296,12 +296,12 @@ internal static class FileSystemUtilsNative
         if (rc == 2)
         {
             if (items != IntPtr.Zero) p_free_list(items, count > 0 ? count : 0);
-            throw new FileNotFoundException($"Could not find file '{path}'.", path);
+            throw new FileNotFoundException(ErrorText(22, path), path);
         }
         if (rc != 1 || items == IntPtr.Zero || count <= 0)
         {
             if (items != IntPtr.Zero) p_free_list(items, count > 0 ? count : 0);
-            if (rc != 1) throw new IOException($"Impossibile leggere il file: {path}");
+            if (rc != 1) throw new IOException(ErrorText(27, path));
             return [];
         }
         try
@@ -320,8 +320,8 @@ internal static class FileSystemUtilsNative
     internal static byte[] ReadAllBytes(string path)
     {
         var rc = p_read_all(path, out var ptr, out var len);
-        if (rc == 2) throw new FileNotFoundException($"Could not find file '{path}'.", path);
-        if (rc != 1) throw new IOException($"Impossibile leggere il file: {path}");
+        if (rc == 2) throw new FileNotFoundException(ErrorText(22, path), path);
+        if (rc != 1) throw new IOException(ErrorText(27, path));
         if (ptr == IntPtr.Zero || len == 0)
         {
             if (ptr != IntPtr.Zero) p_fsabi_free(ptr);
@@ -339,8 +339,8 @@ internal static class FileSystemUtilsNative
     internal static string ReadAllText(string path)
     {
         var rc = p_read_all_text(path, out var ptr, out var len);
-        if (rc == 2) throw new FileNotFoundException($"Could not find file '{path}'.", path);
-        if (rc != 1) throw new IOException($"Impossibile leggere il file: {path}");
+        if (rc == 2) throw new FileNotFoundException(ErrorText(22, path), path);
+        if (rc != 1) throw new IOException(ErrorText(27, path));
         if (ptr == IntPtr.Zero) return string.Empty;
         try { return Marshal.PtrToStringUTF8(ptr, checked((int)len)) ?? string.Empty; }
         finally { p_fsabi_free(ptr); }
@@ -350,7 +350,7 @@ internal static class FileSystemUtilsNative
     {
         var data = bytes ?? [];
         if (p_write_all(path, data, (nuint)data.Length, append ? 1 : 0) == 0)
-            throw new IOException($"Impossibile scrivere il file: {path}");
+            throw new IOException(ErrorText(21, path));
     }
 
     internal static void WriteAllText(string path, string text, bool append = false)
@@ -360,7 +360,7 @@ internal static class FileSystemUtilsNative
     {
         if (p_write_encoded_text(path, preamble, (nuint)preamble.Length, data, (nuint)data.Length,
                 append ? 1 : 0) == 0)
-            throw new IOException($"Impossibile scrivere il file: {path}");
+            throw new IOException(ErrorText(21, path));
     }
 
     internal static void WriteEncodedLines(string path, byte[] preamble, byte[] newline,
@@ -371,7 +371,7 @@ internal static class FileSystemUtilsNative
         {
             if (p_write_encoded_lines(path, preamble, (nuint)preamble.Length,
                     newline, (nuint)newline.Length, IntPtr.Zero, IntPtr.Zero, 0, append ? 1 : 0) == 0)
-                throw new IOException($"Impossibile scrivere il file: {path}");
+                throw new IOException(ErrorText(21, path));
             return;
         }
         var pins = new GCHandle[n];
@@ -392,7 +392,7 @@ internal static class FileSystemUtilsNative
             }
             if (p_write_encoded_lines(path, preamble, (nuint)preamble.Length,
                     newline, (nuint)newline.Length, lineArr, lensArr, n, append ? 1 : 0) == 0)
-                throw new IOException($"Impossibile scrivere il file: {path}");
+                throw new IOException(ErrorText(21, path));
         }
         finally
         {
@@ -409,7 +409,7 @@ internal static class FileSystemUtilsNative
         if (n == 0)
         {
             if (p_write_lines(path, IntPtr.Zero, 0, append ? 1 : 0) == 0)
-                throw new IOException($"Impossibile scrivere il file: {path}");
+                throw new IOException(ErrorText(21, path));
             return;
         }
         var ptrs = new IntPtr[n];
@@ -422,7 +422,7 @@ internal static class FileSystemUtilsNative
                 Marshal.WriteIntPtr(arr, i * IntPtr.Size, ptrs[i]);
             }
             if (p_write_lines(path, arr, n, append ? 1 : 0) == 0)
-                throw new IOException($"Impossibile scrivere il file: {path}");
+                throw new IOException(ErrorText(21, path));
         }
         finally
         {

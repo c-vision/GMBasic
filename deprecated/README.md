@@ -3639,3 +3639,14 @@ Originali già in `deprecated/commonlib/numerics/`, più `SimdMatrix.Norms.cs` e
 `SimdMatrix.RowsCols.cs` (da HEAD). Verifica: test mirati `NumericsCBackedTests` +
 `SimdMatrixSerializationCBackedTests` + `MatrixValueDescriptorTests` +
 `SimdMatrixUtilsCBackedTests` 54/54 (assert messaggi); build standard verdi.
+
+## commonlib/ — messaggi errore ponte FileSystemUtilsNative nel runtime C
+
+Esteso `gmb_fs_error_text` in `gmb_fsutil.c` con kind 27
+(`Impossibile leggere il file: %s`) e riusati kind 21/22 per scrittura e file non trovato;
+`FileSystemUtilsNative` in `ReadLines`/`ReadAllBytes`/`ReadAllText` e nelle scritture
+(`WriteAllBytes`/`WriteEncodedText`/`WriteEncodedLines`/`WriteLines`) usa `ErrorText` e
+rimuove stringhe/interpolazioni managed. Originale già in
+`deprecated/commonlib/FileSystemUtilsNative.cs`. Verifica:
+`FileReadWriteCBackedTests` + `FileSystemUtilsCBackedTests` + `LibsResolverCBackedTests`
+29/29 (assert messaggi); dylib `libgmb_runtime_core` aggiornata; build standard verdi.

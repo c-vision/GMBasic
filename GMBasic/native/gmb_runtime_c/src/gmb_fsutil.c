@@ -238,6 +238,7 @@ char* gmb_fs_error_text(int kind, const char* a, const char* b)
         case 24: return fs_error_format("Impossibile aggiornare il file .env: %s", a, b);
         case 25: return fs_error_dup("La chiave non può essere vuota.");
         case 26: return fs_error_format("Impossibile creare la cartella di output: %s", a, b);
+        case 27: return fs_error_format("Impossibile leggere il file: %s", a, b);
         default: return fs_error_dup("");
     }
 }
