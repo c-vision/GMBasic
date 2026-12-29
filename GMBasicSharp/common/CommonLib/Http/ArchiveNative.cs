@@ -52,4 +52,15 @@ internal static class ArchiveNative
 
     [DllImport(Lib, EntryPoint = "gmb_archive_free_str", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void FreeStr(IntPtr p);
+
+    [DllImport(Lib, EntryPoint = "gmb_archive_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_error_text(int kind, [MarshalAs(UnmanagedType.LPUTF8Str)] string? arg);
+
+    internal static string ErrorText(int kind, string? arg = null)
+    {
+        var p = p_error_text(kind, arg);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { FreeStr(p); }
+    }
 }

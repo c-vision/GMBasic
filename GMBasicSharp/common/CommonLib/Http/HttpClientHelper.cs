@@ -77,8 +77,7 @@ public sealed class HttpClientHelper
         }
         catch (Exception ex)
         {
-            var message = ex.InnerException is not null
-                ? $"{ex.Message} ({ex.InnerException.Message})" : ex.Message;
+            var message = HttpProtocolNative.ErrorText(1, ex.Message, ex.InnerException?.Message);
             return new FetchResult { StatusCode = 0, ErrorMessage = message, Url = url };
         }
     }

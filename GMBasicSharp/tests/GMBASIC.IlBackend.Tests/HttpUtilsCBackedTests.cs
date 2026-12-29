@@ -90,6 +90,16 @@ public class HttpUtilsCBackedTests
     }
 
     [Fact]
+    public void HttpErrorText_Sul_C()
+    {
+        var type = typeof(CommonLib.Http.HttpRange).Assembly.GetType("CommonLib.Http.HttpProtocolNative")!;
+        var method = type.GetMethod("ErrorText",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!;
+        Assert.Equal("outer (inner)", (string)method.Invoke(null, new object?[] { 1, "outer", "inner" })!);
+        Assert.Equal("outer", (string)method.Invoke(null, new object?[] { 1, "outer", "" })!);
+    }
+
+    [Fact]
     public void BrowserPresets_Use_C_Kernel()
     {
         var chrome = CommonLib.Http.BrowserPresets.GetHeaders("chrome");

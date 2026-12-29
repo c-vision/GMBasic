@@ -41,6 +41,8 @@ int gmb_archive_fetch(const char* url, const char* dest_dir, const char* expecte
                       gmb_archive_cancel_fn cancel, void* cancel_user,
                       long long* out_bytes, char** out_error);
 void gmb_archive_free_str(char* p);
+/* Messaggio errore archivio (heap, free_str): kind 1 = "Estrazione archivio fallita: <arg>". */
+char* gmb_archive_error_text(int kind, const char* arg);
 
 #ifdef __cplusplus
 }

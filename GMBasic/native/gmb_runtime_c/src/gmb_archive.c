@@ -537,9 +537,7 @@ int gmb_archive_fetch(const char* url, const char* dest_dir, const char* expecte
     }
     if (gmb_archive_extract(archive, dest_dir) != 0)
     {
-        char msg[4300];
-        snprintf(msg, sizeof msg, "Estrazione archivio fallita: %s", archive);
-        if (out_error) *out_error = arch_dup(msg);
+        if (out_error) *out_error = gmb_archive_error_text(1, archive);
         result = -4;
         goto done;
     }
@@ -550,3 +548,16 @@ done:
 }
 
 void gmb_archive_free_str(char* p) { free(p); }
+
+char* gmb_archive_error_text(int kind, const char* arg)
+{
+    if (kind == 1)
+    {
+        const char* a = arg ? arg : "";
+        size_t n = strlen("Estrazione archivio fallita: ") + strlen(a) + 1;
+        char* out = (char*)malloc(n);
+        if (out) snprintf(out, n, "Estrazione archivio fallita: %s", a);
+        return out;
+    }
+    return arch_dup("");
+}

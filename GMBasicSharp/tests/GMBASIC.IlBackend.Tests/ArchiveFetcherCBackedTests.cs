@@ -78,6 +78,10 @@ public class ArchiveFetcherCBackedTests
             var outPlain = Path.Combine(dir, "outplain");
             CommonLib.ArchiveFetcher.Extract(plain, outPlain);
             Assert.Equal("raw-content", File.ReadAllText(Path.Combine(outPlain, "raw.bin")));
+
+            var missing = Path.Combine(dir, "missing.zip");
+            var missingEx = Assert.Throws<IOException>(() => CommonLib.ArchiveFetcher.Extract(missing, outPlain));
+            Assert.StartsWith($"Estrazione archivio fallita: {missing}", missingEx.Message);
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }

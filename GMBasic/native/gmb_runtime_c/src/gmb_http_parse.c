@@ -951,3 +951,20 @@ void gmb_http_strings_free(char** vals, int n)
     for (int i = 0; i < n; i++) free(vals ? vals[i] : NULL);
     free(vals);
 }
+
+char* gmb_http_error_text(int kind, const char* a, const char* b)
+{
+    const char* pa = a ? a : "";
+    const char* pb = b ? b : "";
+    if (kind == 1 && pb[0])
+    {
+        size_t n = strlen(pa) + strlen(pb) + 4;
+        char* out = (char*)malloc(n);
+        if (out) snprintf(out, n, "%s (%s)", pa, pb);
+        return out;
+    }
+    size_t n = strlen(pa) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, pa, n);
+    return out;
+}

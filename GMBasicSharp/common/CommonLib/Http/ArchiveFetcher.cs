@@ -47,7 +47,7 @@ public static class ArchiveFetcher
     public static void Extract(string archivePath, string destDir)
     {
         if (ArchiveNative.Extract(archivePath, destDir) != 0)
-            throw new IOException($"Estrazione archivio fallita: {archivePath}");
+            throw new IOException(ArchiveNative.ErrorText(1, archivePath));
     }
 
     /// <summary>

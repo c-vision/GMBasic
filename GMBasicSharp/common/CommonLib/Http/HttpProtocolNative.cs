@@ -135,4 +135,16 @@ internal static class HttpProtocolNative
 
     [DllImport(Lib, EntryPoint = "gmb_http_strings_free", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void StringsFree(IntPtr values, int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_error_text(int kind,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? a, [MarshalAs(UnmanagedType.LPUTF8Str)] string? b);
+
+    internal static string ErrorText(int kind, string? a, string? b = null)
+    {
+        var p = p_error_text(kind, a, b);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { WireFree(p); }
+    }
 }

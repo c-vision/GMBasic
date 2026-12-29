@@ -93,6 +93,8 @@ int  gmb_http_headers_parse(const char* raw, char*** names_out, char*** vals_out
 void gmb_http_headers_free(char** names, char** vals, int n);
 int  gmb_http_extract_set_cookies(const char* raw, char*** vals_out, int* n_out);
 void gmb_http_strings_free(char** vals, int n);
+/* Messaggio errore HTTP (heap, gmb_http_free): kind 1 = "<a> (<b>)" se b non vuoto, altrimenti a. */
+char* gmb_http_error_text(int kind, const char* a, const char* b);
 
 #ifdef __cplusplus
 }

@@ -3557,6 +3557,18 @@ free C e i wrapper rimuovono stringhe/interpolazioni managed mantenendo i tipi d
 host. Originali già in `deprecated/commonlib/collections/` e `CollectionsNative.cs`.
 Verifica: `CollectionsCBackedTests` 13/13 (assert messaggi); build standard verdi.
 
+## commonlib/http/ — messaggi errore Archive/Http nel runtime C
+
+`gmb_archive_error_text` in `gmb_archive.c` centralizza "Estrazione archivio fallita: ..."
+(riuso in `gmb_archive_fetch` e `ArchiveFetcher.Extract`); `gmb_http_error_text` in
+`gmb_http_parse.c` compone `"<outer> (<inner>)"` per `HttpClientHelper`;
+`ArchiveNative.ErrorText`/`HttpProtocolNative.ErrorText` con free C e rimossi
+stringhe/interpolazioni managed. Originali già in
+`deprecated/commonlib/http/ArchiveFetcher.cs`, `ArchiveNative.cs`, `HttpClientHelper.cs`,
+`HttpProtocolNative.cs`. Verifica: `ArchiveFetcherCBackedTests` 4/4 (nuovo errore
+estrazione) + `HttpUtilsCBackedTests` 4/4 (nuovo test ErrorText) +
+`HttpClientCBackedTests` 6/6; build standard verdi.
+
 ## commonlib/convert/ — booleani e delimitatori contenitore nel runtime C
 
 `gmb_conv_bool_text` e `gmb_conv_delimiter` in `gmb_conv_abi.c` forniscono in C
