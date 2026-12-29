@@ -7,6 +7,7 @@
 #include "gmb_datetime_abi.h"
 #include <ctype.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -91,5 +92,24 @@ char* gmb_dt_abi_dtoc(double oa) { return gmb_dt_take(gmb_dt_dtoc(oa)); }
 char* gmb_dt_abi_dtos(double oa) { return gmb_dt_take(gmb_dt_dtos(oa)); }
 char* gmb_dt_abi_date_string(void) { return gmb_dt_take(gmb_dt_date_string()); }
 char* gmb_dt_abi_time_string(void) { return gmb_dt_take(gmb_time_string()); }
+
+static char* dt_error_format(const char* fmt, const char* arg) {
+    const char* a = arg ? arg : "";
+    size_t cap = strlen(fmt) + strlen(a) + 1;
+    char* out = (char*)malloc(cap);
+    if (out) snprintf(out, cap, fmt, a);
+    return out;
+}
+
+char* gmb_dt_abi_error_text(int kind, const char* arg) {
+    switch (kind) {
+        case 1: return dt_error_format("Invalid interval for DATEADD: '%s'.", arg);
+        case 2: return dt_error_format("Invalid interval for DATEDIFF: '%s'.", arg);
+        case 3: return strdup("Date values out of range.");
+        case 4: return strdup("Time values out of range.");
+        case 5: return dt_error_format("String '%s' was not recognized as a valid DateTime.", arg);
+        default: return strdup("");
+    }
+}
 
 void gmb_dt_abi_free(void* p) { free(p); }

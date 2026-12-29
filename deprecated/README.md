@@ -3463,3 +3463,13 @@ P/Invoke con free C e `FileSystemUtils` rimuove stringhe/interpolazioni managed 
 i tipi di eccezione host. Originali già in `deprecated/commonlib/FileSystemUtils.cs` e
 `FileSystemUtilsNative.cs`. Verifica: `FileSystemUtilsCBackedTests` 8/8 (assert messaggi);
 build standard verdi.
+
+## commonlib/datetime/ — messaggi errore DateUtils nel runtime C
+
+`gmb_dt_abi_error_text` in `gmb_datetime_abi.c` centralizza in C i messaggi di intervallo
+DATEADD/DATEDIFF non valido, date/orari fuori range e stringa data non valida (kind 1..5,
+arg intervallo/stringa); `DateUtilsNative.ErrorText` espone la P/Invoke con free C e
+`DateUtils` rimuove le stringhe/interpolazioni managed. Originale `DateUtils.cs` già in
+`deprecated/commonlib/datetime/DateUtils.cs`; nuovo archivio `DateUtilsNative.cs` (copia da
+HEAD prima della modifica). Verifica: `DateUtilsCBackedTests` 2/2 (assert messaggi); build
+standard verdi.

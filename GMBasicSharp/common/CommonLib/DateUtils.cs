@@ -15,7 +15,7 @@ public static class DateUtils
     public static DateTime CoreDateAdd(string interval, decimal number, DateTime date)
     {
         if (DateUtilsNative.DateAdd(interval, date.ToOADate(), (double)number, out var oa) == 0)
-            throw new ArgumentException($"Invalid interval for DATEADD: '{interval}'.");
+            throw new ArgumentException(DateUtilsNative.ErrorText(1, interval));
         return DateTime.FromOADate(oa);
     }
 
@@ -50,7 +50,7 @@ public static class DateUtils
     {
         if (DateUtilsNative.DateDiffObject(interval, date1.ToOADate(), date2.ToOADate(),
                 out var value, out var isTimespan) == 0)
-            throw new ArgumentException($"Invalid interval for DATEDIFF: '{interval}'.");
+            throw new ArgumentException(DateUtilsNative.ErrorText(2, interval));
         return isTimespan != 0 ? (object)TimeSpan.FromTicks(value) : value;
     }
 
@@ -58,7 +58,7 @@ public static class DateUtils
     public static DateOnly CoreDateSerial(int year, int month, int day)
     {
         if (DateUtilsNative.DateSerial(year, month, day, out var oa) == 0)
-            throw new ArgumentOutOfRangeException(nameof(day), "Date values out of range.");
+            throw new ArgumentOutOfRangeException(nameof(day), DateUtilsNative.ErrorText(3));
         return DateOnly.FromDateTime(DateTime.FromOADate(oa));
     }
 
@@ -66,7 +66,7 @@ public static class DateUtils
     public static TimeOnly CoreTimeSerial(int hour, int minute, int second)
     {
         if (DateUtilsNative.TimeSerial(hour, minute, second, out _) == 0)
-            throw new ArgumentOutOfRangeException(nameof(second), "Time values out of range.");
+            throw new ArgumentOutOfRangeException(nameof(second), DateUtilsNative.ErrorText(4));
         return new TimeOnly(hour, minute, second);
     }
 
@@ -74,7 +74,7 @@ public static class DateUtils
     public static DateOnly CoreDateValue(string dateString)
     {
         if (DateUtilsNative.DateValue(dateString, out var oa) == 0)
-            throw new FormatException($"String '{dateString}' was not recognized as a valid DateTime.");
+            throw new FormatException(DateUtilsNative.ErrorText(5, dateString));
         return DateOnly.FromDateTime(DateTime.FromOADate(oa));
     }
 

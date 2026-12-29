@@ -13,10 +13,15 @@ public class DateUtilsCBackedTests
         var d = DateUtils.CoreDateSerial(2020, 3, 15);
         Assert.Equal(new DateOnly(2020, 3, 15), d);
         Assert.Equal(new DateOnly(2020, 3, 15), DateUtils.CoreDateValue("2020-03-15"));
-        Assert.Throws<FormatException>(() => DateUtils.CoreDateValue("non-data"));
-        Assert.Throws<ArgumentOutOfRangeException>(() => DateUtils.CoreDateSerial(2020, 2, 30));
+        var badDate = Assert.Throws<FormatException>(() => DateUtils.CoreDateValue("non-data"));
+        Assert.Equal("String 'non-data' was not recognized as a valid DateTime.", badDate.Message);
+        var badSerial = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DateUtils.CoreDateSerial(2020, 2, 30));
+        Assert.Contains("Date values out of range.", badSerial.Message);
         Assert.Equal(new TimeOnly(23, 45, 30), DateUtils.CoreTimeSerial(23, 45, 30));
-        Assert.Throws<ArgumentOutOfRangeException>(() => DateUtils.CoreTimeSerial(24, 0, 0));
+        var badTime = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DateUtils.CoreTimeSerial(24, 0, 0));
+        Assert.Contains("Time values out of range.", badTime.Message);
         Assert.Equal("20200315", DateUtils.CoreDtos(new DateTime(2020, 3, 15)));
         Assert.Equal(new DateOnly(2020, 3, 15), DateUtils.CoreStod("20200315"));
         Assert.Equal(DateOnly.MinValue, DateUtils.CoreStod("2020-03-15"));
@@ -29,7 +34,8 @@ public class DateUtilsCBackedTests
         var jan31 = new DateTime(2020, 1, 31);
         Assert.Equal(new DateTime(2020, 2, 29), DateUtils.CoreDateAdd("m", 1, jan31));
         Assert.Equal(new DateTime(2020, 3, 20), DateUtils.CoreDateAdd("d", 5, new DateTime(2020, 3, 15)));
-        Assert.Throws<ArgumentException>(() => DateUtils.CoreDateAdd("minute", 1, jan31));
+        var badAdd = Assert.Throws<ArgumentException>(() => DateUtils.CoreDateAdd("minute", 1, jan31));
+        Assert.StartsWith("Invalid interval for DATEADD: 'minute'.", badAdd.Message);
         Assert.Equal(TimeSpan.FromDays(74), DateUtils.CoreDateDiff("d",
             new DateTime(2024, 1, 1), new DateTime(2024, 3, 15)));
         Assert.Equal(TimeSpan.FromDays(74), DateUtils.CoreDateDiff("D",
@@ -46,8 +52,9 @@ public class DateUtilsCBackedTests
             TimeSpan.FromSeconds(45).Ticks + 1000);
         Assert.Equal(4L, DateUtils.CoreDateDiff("y",
             new DateTime(2020, 1, 1), new DateTime(2024, 3, 15)));
-        Assert.Throws<ArgumentException>(() => DateUtils.CoreDateDiff("minute",
+        var badDiff = Assert.Throws<ArgumentException>(() => DateUtils.CoreDateDiff("minute",
             jan31, jan31));
+        Assert.StartsWith("Invalid interval for DATEDIFF: 'minute'.", badDiff.Message);
 
         var da = new DateTime(2020, 3, 15);
         Assert.Equal("Sunday", DateUtils.CoreCDow(da));

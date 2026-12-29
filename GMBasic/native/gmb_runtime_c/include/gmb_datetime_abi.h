@@ -28,6 +28,10 @@ char*  gmb_dt_abi_dtoc(double oa);
 char*  gmb_dt_abi_dtos(double oa);
 char*  gmb_dt_abi_date_string(void);
 char*  gmb_dt_abi_time_string(void);
+/* Messaggi errore CommonLib.DateUtils (heap, liberare con gmb_dt_abi_free):
+ * 1 DATEADD intervallo (arg), 2 DATEDIFF intervallo (arg), 3 data fuori range,
+ * 4 orario fuori range, 5 stringa data non valida (arg). */
+char*  gmb_dt_abi_error_text(int kind, const char* arg);
 void   gmb_dt_abi_free(void* p);
 
 #ifdef __cplusplus
