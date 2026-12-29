@@ -17,6 +17,13 @@ typedef uint64_t gmb_uint64_t;
 extern "C" {
 #endif
 
+/* Messaggi errore CommonLib.Numerics.Math (heap, liberare con gmb_anf_error_free):
+ * kind 1 SQR, 2 ASIN, 3 ACOS, 4 Trunc decimali, 5 lista vuota, 6/7 non comparabili,
+ * 8 min>max, 9 Factorial negativo, 10 Factorial>20, 11 Perm/Comb, 12 mod inverse (a,n). */
+char* gmb_anf_error_text(int kind, long long a, long long b);
+char* gmb_anf_mod_inverse_error_text(const char* a, const char* n);
+void  gmb_anf_error_free(void* p);
+
 double  gmb_anf_euclidean_distance_squared(const double* a, const double* b, int n);
 void    gmb_anf_linear_regression(const double* x, const double* y, int n,
                                   double* slope, double* intercept, double* r2);

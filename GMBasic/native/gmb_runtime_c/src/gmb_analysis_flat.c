@@ -3,7 +3,9 @@
  * Nessuna formula qui: solo inoltro (una sola implementazione: gmb_math.c). */
 #include "gmb_analysis_flat.h"
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 double gmb_anf_euclidean_distance_squared(const double* a, const double* b, int n) {
     return gmb_euclidean_distance_squared(a, b, n);
@@ -632,3 +634,43 @@ double gmb_anf_factorial_ld(long long n) {
     for (long long i = 2; i <= n; i++) r *= (double)i;
     return r;
 }
+
+char* gmb_anf_error_text(int kind, long long a, long long b)
+{
+    const char* s = NULL;
+    switch (kind) {
+        case 1: s = "L'argomento di SQR non può essere negativo."; break;
+        case 2: s = "L'argomento di ASIN deve essere tra -1 e 1."; break;
+        case 3: s = "L'argomento di ACOS deve essere tra -1 e 1."; break;
+        case 4: s = "I decimali non possono essere negativi."; break;
+        case 5: s = "La lista non può essere vuota."; break;
+        case 6: s = "Tutti gli elementi devono essere comparabili."; break;
+        case 7: s = "Tutti gli argomenti devono essere comparabili."; break;
+        case 8: s = "Il minimo non può essere maggiore del massimo."; break;
+        case 9: s = "L'argomento non può essere negativo."; break;
+        case 10: s = "Overflow: l'argomento massimo è 20."; break;
+        case 11: s = "Argomenti non validi: n, k devono essere non negativi e k <= n."; break;
+        case 12: {
+            char* out = (char*)malloc(96);
+            if (out) snprintf(out, 96, "%lld is not invertible in Z/%lldZ.", a, b);
+            return out;
+        }
+        default: s = ""; break;
+    }
+    size_t n = strlen(s) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, s, n);
+    return out;
+}
+
+char* gmb_anf_mod_inverse_error_text(const char* a, const char* n)
+{
+    const char* pa = a ? a : "";
+    const char* pn = n ? n : "";
+    size_t cap = strlen(pa) + strlen(pn) + 32;
+    char* out = (char*)malloc(cap);
+    if (out) snprintf(out, cap, "%s is not invertible in Z/%sZ.", pa, pn);
+    return out;
+}
+
+void gmb_anf_error_free(void* p) { free(p); }

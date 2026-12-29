@@ -137,4 +137,27 @@ internal static class MathNative
     internal static extern double Average(double[] values, int n);
     [DllImport(Lib, EntryPoint = "gmb_anf_factorial_ld", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double FactorialDouble(long n);
+    [DllImport(Lib, EntryPoint = "gmb_anf_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_error_text(int kind, long a, long b);
+    [DllImport(Lib, EntryPoint = "gmb_anf_error_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_error_free(IntPtr p);
+    [DllImport(Lib, EntryPoint = "gmb_anf_mod_inverse_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_mod_inverse_error_text(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? a, [MarshalAs(UnmanagedType.LPUTF8Str)] string? n);
+
+    internal static string ErrorText(int kind, long a = 0, long b = 0)
+    {
+        var p = p_error_text(kind, a, b);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { p_error_free(p); }
+    }
+
+    internal static string ModInverseErrorText(string a, string n)
+    {
+        var p = p_mod_inverse_error_text(a, n);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { p_error_free(p); }
+    }
 }

@@ -16,7 +16,12 @@ public class NumericsCBackedTests
     public void Math_Scalar_Kernels_Match_Formulas()
     {
         AssertClose(3.0, CommonLib.Numerics.Sqr(9.0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.Sqr(-1.0));
+        var sqrErr = Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.Sqr(-1.0));
+        Assert.Contains("L'argomento di SQR non può essere negativo.", sqrErr.Message);
+        var asinErr = Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.Asin(2.0));
+        Assert.Contains("L'argomento di ASIN deve essere tra -1 e 1.", asinErr.Message);
+        var acosErr = Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.Acos(2.0));
+        Assert.Contains("L'argomento di ACOS deve essere tra -1 e 1.", acosErr.Message);
         AssertClose(-3.0, CommonLib.Numerics.Fix(-3.9));
         AssertClose(5.0, CommonLib.Numerics.Hypot(3.0, 4.0));
         AssertClose(5.0, CommonLib.Numerics.Dist2d(0, 0, 3, 4));
@@ -32,7 +37,10 @@ public class NumericsCBackedTests
         Assert.Equal(1.0, CommonLib.Numerics.Comb(5, 5));
         Assert.Equal(1UL, CommonLib.Numerics.Factorial(0));
         Assert.Equal(3628800UL, CommonLib.Numerics.Factorial(10));
-        Assert.Throws<OverflowException>(() => CommonLib.Numerics.Factorial(21));
+        var factOverflow = Assert.Throws<OverflowException>(() => CommonLib.Numerics.Factorial(21));
+        Assert.Contains("Overflow: l'argomento massimo è 20.", factOverflow.Message);
+        var permErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Perm(2, 3));
+        Assert.Contains("Argomenti non validi: n, k devono essere non negativi e k <= n.", permErr.Message);
         Assert.True(CommonLib.Numerics.IsNumeric("123.45"));
         Assert.True(CommonLib.Numerics.IsNumeric(" -1e3 "));
         Assert.True(CommonLib.Numerics.IsNumeric(42));
@@ -948,7 +956,8 @@ public class NumericsCBackedTests
         Assert.Equal(24L, CommonLib.Numerics.LeastCommonMultiple(6, 8));
         Assert.Equal(0L, CommonLib.Numerics.LeastCommonMultiple(0, 8));
         Assert.Equal(5L, CommonLib.Numerics.ComputeModMulInverse(3, 7));
-        Assert.Throws<ArithmeticException>(() => CommonLib.Numerics.ComputeModMulInverse(2, 4));
+        var invErr = Assert.Throws<ArithmeticException>(() => CommonLib.Numerics.ComputeModMulInverse(2, 4));
+        Assert.StartsWith("2 is not invertible in Z/4Z.", invErr.Message);
         AssertClose(2.0, CommonLib.Numerics.Average([1.0, 2.0, 3.0]));
         AssertClose(0.0, CommonLib.Numerics.Average([]));
         AssertClose(6.0, CommonLib.Numerics.Sum([1.0, 2.0, 3.0]));

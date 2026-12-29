@@ -3569,6 +3569,16 @@ stringhe/interpolazioni managed. Originali già in
 estrazione) + `HttpUtilsCBackedTests` 4/4 (nuovo test ErrorText) +
 `HttpClientCBackedTests` 6/6; build standard verdi.
 
+## commonlib/numerics/ — messaggi errore Numerics.Math nel runtime C
+
+`gmb_anf_error_text`/`gmb_anf_mod_inverse_error_text` in `gmb_analysis_flat.c`
+centralizzano in C i messaggi di SQR/ASIN/ACOS, decimali Trunc, liste/comparabili/clamp,
+Factorial, Perm/Comb e inverso modulare (interi e BigInteger); `MathNative.ErrorText`/
+`ModInverseErrorText` con free C e `Math.cs` rimuove stringhe/interpolazioni managed
+mantenendo guardie e tipi di eccezione host. Originali già in
+`deprecated/commonlib/numerics/Math.cs`, `MathNative.cs`. Verifica: `NumericsCBackedTests`
+42/42 (assert messaggi); build standard verdi.
+
 ## commonlib/convert/ — booleani e delimitatori contenitore nel runtime C
 
 `gmb_conv_bool_text` e `gmb_conv_delimiter` in `gmb_conv_abi.c` forniscono in C

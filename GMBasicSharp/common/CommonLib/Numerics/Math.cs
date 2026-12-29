@@ -49,7 +49,7 @@ public static partial class Numerics
     public static double Sqr(double value)
     {
         if (MathNative.CheckNonNeg(value) != 0)
-            throw new ArgumentOutOfRangeException(nameof(value), "L'argomento di SQR non può essere negativo.");
+            throw new ArgumentOutOfRangeException(nameof(value), MathNative.ErrorText(1));
         return MathNative.Sqr(value);
     }
 
@@ -64,7 +64,7 @@ public static partial class Numerics
     public static double Asin(double value)
     {
         if (MathNative.CheckUnitRange(value) != 0)
-            throw new ArgumentOutOfRangeException(nameof(value), "L'argomento di ASIN deve essere tra -1 e 1.");
+            throw new ArgumentOutOfRangeException(nameof(value), MathNative.ErrorText(2));
         return MathNative.Asin(value);
     }
 
@@ -79,7 +79,7 @@ public static partial class Numerics
     public static double Acos(double value)
     {
         if (MathNative.CheckUnitRange(value) != 0)
-            throw new ArgumentOutOfRangeException(nameof(value), "L'argomento di ACOS deve essere tra -1 e 1.");
+            throw new ArgumentOutOfRangeException(nameof(value), MathNative.ErrorText(3));
         return MathNative.Acos(value);
     }
 
@@ -121,7 +121,7 @@ public static partial class Numerics
     public static decimal Trunc(decimal number, int decimals)
     {
         if (decimals < 0)
-            throw new ArgumentOutOfRangeException(nameof(decimals), "I decimali non possono essere negativi.");
+            throw new ArgumentOutOfRangeException(nameof(decimals), MathNative.ErrorText(4));
         if (decimals == 0)
             return Math.Truncate(number);
         var factor = (decimal)Math.Pow(10, decimals);
@@ -186,12 +186,12 @@ public static partial class Numerics
     /// <example>object result = Numerics.MinInList(new List&lt;object&gt; {3, 1, 2}); // restituisce 1</example>
     private static IComparable[] ComparablesOrThrow(IReadOnlyList<object?> values)
     {
-        if (values.Count == 0) throw new ArgumentException("La lista non può essere vuota.");
+        if (values.Count == 0) throw new ArgumentException(MathNative.ErrorText(5));
         var comparables = new IComparable[values.Count];
         for (var i = 0; i < values.Count; i++)
         {
             if (values[i] is IComparable c) comparables[i] = c;
-            else throw new ArgumentException("Tutti gli elementi devono essere comparabili.");
+            else throw new ArgumentException(MathNative.ErrorText(6));
         }
         return comparables;
     }
@@ -229,9 +229,9 @@ public static partial class Numerics
     public static object Clamp(object? valueObj, object? minObj, object? maxObj)
     {
         if (valueObj is not IComparable value || minObj is not IComparable min || maxObj is not IComparable max)
-            throw new ArgumentException("Tutti gli argomenti devono essere comparabili.");
+            throw new ArgumentException(MathNative.ErrorText(7));
         var choice = ArrayUtilsNative.ClampIndex([value, min, max]);
-        if (choice == -2) throw new ArgumentException("Il minimo non può essere maggiore del massimo.");
+        if (choice == -2) throw new ArgumentException(MathNative.ErrorText(8));
         return choice == 1 ? min : choice == 2 ? max : value;
     }
 
@@ -248,8 +248,8 @@ public static partial class Numerics
     {
         switch (MathNative.CheckFactorial(n))
         {
-            case 1: throw new ArgumentOutOfRangeException(nameof(n), "L'argomento non può essere negativo.");
-            case 2: throw new OverflowException("Overflow: l'argomento massimo è 20.");
+            case 1: throw new ArgumentOutOfRangeException(nameof(n), MathNative.ErrorText(9));
+            case 2: throw new OverflowException(MathNative.ErrorText(10));
         }
         return (ulong)MathNative.Fact(n);
     }
@@ -265,7 +265,7 @@ public static partial class Numerics
     public static double Perm(int n, int k)
     {
         if (MathNative.CheckPermComb(n, k) != 0)
-            throw new ArgumentException("Argomenti non validi: n, k devono essere non negativi e k <= n.");
+            throw new ArgumentException(MathNative.ErrorText(11));
         return MathNative.Perm(n, k);
     }
 
@@ -281,7 +281,7 @@ public static partial class Numerics
     public static double Comb(int n, int k)
     {
         if (MathNative.CheckPermComb(n, k) != 0)
-            throw new ArgumentException("Argomenti non validi: n, k devono essere non negativi e k <= n.");
+            throw new ArgumentException(MathNative.ErrorText(11));
         return MathNative.Comb(n, k);
     }
 
@@ -365,7 +365,7 @@ public static partial class Numerics
     {
         var inverse = MathNative.ModMulInverse(a, n, out var ok);
         if (ok == 0)
-            throw new ArithmeticException($"{a} is not invertible in Z/{n}Z.");
+            throw new ArithmeticException(MathNative.ErrorText(12, a, n));
         return inverse;
     }
 
@@ -383,7 +383,8 @@ public static partial class Numerics
         var dec = CryptoNative.ModInverseDecimal(
             a.ToString(CultureInfo.InvariantCulture), n.ToString(CultureInfo.InvariantCulture), out var ok);
         if (!ok || dec is null)
-            throw new ArithmeticException($"{a} is not invertible in Z/{n}Z.");
+            throw new ArithmeticException(MathNative.ModInverseErrorText(
+                a.ToString(CultureInfo.InvariantCulture), n.ToString(CultureInfo.InvariantCulture)));
         return BigInteger.Parse(dec, CultureInfo.InvariantCulture);
     }
 }
