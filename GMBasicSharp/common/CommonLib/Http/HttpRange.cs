@@ -1,9 +1,10 @@
 // FILE: CommonLib.Http.HttpRange.cs
 // Range HTTP (RFC 9110 §14): parse e lettura della fetta delegati al runtime C
-// condiviso (`gmb_http_parse_range` / `gmb_fsabi_read_slice`, §0bis).
+// condiviso (`gmb_http_parse_range` / `gmb_fs_read_slice_alloc`, §0bis).
 
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 
 namespace CommonLib.Http;
 
@@ -36,20 +37,24 @@ public static class HttpRange
              : HttpRangeKind.None;
     }
 
-    /// <summary>Legge solo la fetta richiesta (I/O e clamp nel runtime C, nessuna copia del file intero).</summary>
+    /// <summary>Legge solo la fetta richiesta (I/O, allocazione e clamp nel runtime C).</summary>
     public static byte[] ReadSlice(string path, long start, long count)
     {
-        if (count <= 0) return [];
-        var buffer = new byte[checked((int)count)];
-        var n = FileSystemUtilsNative.ReadSlice(path, start, count, buffer);
+        var n = FileSystemUtilsNative.ReadSliceAlloc(path, start, count, out var ptr, out var len);
         if (n < 0)
         {
+            if (ptr != IntPtr.Zero) FileSystemUtilsNative.Free(ptr);
             if (n == -2) throw new FileNotFoundException(FileSystemUtilsNative.ErrorText(22, path), path);
             throw new IOException(FileSystemUtilsNative.ErrorText(23, path));
         }
-        if (n == buffer.Length) return buffer;
-        var trimmed = new byte[checked((int)n)];
-        Array.Copy(buffer, trimmed, trimmed.Length);
-        return trimmed;
+        try
+        {
+            var size = checked((int)len);
+            if (size == 0 || ptr == IntPtr.Zero) return [];
+            var result = new byte[size];
+            Marshal.Copy(ptr, result, 0, size);
+            return result;
+        }
+        finally { if (ptr != IntPtr.Zero) FileSystemUtilsNative.Free(ptr); }
     }
 }

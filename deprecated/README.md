@@ -3504,3 +3504,13 @@ espongono le P/Invoke con free C e `ProgramBundle` rimuove interpolazioni manage
 `EndsWith` e stringhe di log. Originali già in `deprecated/commonlib/bundle/ProgramBundle.cs`
 e `ProgramBundleNative.cs`. Verifica: `ProgramBundleCBackedTests` 8/8 (assert log esatti);
 build standard verdi.
+
+## commonlib/http/ — allocazione/lettura fetta HttpRange nel runtime C
+
+`gmb_fs_read_slice_alloc` in `gmb_fsutil.c` cerca a `start`, legge fino a `count` e
+alloca il buffer esatto (count<=0 → vuoto; -1 argomenti/seek; -2 file assente);
+`gmb_fsabi_read_slice` in `gmb_fs_abi.c` richiama l'unica implementazione;
+`FileSystemUtilsNative.ReadSliceAlloc`/`Free` e `HttpRange.ReadSlice` rimuovono
+buffer/trim managed (`Array.Copy`) e copiano solo il risultato C. Originali già in
+`deprecated/commonlib/http/HttpRange.cs` e `FileSystemUtilsNative.cs`. Verifica:
+`HttpUtilsCBackedTests` 3/3 + `FileSystemUtilsCBackedTests` 8/8; build standard verdi.

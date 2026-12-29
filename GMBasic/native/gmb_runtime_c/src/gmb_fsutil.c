@@ -5,6 +5,7 @@
 
 #include <errno.h>
 #include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -242,3 +243,31 @@ char* gmb_fs_error_text(int kind, const char* a, const char* b)
 }
 
 void gmb_fs_error_free(char* p) { free(p); }
+
+long long gmb_fs_read_slice_alloc(const char* path, long long start, long long count,
+                                  unsigned char** out, size_t* out_len)
+{
+    if (out) *out = NULL;
+    if (out_len) *out_len = 0;
+    if (!out || !out_len || !path || !*path) return -1;
+    if (count <= 0) return 0;
+    if ((unsigned long long)count > (unsigned long long)SIZE_MAX) return -1;
+    FILE* f = fopen(path, "rb");
+    if (!f) return -2;
+    if (start < 0) start = 0;
+    if (start > 0 && fseek(f, (long)start, SEEK_SET) != 0) { fclose(f); return -1; }
+    size_t cap = (size_t)count;
+    unsigned char* buf = (unsigned char*)malloc(cap);
+    if (!buf) { fclose(f); return -1; }
+    size_t got = 0;
+    while (got < cap)
+    {
+        size_t r = fread(buf + got, 1, cap - got, f);
+        if (r == 0) break;
+        got += r;
+    }
+    fclose(f);
+    *out = buf;
+    *out_len = got;
+    return (long long)got;
+}

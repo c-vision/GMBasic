@@ -41,6 +41,12 @@ void  gmb_fs_special_folder_free(char* p);
 char* gmb_fs_error_text(int kind, const char* a, const char* b);
 void  gmb_fs_error_free(char* p);
 
+/* Legge fino a `count` byte da `start` e alloca il risultato esatto (malloc, liberare con
+ * free/gmb_fsabi_free). count <= 0 -> 0 con *out=NULL,*out_len=0; ritorna byte letti (>=0),
+ * -1 errore argomenti/seek, -2 file assente. */
+long long gmb_fs_read_slice_alloc(const char* path, long long start, long long count,
+                                  unsigned char** out, size_t* out_len);
+
 #ifdef __cplusplus
 }
 #endif

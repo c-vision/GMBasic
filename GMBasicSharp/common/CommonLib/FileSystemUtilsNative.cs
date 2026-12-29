@@ -187,9 +187,9 @@ internal static class FileSystemUtilsNative
     private static extern int p_file_time_ticks([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
         int which, out long ticks);
 
-    [DllImport(Lib, EntryPoint = "gmb_fsabi_read_slice", CallingConvention = CallingConvention.Cdecl)]
-    private static extern long p_read_slice([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
-        long start, long count, [Out] byte[] buffer, int cap);
+    [DllImport(Lib, EntryPoint = "gmb_fs_read_slice_alloc", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long p_read_slice_alloc([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        long start, long count, out IntPtr data, out nuint len);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_copy_if_newer", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_copy_if_newer([MarshalAs(UnmanagedType.LPUTF8Str)] string src, [MarshalAs(UnmanagedType.LPUTF8Str)] string dst);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_copy_tree_newer", CallingConvention = CallingConvention.Cdecl)]
@@ -456,8 +456,9 @@ internal static class FileSystemUtilsNative
     internal static string TempFile() => Read((b, c) => p_temp_file(b, c));
     internal static bool FileTimeTicks(string path, int which, out long ticks)
         => p_file_time_ticks(path, which, out ticks) != 0;
-    internal static long ReadSlice(string path, long start, long count, byte[] buffer)
-        => p_read_slice(path, start, count, buffer, buffer.Length);
+    internal static long ReadSliceAlloc(string path, long start, long count, out IntPtr data, out nuint len)
+        => p_read_slice_alloc(path, start, count, out data, out len);
+    internal static void Free(IntPtr p) => p_fsabi_free(p);
     internal static int CopyIfNewer(string src, string dst) => p_copy_if_newer(src, dst);
     internal static string? CopyTreeNewer(string src, string dst)
     {
