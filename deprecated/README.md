@@ -3435,3 +3435,11 @@ nomi validi; `FileSystemUtilsNative.SpecialFolderInvalidError` espone la P/Invok
 `Enum.GetNames`/interpolazione managed. Originali già in
 `deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`. Verifica:
 `FileSystemUtilsCBackedTests` 8/8; build standard verdi.
+
+## commonlib/tui/ — copia celle con clamp/allocazione ScreenBuffer nel runtime C
+
+`gmb_screen_copy_clamped_alloc` e `gmb_screen_copy_free` in `gmb_screen_buffer.c`
+calcolano il clamp, allocano il buffer piatto (10 int/cella) e copiano le celle;
+`ScreenBuffer.CopyCellsClipped` rimuove `Math.Min`/allocazione managed e converte solo il
+buffer C in `ScreenCell[,]`. Originale già in `deprecated/commonlib/tui/ScreenBuffer.cs`.
+Verifica: `ConsoleRendererCBackedTests` 4/4; build standard verdi.
