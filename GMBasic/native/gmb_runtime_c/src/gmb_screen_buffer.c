@@ -492,6 +492,65 @@ char* gmb_screen_render_ansi_frame_alloc(const gmb_screen_buffer_t* b, int term_
 
 void gmb_screen_ansi_free(char* p) { free(p); }
 
+/* ---- Stato message/prompt del Clipper TUI (TuiClipperState) ---- */
+struct gmb_clipmsg {
+    int has_row;
+    int row;
+    int col;
+    char* text;
+};
+
+gmb_clipmsg_t* gmb_clipmsg_new(void)
+{
+    gmb_clipmsg_t* m = (gmb_clipmsg_t*)calloc(1, sizeof(*m));
+    if (!m) return NULL;
+    m->text = strdup("");
+    if (!m->text) { free(m); return NULL; }
+    return m;
+}
+
+void gmb_clipmsg_free(gmb_clipmsg_t* m)
+{
+    if (!m) return;
+    free(m->text);
+    free(m);
+}
+
+void gmb_clipmsg_set_row(gmb_clipmsg_t* m, int row)
+{
+    if (!m) return;
+    if (row == 0) { m->has_row = 0; m->row = 0; }
+    else { m->has_row = 1; m->row = row; }
+}
+
+int gmb_clipmsg_has_row(const gmb_clipmsg_t* m) { return m ? m->has_row : 0; }
+int gmb_clipmsg_row(const gmb_clipmsg_t* m) { return m ? m->row : 0; }
+int gmb_clipmsg_col(const gmb_clipmsg_t* m) { return m ? m->col : 0; }
+void gmb_clipmsg_set_col(gmb_clipmsg_t* m, int col) { if (m) m->col = col; }
+const char* gmb_clipmsg_text(const gmb_clipmsg_t* m)
+{
+    return (m && m->text) ? m->text : "";
+}
+
+void gmb_clipmsg_set_text(gmb_clipmsg_t* m, const char* text)
+{
+    if (!m) return;
+    char* copy = strdup(text ? text : "");
+    if (!copy) return;
+    free(m->text);
+    m->text = copy;
+}
+
+int gmb_clipmsg_prompt(gmb_clipmsg_t* m, gmb_screen_buffer_t* b, int row, int col,
+                       const char* text, gmb_cell_color_t fg, gmb_cell_color_t bg)
+{
+    if (!m || !b) return 0;
+    gmb_screen_prompt_message(b, m->has_row ? 1 : 0, m->row, row, col,
+                              text ? text : "", m->text ? m->text : "", &m->col, fg, bg);
+    gmb_clipmsg_set_text(m, text ? text : "");
+    return 1;
+}
+
 /* ============================================================================
  * GridLayout — suddivisione rettangolare (specchio GridLayout.cs, puro).
  * ============================================================================ */

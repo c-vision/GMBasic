@@ -3385,3 +3385,15 @@ fornito dall'adapter host (`CultureInfo.CurrentCulture`); `LibsResolverNative.Fo
 espone la P/Invoke e `LibsResolver.Fmt` rimuove l'interpolazione managed. Originali già in
 `deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`. Verifica:
 `LibsResolverCBackedTests` 12/12; build standard verdi.
+
+## commonlib/tui/ — stato message/prompt TuiClipperState nel runtime C
+
+In `gmb_screen_buffer.c` lo stato message/prompt (riga nullable, colonna, testo heap e
+prompt tramite `gmb_screen_prompt_message`) vive in un handle C `gmb_clipmsg_t` con API
+`gmb_clipmsg_*`; `TuiPrimitivesNative` espone le P/Invoke e `TuiClipperState`
+`MessageRow`/`MessageText`/`MessageCol` delegano al C; `TuiClipper.Prompt` chiama
+`gmb_clipmsg_prompt`. Rimossi `ScreenBuffer.PromptMessage` e la logica di stato managed.
+Originali già in `deprecated/commonlib/tui/TuiClipperState.cs`, `TuiPrimitivesNative.cs` e
+`ScreenBuffer.cs`. Verifica: `TuiPrimitivesCBackedTests` 23/23 +
+`TuiWindowManagerCBackedTests` 18/18 + `ConsoleRendererCBackedTests` 4/4; build standard
+verdi.

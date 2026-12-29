@@ -199,6 +199,21 @@ void gmb_screen_setchar_opts(gmb_screen_buffer_t* b, int x, int y, uint32_t ch,
 void gmb_screen_prompt_message(gmb_screen_buffer_t* b, int has_message_row, int message_row,
                                int row, int col, const char* text, const char* old_message_text,
                                int* message_col, gmb_cell_color_t fg, gmb_cell_color_t bg);
+
+/* Stato message/prompt del Clipper TUI (TuiClipperState): riga messaggio (0 disabilita),
+ * colonna e testo corrente; il prompt usa gmb_screen_prompt_message e aggiorna lo stato. */
+typedef struct gmb_clipmsg gmb_clipmsg_t;
+gmb_clipmsg_t* gmb_clipmsg_new(void);
+void gmb_clipmsg_free(gmb_clipmsg_t* m);
+void gmb_clipmsg_set_row(gmb_clipmsg_t* m, int row);
+int  gmb_clipmsg_has_row(const gmb_clipmsg_t* m);
+int  gmb_clipmsg_row(const gmb_clipmsg_t* m);
+void gmb_clipmsg_set_text(gmb_clipmsg_t* m, const char* text);
+const char* gmb_clipmsg_text(const gmb_clipmsg_t* m);
+int  gmb_clipmsg_col(const gmb_clipmsg_t* m);
+void gmb_clipmsg_set_col(gmb_clipmsg_t* m, int col);
+int  gmb_clipmsg_prompt(gmb_clipmsg_t* m, gmb_screen_buffer_t* b, int row, int col,
+                        const char* text, gmb_cell_color_t fg, gmb_cell_color_t bg);
 /* SetStringN: come sopra ma max max_chars celle. Ritorna x avanzato. */
 int gmb_screen_setstring_n(gmb_screen_buffer_t* b, int x, int y, const char* s,
                            int max_chars, gmb_cell_color_t fg, gmb_cell_color_t bg);

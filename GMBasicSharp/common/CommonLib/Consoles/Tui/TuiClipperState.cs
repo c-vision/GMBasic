@@ -4,17 +4,43 @@
 // (widget, finestre, clipper) vive nel runtime C (gmb_tui_*/gmb_clipper_*/gmb_winstmt_*);
 // questa classe è il piccolo stato di orchestrazione del render lato runtime C#.
 using System;
+using System.Runtime.InteropServices;
 using CommonLib.Screens;
 
 namespace CommonLib.Consoles.Tui;
 
 public sealed class TuiClipperState
 {
+    private readonly IntPtr _msg;
+
     public ScreenBuffer Buffer { get; set; }
     public Action<ScreenBuffer>? RenderHook { get; set; }
-    public int? MessageRow;
-    public string MessageText = "";
-    public int MessageCol;
+
+    public int? MessageRow
+    {
+        get => TuiPrimitivesNative.ClipMsgHasRow(_msg) != 0
+            ? TuiPrimitivesNative.ClipMsgRow(_msg) : null;
+        set => TuiPrimitivesNative.ClipMsgSetRow(_msg, value ?? 0);
+    }
+
+    public string MessageText
+    {
+        get
+        {
+            var p = TuiPrimitivesNative.ClipMsgText(_msg);
+            return p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+        }
+        set => TuiPrimitivesNative.ClipMsgSetText(_msg, value ?? "");
+    }
+
+    public int MessageCol
+    {
+        get => TuiPrimitivesNative.ClipMsgCol(_msg);
+        set => TuiPrimitivesNative.ClipMsgSetCol(_msg, value);
+    }
+
+    internal IntPtr MsgHandle => _msg;
+
     public CellColor Fg { get; set; } = CellColor.White;
     public CellColor Bg { get; set; } = CellColor.Black;
     public bool SetBell = true;
@@ -29,6 +55,14 @@ public sealed class TuiClipperState
     public TuiClipperState(int width = 80, int height = 24)
     {
         Buffer = new ScreenBuffer(width, height);
+        _msg = TuiPrimitivesNative.ClipMsgNew();
+        if (_msg == IntPtr.Zero)
+            throw new InvalidOperationException("TuiClipperState: allocazione stato message C fallita.");
+    }
+
+    ~TuiClipperState()
+    {
+        if (_msg != IntPtr.Zero) TuiPrimitivesNative.ClipMsgFree(_msg);
     }
 
     public void InvokeRenderHook() => RenderHook?.Invoke(Buffer);
@@ -60,11 +94,11 @@ public static class TuiClipper
     public static void Prompt(int row, int col, string text)
     {
         var st = State;
-        var msgCol = st.MessageCol;
-        st.Buffer.PromptMessage(st.MessageRow.HasValue, st.MessageRow ?? 0, row, col,
-            text ?? "", st.MessageText, st.Fg, st.Bg, ref msgCol);
-        st.MessageCol = msgCol;
-        st.MessageText = text ?? "";
+        var fg = st.Fg;
+        var bg = st.Bg;
+        TuiPrimitivesNative.ClipMsgPrompt(st.MsgHandle, st.Buffer.Handle, row, col, text ?? "",
+            fg.R, fg.G, fg.B, fg.IsDefault ? (byte)1 : (byte)0,
+            bg.R, bg.G, bg.B, bg.IsDefault ? (byte)1 : (byte)0);
     }
 
     /// <summary>Cursore visibile/nascosto.</summary>

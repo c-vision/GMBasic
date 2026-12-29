@@ -71,4 +71,28 @@ internal static class TuiPrimitivesNative
 
     [DllImport(Lib, EntryPoint = "gmb_tui_tilegrid_rowcol", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void TileGridRowCol(int rows, int cols, int index, out int row, out int col);
+
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_new", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr ClipMsgNew();
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void ClipMsgFree(IntPtr m);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_set_row", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void ClipMsgSetRow(IntPtr m, int row);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_has_row", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ClipMsgHasRow(IntPtr m);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_row", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ClipMsgRow(IntPtr m);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_set_text", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void ClipMsgSetText(IntPtr m, [MarshalAs(UnmanagedType.LPUTF8Str)] string? text);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_text", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr ClipMsgText(IntPtr m);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_col", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ClipMsgCol(IntPtr m);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_set_col", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void ClipMsgSetCol(IntPtr m, int col);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_prompt", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ClipMsgPrompt(IntPtr m, IntPtr buffer, int row, int col,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? text,
+        byte fgR, byte fgG, byte fgB, byte fgDef,
+        byte bgR, byte bgG, byte bgB, byte bgDef);
 }
