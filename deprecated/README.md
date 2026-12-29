@@ -3415,3 +3415,13 @@ Originali già in `deprecated/commonlib/tui/TuiClipperState.cs`, `TuiPrimitivesN
 `ScreenBuffer.cs`. Verifica: `TuiPrimitivesCBackedTests` 23/23 +
 `TuiWindowManagerCBackedTests` 18/18 + `ConsoleRendererCBackedTests` 4/4; build standard
 verdi.
+
+## commonlib/media/ — messaggi errore Image/Video nel runtime C
+
+`gmb_image_error_text`/`gmb_image_write_error_text` in `gmb_image.c` e
+`gmb_video_error_text` in `gmb_video.c` gestiscono fallback e formattazione degli errori
+media; `MediaNative` espone `ImageErrorText`/`ImageWriteError`/`VideoErrorText` e
+`ImageUtils`/`VideoUtils` rimuovono fallback e stringa di scrittura managed. Originali già
+in `deprecated/commonlib/media/ImageUtils.cs`, `VideoUtils.cs` e nuovo archivio
+`deprecated/commonlib/media/MediaNative.cs` (copia da HEAD prima della modifica). Verifica:
+`MediaCBackedTests` 2/2; build standard verdi.

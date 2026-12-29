@@ -28,6 +28,22 @@ const char* gmb_image_error(void)
     return g_image_err;
 }
 
+const char* gmb_image_error_text(int kind)
+{
+    if (g_image_err[0]) return g_image_err;
+    return kind == 1 ? "[AI Image: decode PNG fallito]" : "[AI Image: encode PNG fallito]";
+}
+
+char* gmb_image_write_error_text(const char* message)
+{
+    const char* m = message ? message : "";
+    size_t n = strlen(m) + 64;
+    char* out = (char*)malloc(n);
+    if (!out) return NULL;
+    snprintf(out, n, "[AI Image: scrittura fallita: %s]", m);
+    return out;
+}
+
 static int img_fail(const char* msg)
 {
     snprintf(g_image_err, sizeof(g_image_err), "%s", msg ? msg : "[AI Image: errore]");

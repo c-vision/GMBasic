@@ -20,8 +20,7 @@ public static class ImageUtils
         var input = rgba ?? [];
         if (MediaNative.ImageEncodePngRgba(input, (nuint)input.Length, w, h,
                 out var ptr, out var len) == 0 || ptr == IntPtr.Zero)
-            throw new InvalidOperationException(
-                MediaNative.ErrorString(MediaNative.ImageError(), "[AI Image: encode PNG fallito]"));
+            throw new InvalidOperationException(MediaNative.ImageErrorText(0));
         try
         {
             var result = new byte[checked((int)len)];
@@ -41,7 +40,7 @@ public static class ImageUtils
                 throw new System.IO.IOException($"Impossibile scrivere il file: {path}");
             return true;
         }
-        catch (Exception ex) { error = $"[AI Image: scrittura fallita: {ex.Message}]"; return false; }
+        catch (Exception ex) { error = MediaNative.ImageWriteError(ex.Message); return false; }
     }
 
     /// <summary>Decodifica PNG 8-bit non interlacciato → RGBA.</summary>
@@ -50,7 +49,7 @@ public static class ImageUtils
         w = 0; h = 0; rgba = []; error = "";
         if (MediaNative.ImageReadPngRgba(path, out var ptr, out w, out h) == 0 || ptr == IntPtr.Zero)
         {
-            error = MediaNative.ErrorString(MediaNative.ImageError(), "[AI Image: decode PNG fallito]");
+            error = MediaNative.ImageErrorText(1);
             return false;
         }
         try

@@ -47,6 +47,8 @@ public class MediaCBackedTests
 
             Assert.False(ImageUtils.TryReadPng(Path.Combine(dir, "missing.png"), out _, out _, out _, out var eMissing));
             Assert.Equal("[AI Image: file not found]", eMissing);
+            Assert.False(ImageUtils.TryWritePng(dir, rgba, 3, 2, out var eWrite));
+            Assert.StartsWith("[AI Image: scrittura fallita: ", eWrite);
             Assert.False(ImageUtils.HasPngExt("x.jpg"));
             Assert.False(ImageUtils.HasPngExt(null));
             Assert.True(ImageUtils.HasPngExt("x.PNG"));

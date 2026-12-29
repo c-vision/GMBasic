@@ -22,6 +22,11 @@ static char g_video_err[512];
 
 const char* gmb_video_error(void) { return g_video_err; }
 
+const char* gmb_video_error_text(void)
+{
+    return g_video_err[0] ? g_video_err : "[AI Video: errore]";
+}
+
 static int vid_fail(const char* msg)
 {
     snprintf(g_video_err, sizeof(g_video_err), "%s", msg ? msg : "[AI Video: errore]");

@@ -21,14 +21,39 @@ internal static class MediaNative
         catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
     }
 
-    [DllImport(Lib, EntryPoint = "gmb_image_error", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern IntPtr ImageError();
 
-    [DllImport(Lib, EntryPoint = "gmb_video_error", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern IntPtr VideoError();
 
     [DllImport(Lib, EntryPoint = "gmb_media_free", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Free(IntPtr p);
+
+    [DllImport(Lib, EntryPoint = "gmb_image_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_image_error_text(int kind);
+
+    [DllImport(Lib, EntryPoint = "gmb_image_write_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_image_write_error_text([MarshalAs(UnmanagedType.LPUTF8Str)] string? message);
+
+    [DllImport(Lib, EntryPoint = "gmb_video_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_video_error_text();
+
+    internal static string ImageErrorText(int kind)
+    {
+        var p = p_image_error_text(kind);
+        return p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+    }
+
+    internal static string ImageWriteError(string? message)
+    {
+        var p = p_image_write_error_text(message);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { Free(p); }
+    }
+
+    internal static string VideoErrorText()
+    {
+        var p = p_video_error_text();
+        return p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+    }
 
     [DllImport(Lib, EntryPoint = "gmb_image_read_png_rgba", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int ImageReadPngRgba([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
@@ -59,10 +84,4 @@ internal static class MediaNative
     internal static extern int VideoFrameRgba([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
         int index, out IntPtr rgba, out int w, out int h);
 
-    internal static string ErrorString(IntPtr p, string fallback)
-    {
-        if (p == IntPtr.Zero) return fallback;
-        var s = Marshal.PtrToStringUTF8(p);
-        return string.IsNullOrEmpty(s) ? fallback : s!;
-    }
 }

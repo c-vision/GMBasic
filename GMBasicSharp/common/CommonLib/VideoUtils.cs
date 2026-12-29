@@ -16,7 +16,7 @@ public static class VideoUtils
         w = 0; h = 0; fps = 0; frames = 0; error = "";
         if (MediaNative.VideoInfoInts(path, out w, out h, out fps, out frames) == 0)
         {
-            error = MediaNative.ErrorString(MediaNative.VideoError(), "[AI Video: errore]");
+            error = MediaNative.VideoErrorText();
             return false;
         }
         return true;
@@ -27,7 +27,7 @@ public static class VideoUtils
         w = 0; h = 0; rgba = []; error = "";
         if (MediaNative.VideoFrameRgba(path, index, out var ptr, out w, out h) == 0 || ptr == IntPtr.Zero)
         {
-            error = MediaNative.ErrorString(MediaNative.VideoError(), "[AI Video: errore]");
+            error = MediaNative.VideoErrorText();
             return false;
         }
         try
