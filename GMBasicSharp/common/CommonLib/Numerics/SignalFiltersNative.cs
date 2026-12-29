@@ -55,6 +55,18 @@ internal static class SignalFiltersNative
     /* i buffer dei risultati sono allocati dal runtime: vanno liberati con `free` */
     [DllImport("libc", EntryPoint = "free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void libc_free(IntPtr p);
+    [DllImport(Lib, EntryPoint = "gmb_flf_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeErrorText(int kind, [MarshalAs(UnmanagedType.LPUTF8Str)] string? what);
+    [DllImport(Lib, EntryPoint = "gmb_flf_error_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void NativeErrorFree(IntPtr p);
+
+    internal static string ErrorText(int kind, string? what = null)
+    {
+        var p = NativeErrorText(kind, what);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { NativeErrorFree(p); }
+    }
 
     /* overload comodi: la lunghezza è quella dell'array */
     internal static long FromBa(double[] b, double[] a) => FromBa(b, b.Length, a, a.Length);
@@ -66,7 +78,7 @@ internal static class SignalFiltersNative
         try
         {
             if (p == IntPtr.Zero)
-                throw new InvalidOperationException("SIGNAL: il kernel C non ha prodotto " + what + ".");
+                throw new InvalidOperationException(ErrorText(5, what));
             if (len <= 0) return [];
             var outArr = new double[len];
             Marshal.Copy(p, outArr, 0, (int)len);

@@ -55,6 +55,10 @@ int gmb_stf_check_gmm(int nx, int k);
 int gmb_stf_gp_regress(const double* x, const double* y, int n, const double* xs, int m, double l2, double noise, double* mean, double* var);
 int gmb_stf_gmm_em1d(const double* x, int n, int k, int iters, double* mu, double* var, double* weight);
 
+/* Messaggi errore STATS (heap, liberare con gmb_stf_error_free): kind 1..5. */
+char* gmb_stf_error_text(int kind);
+void  gmb_stf_error_free(void* p);
+
 #ifdef __cplusplus
 }
 #endif

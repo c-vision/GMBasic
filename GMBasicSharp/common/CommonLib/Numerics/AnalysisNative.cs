@@ -203,13 +203,13 @@ internal static class AnalysisNative
     [DllImport("libc", EntryPoint = "free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void libc_free(IntPtr p);
 
-    private static double[] Take(IntPtr p, long len, string what)
+    private static double[] Take(IntPtr p, long len, int kind)
     {
         try
         {
             if (len <= 0) return [];
             if (p == IntPtr.Zero)
-                throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto " + what + ".");
+                throw new InvalidOperationException(MathNative.ErrorText(kind));
             var outArr = new double[len];
             Marshal.Copy(p, outArr, 0, (int)len);
             return outArr;
@@ -233,10 +233,10 @@ internal static class AnalysisNative
     }
 
     internal static double[] YuleWalker(double[] acf, int p)
-        => Take(NativeYuleWalker(acf, acf.Length, p, out var len), len, "i coefficienti AR");
+        => Take(NativeYuleWalker(acf, acf.Length, p, out var len), len, 51);
 
     internal static double[] MaCoefficients(double[] residuals, int q)
-        => Take(NativeMaCoefficients(residuals, residuals.Length, q, out var len), len, "i coefficienti MA");
+        => Take(NativeMaCoefficients(residuals, residuals.Length, q, out var len), len, 52);
 
     internal static double MinSemiVariance(double[] returns, double threshold)
         => NativeMinSemiVariance(returns, returns.Length, threshold);
@@ -292,7 +292,7 @@ internal static class AnalysisNative
     internal static (double Statistic, double PValue) AdfTest(double[] y)
     {
         if (NativeAdfTest(y, y.Length, out var stat, out var pvalue) == 0)
-            throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto il test ADF.");
+            throw new InvalidOperationException(MathNative.ErrorText(54));
         return (stat, pvalue);
     }
 
@@ -318,18 +318,18 @@ internal static class AnalysisNative
         double[] groups, int[] sizes, int k)
     {
         if (NativeAnova(groups, sizes, k, out var f, out var p, out var ssb, out var ssw) == 0)
-            throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto ANOVA.");
+            throw new InvalidOperationException(MathNative.ErrorText(55));
         return (f, p, ssb, ssw);
     }
 
     internal static double[] Autocorrelation(double[] x, int maxLag)
-        => Take(NativeAutocorrelation(x, x.Length, maxLag, out var len), len, "l'autocorrelazione");
+        => Take(NativeAutocorrelation(x, x.Length, maxLag, out var len), len, 53);
 
     internal static double[] SubtractRowVector(double[] matrix, int rows, int cols, double[] vec)
     {
         var outFlat = new double[rows * cols];
         if (NativeSubtractRowVector(matrix, rows, cols, vec, outFlat) == 0)
-            throw new InvalidOperationException("ANALYSIS: il kernel C non ha sottratto il vettore riga.");
+            throw new InvalidOperationException(MathNative.ErrorText(56));
         return outFlat;
     }
 
@@ -342,7 +342,7 @@ internal static class AnalysisNative
         var r = NativeHoltWinters(series, n, alpha, beta, gamma, seasonalPeriod,
             fitted, fitted.Length, out var mse, horizon > 0 ? forecast : null, horizon);
         if (r == 0)
-            throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto Holt-Winters.");
+            throw new InvalidOperationException(MathNative.ErrorText(57));
         return (fitted, forecast, mse);
     }
 
@@ -357,7 +357,7 @@ internal static class AnalysisNative
         var eigs = new double[n];
         var vecs = new double[n * n];
         if (NativePca(flat, m, n, eigs, vecs) == 0)
-            throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto PCA.");
+            throw new InvalidOperationException(MathNative.ErrorText(58));
         var eigenvecs = new double[n, n];
         for (var i = 0; i < n; i++)
             for (var j = 0; j < n; j++)
@@ -386,9 +386,9 @@ internal static class AnalysisNative
             {
                 try { libc_free(p); } catch { /* piattaforma senza libc */ }
             }
-            throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto la rolling regression.");
+            throw new InvalidOperationException(MathNative.ErrorText(59));
         }
-        return Take(p, len, "la rolling regression");
+        return Take(p, len, 59);
     }
 
     internal static double[] Outliers(double[] data, double threshold)
@@ -411,7 +411,7 @@ internal static class AnalysisNative
     {
         var centroids = new double[k];
         if (NativeKMeans(data, data.Length, k, maxIterations, centroids, k) == 0)
-            throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto K-means.");
+            throw new InvalidOperationException(MathNative.ErrorText(60));
         return centroids;
     }
 

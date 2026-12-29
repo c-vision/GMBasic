@@ -25,8 +25,7 @@ public sealed class SignalFilter : IDisposable
         if (Handle > 0) return Handle;
         Handle = SignalFiltersNative.FromBa(B, A);
         if (Handle <= 0)
-            throw new InvalidOperationException(
-                "SIGNAL: impossibile registrare il filtro nel runtime (coefficienti non validi o tabella piena).");
+            throw new InvalidOperationException(SignalFiltersNative.ErrorText(1));
         return Handle;
     }
 
@@ -71,18 +70,18 @@ public static partial class Numerics
     private static SignalFilter FromNative(long handle)
     {
         if (handle <= 0)
-            throw new InvalidOperationException("SIGNAL: design del filtro fallito (parametri non validi).");
+            throw new InvalidOperationException(SignalFiltersNative.ErrorText(2));
         if (SignalFiltersNative.Taps(handle, out var nb, out var na) == 0)
         {
             SignalFiltersNative.Free(handle);
-            throw new InvalidOperationException("SIGNAL: handle del filtro non valido.");
+            throw new InvalidOperationException(SignalFiltersNative.ErrorText(3));
         }
         var b = new double[nb];
         var a = new double[na];
         if (SignalFiltersNative.Coeffs(handle, b, nb, a, na) == 0)
         {
             SignalFiltersNative.Free(handle);
-            throw new InvalidOperationException("SIGNAL: lettura dei coefficienti fallita.");
+            throw new InvalidOperationException(SignalFiltersNative.ErrorText(4));
         }
         return new SignalFilter { B = b, A = a, Handle = handle };
     }

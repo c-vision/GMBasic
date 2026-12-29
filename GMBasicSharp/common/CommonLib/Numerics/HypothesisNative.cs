@@ -112,11 +112,23 @@ internal static class HypothesisNative
     [DllImport(Lib, EntryPoint = "gmb_stf_ztest", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeZTest(double[] x, int n, double mu, double sigma,
         out double stat, out double p, out double df);
+    [DllImport(Lib, EntryPoint = "gmb_stf_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeErrorText(int kind);
+    [DllImport(Lib, EntryPoint = "gmb_stf_error_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void NativeErrorFree(IntPtr p);
+
+    internal static string ErrorText(int kind)
+    {
+        var p = NativeErrorText(kind);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { NativeErrorFree(p); }
+    }
 
     private static StatisticalTestResult Result(int ok, double stat, double p, double df)
     {
         if (ok == 0)
-            throw new InvalidOperationException("STATS: il kernel C ha rifiutato l'input del test.");
+            throw new InvalidOperationException(ErrorText(1));
         return new StatisticalTestResult(stat, p, df);
     }
 
@@ -211,7 +223,7 @@ internal static class HypothesisNative
         var mean = new double[xs.Length];
         var variance = new double[xs.Length];
         var ok = NativeGpRegress(x, y, x.Length, xs, xs.Length, l2, noise, mean, variance);
-        if (ok == 0) throw new InvalidOperationException("STATS: il kernel C ha rifiutato l'input di GP regression.");
+        if (ok == 0) throw new InvalidOperationException(ErrorText(2));
         return (mean, variance);
     }
 
@@ -221,7 +233,7 @@ internal static class HypothesisNative
         var variance = new double[k];
         var weight = new double[k];
         var ok = NativeGmmEm1d(x, x.Length, k, iters, mu, variance, weight);
-        if (ok == 0) throw new InvalidOperationException("STATS: il kernel C ha rifiutato l'input di GMM EM 1D.");
+        if (ok == 0) throw new InvalidOperationException(ErrorText(3));
         return (mu, variance, weight);
     }
 
@@ -292,7 +304,7 @@ internal static class HypothesisNative
         var ok = NativeLinRegress(x, x.Length, y, y.Length,
             out var slope, out var intercept, out var r, out var p, out var stderr);
         if (ok == 0)
-            throw new InvalidOperationException("STATS: il kernel C ha rifiutato l'input di LINREGRESS.");
+            throw new InvalidOperationException(ErrorText(4));
         return (slope, intercept, r, p, stderr);
     }
 
@@ -302,7 +314,7 @@ internal static class HypothesisNative
         var ok = NativeDescribe(a, a.Length, out var nobs, out var vmin, out var vmax,
             out var mean, out var variance, out var skewness, out var kurtosis);
         if (ok == 0)
-            throw new InvalidOperationException("STATS: il kernel C ha rifiutato l'input di DESCRIBE.");
+            throw new InvalidOperationException(ErrorText(5));
         return (nobs, vmin, vmax, mean, variance, skewness, kurtosis);
     }
 }

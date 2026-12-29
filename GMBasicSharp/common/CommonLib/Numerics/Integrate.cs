@@ -49,7 +49,7 @@ public static partial class Numerics
         switch (AnalysisNative.CheckPairShape(y, y?.Length ?? 0, x, x?.Length ?? 0, 2))
         {
             case 1: throw new ArgumentNullException();
-            case 2: throw new ArgumentException("y e x devono avere la stessa lunghezza.");
+            case 2: throw new ArgumentException(MathNative.ErrorText(69));
             case 3: return 0.0;
         }
         return IntegrateNative.Trapezoid(y, x, y.Length);
@@ -64,7 +64,7 @@ public static partial class Numerics
         switch (AnalysisNative.CheckPairShape(y, y?.Length ?? 0, x, x?.Length ?? 0, 2))
         {
             case 1: throw new ArgumentNullException();
-            case 2: throw new ArgumentException("y e x devono avere la stessa lunghezza.");
+            case 2: throw new ArgumentException(MathNative.ErrorText(69));
             case 3: return Array.Empty<double>();
         }
         return IntegrateNative.CumulativeTrapezoid(y, x);

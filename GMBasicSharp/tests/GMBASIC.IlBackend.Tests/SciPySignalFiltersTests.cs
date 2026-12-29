@@ -26,6 +26,14 @@ public class SciPySignalFiltersTests
     }
 
     [Fact]
+    public void SignalFilter_Invalid_Coefficients_Message_From_C()
+    {
+        var bad = new CommonLib.SignalFilter { B = [], A = [] };
+        var ex = Assert.Throws<InvalidOperationException>(() => CommonLib.Numerics.LFilter(bad, [1.0]));
+        Assert.StartsWith("SIGNAL: impossibile registrare il filtro nel runtime", ex.Message);
+    }
+
+    [Fact]
     public void Butter_Lowpass_Matches_SciPy()
     {
         var f = CommonLib.Numerics.Butter(4, [0.3], "low");

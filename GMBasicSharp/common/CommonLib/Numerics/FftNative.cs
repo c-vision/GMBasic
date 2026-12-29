@@ -51,7 +51,7 @@ internal static class FftNative
         var n = data.Length;
         var flat = new double[2 * n];
         if (NativeFft(data, n, inverse ? 1 : 0, flat, flat.Length) != 1)
-            throw new InvalidOperationException("FFT: il kernel C non ha prodotto il risultato.");
+            throw new InvalidOperationException(MathNative.ErrorText(65));
         return flat;
     }
 
@@ -61,7 +61,7 @@ internal static class FftNative
         var n = real.Length;
         var flat = new double[2 * n];
         if (NativeFftComplex(real, imag, n, inverse ? 1 : 0, flat, flat.Length) != 1)
-            throw new InvalidOperationException("FFT: il kernel C non ha prodotto il risultato.");
+            throw new InvalidOperationException(MathNative.ErrorText(65));
         return flat;
     }
 
@@ -69,7 +69,7 @@ internal static class FftNative
     {
         var res = new double[n];
         if (NativeFftFreq(n, d, res, res.Length) != n)
-            throw new InvalidOperationException("FFT: il kernel C non ha prodotto fftfreq.");
+            throw new InvalidOperationException(MathNative.ErrorText(66));
         return res;
     }
 
@@ -81,7 +81,7 @@ internal static class FftNative
             ? NativeIfftShift(arr, n, res, res.Length)
             : NativeFftShift(arr, n, res, res.Length);
         if (ok != n)
-            throw new InvalidOperationException("FFT: il kernel C non ha prodotto lo shift.");
+            throw new InvalidOperationException(MathNative.ErrorText(67));
         return res;
     }
 }

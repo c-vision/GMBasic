@@ -3650,3 +3650,16 @@ rimuove stringhe/interpolazioni managed. Originale già in
 `deprecated/commonlib/FileSystemUtilsNative.cs`. Verifica:
 `FileReadWriteCBackedTests` + `FileSystemUtilsCBackedTests` + `LibsResolverCBackedTests`
 29/29 (assert messaggi); dylib `libgmb_runtime_core` aggiornata; build standard verdi.
+
+## commonlib/numerics/ — messaggi errore residui Analysis/Integrate/FFT/Signal/Simulation/Hypothesis nel runtime C
+
+`gmb_anf_error_text` in `gmb_analysis_flat.c` esteso con kind 51..69 (Analysis,
+Integrate/ODE, FFT, Simulation, coppia y/x); `gmb_stf_error_text` in `gmb_stats_flat.c`
+(kind 1..5) e `gmb_flf_error_text` in `gmb_filter_flat.c` (kind 1..5, `what` parametrico)
+con free C. `MathNative`/`HypothesisNative`/`SignalFiltersNative` espongono `ErrorText`;
+`AnalysisNative.cs`, `IntegrateNative.cs`, `FftNative.cs`, `SimulationNative.cs`,
+`Integrate.cs`, `HypothesisNative.cs`, `SignalFilters.cs`, `SignalFiltersNative.cs`
+rimuovono stringhe/interpolazioni managed. Originali già in `deprecated/commonlib/numerics/`,
+più `HypothesisNative.cs` e `SignalFiltersNative.cs` (da HEAD). Verifica: test mirati
+Numerics/SciPy Integrate+FFT+Signal 64/64 verdi (assert messaggi); dylib
+`gmb_analysis_flat`, `gmb_stats_flat`, `gmb_filter_flat` aggiornate; build standard verdi.

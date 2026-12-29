@@ -94,7 +94,7 @@ internal static class SimulationNative
         finally { GC.KeepAlive(cb); }
         box.Error?.Throw();
         if (got != res.Length)
-            throw new InvalidOperationException("SIMULATION: il kernel C non ha prodotto TPE.");
+            throw new InvalidOperationException(MathNative.ErrorText(68));
         return res;
     }
 

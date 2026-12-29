@@ -4,6 +4,8 @@
  * ricevono liste `gmb_val_t` e ritornano un dict. Questo file costruisce le liste dai buffer
  * C# e legge le tre chiavi del dict (marshalling, non numerica). */
 #include "gmb_stats_flat.h"
+#include <stdlib.h>
+#include <string.h>
 
 /* Buffer → lista del runtime (adotta lo storage). */
 static gmb_val_t stf_list(const double* a, int n) {
@@ -215,3 +217,22 @@ int gmb_stf_gmm_em1d(const double* x, int n, int k, int iters, double* mu, doubl
     gmb_val_free_temp_dict(v);
     return ok;
 }
+
+char* gmb_stf_error_text(int kind)
+{
+    const char* s = NULL;
+    switch (kind) {
+        case 1: s = "STATS: il kernel C ha rifiutato l'input del test."; break;
+        case 2: s = "STATS: il kernel C ha rifiutato l'input di GP regression."; break;
+        case 3: s = "STATS: il kernel C ha rifiutato l'input di GMM EM 1D."; break;
+        case 4: s = "STATS: il kernel C ha rifiutato l'input di LINREGRESS."; break;
+        case 5: s = "STATS: il kernel C ha rifiutato l'input di DESCRIBE."; break;
+        default: s = ""; break;
+    }
+    size_t n = strlen(s) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, s, n);
+    return out;
+}
+
+void gmb_stf_error_free(void* p) { free(p); }

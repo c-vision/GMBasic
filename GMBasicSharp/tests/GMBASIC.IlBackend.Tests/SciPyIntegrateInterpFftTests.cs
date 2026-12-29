@@ -113,7 +113,8 @@ public class SciPyIntegrateInterpFftTests
         Assert.True(double.IsNaN(CommonLib.Numerics.IntegrateQuad(x => x, double.NaN, 1.0)));
         Assert.True(double.IsNaN(CommonLib.Numerics.IntegrateSimpson(x => x, double.NaN, 1.0)));
         Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.IntegrateTrapezoid(null!, [1.0]));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.IntegrateTrapezoid([1.0, 2.0], [1.0]));
+        var trapErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.IntegrateTrapezoid([1.0, 2.0], [1.0]));
+        Assert.StartsWith("y e x devono avere la stessa lunghezza.", trapErr.Message);
         Assert.Equal(0.0, CommonLib.Numerics.IntegrateTrapezoid([1.0], [1.0]));
         Assert.Empty(CommonLib.Numerics.IntegrateCumulativeTrapezoid([1.0], [1.0]));
         Assert.Equal(new[] { 5.0 }, CommonLib.Numerics.FftShift([5.0]));

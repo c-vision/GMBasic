@@ -117,7 +117,7 @@ internal static class IntegrateNative
         var n = y.Length;
         var res = new double[n - 1];
         if (NativeCumTrapezoid(y, x, n, res, res.Length) != res.Length)
-            throw new InvalidOperationException("INTEGRATE: il kernel C non ha prodotto il trapezoid cumulativo.");
+            throw new InvalidOperationException(MathNative.ErrorText(61));
         return res;
     }
 
@@ -141,7 +141,7 @@ internal static class IntegrateNative
         {
             box.Error?.Throw();
             if (p == IntPtr.Zero || len <= 0)
-                throw new InvalidOperationException("INTEGRATE: il kernel C non ha prodotto la soluzione ODE.");
+                throw new InvalidOperationException(MathNative.ErrorText(62));
             var res = new double[len];
             Marshal.Copy(p, res, 0, len);
             return res;
@@ -169,7 +169,7 @@ internal static class IntegrateNative
                 Marshal.Copy(yPtr, y, 0, n);
                 var d = f(t, y);
                 if (d == null || d.Length < n)
-                    throw new InvalidOperationException("ODE: il callback ha restituito meno di yd derivate.");
+                    throw new InvalidOperationException(MathNative.ErrorText(63));
                 Marshal.Copy(d, 0, dydtPtr, n);
             }
             catch (Exception ex)
@@ -188,7 +188,7 @@ internal static class IntegrateNative
             if (p == IntPtr.Zero || rows <= 0)
             {
                 box.Error?.Throw();
-                throw new InvalidOperationException("INTEGRATE: il kernel C non ha prodotto la traiettoria ODE.");
+                throw new InvalidOperationException(MathNative.ErrorText(64));
             }
             var cols = yd + 1;
             var flat = new double[rows * cols];

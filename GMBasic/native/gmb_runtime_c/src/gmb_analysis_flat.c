@@ -697,6 +697,25 @@ char* gmb_anf_error_text(int kind, long long a, long long b)
         case 48: s = "SHAPIRO supporta al massimo 5000 osservazioni."; break;
         case 49: s = "I campioni devono avere la stessa lunghezza."; break;
         case 50: s = "Il t-test appaiato richiede campioni della stessa lunghezza."; break;
+        case 51: s = "ANALYSIS: il kernel C non ha prodotto i coefficienti AR."; break;
+        case 52: s = "ANALYSIS: il kernel C non ha prodotto i coefficienti MA."; break;
+        case 53: s = "ANALYSIS: il kernel C non ha prodotto l'autocorrelazione."; break;
+        case 54: s = "ANALYSIS: il kernel C non ha prodotto il test ADF."; break;
+        case 55: s = "ANALYSIS: il kernel C non ha prodotto ANOVA."; break;
+        case 56: s = "ANALYSIS: il kernel C non ha sottratto il vettore riga."; break;
+        case 57: s = "ANALYSIS: il kernel C non ha prodotto Holt-Winters."; break;
+        case 58: s = "ANALYSIS: il kernel C non ha prodotto PCA."; break;
+        case 59: s = "ANALYSIS: il kernel C non ha prodotto la rolling regression."; break;
+        case 60: s = "ANALYSIS: il kernel C non ha prodotto K-means."; break;
+        case 61: s = "INTEGRATE: il kernel C non ha prodotto il trapezoid cumulativo."; break;
+        case 62: s = "INTEGRATE: il kernel C non ha prodotto la soluzione ODE."; break;
+        case 63: s = "ODE: il callback ha restituito meno di yd derivate."; break;
+        case 64: s = "INTEGRATE: il kernel C non ha prodotto la traiettoria ODE."; break;
+        case 65: s = "FFT: il kernel C non ha prodotto il risultato."; break;
+        case 66: s = "FFT: il kernel C non ha prodotto fftfreq."; break;
+        case 67: s = "FFT: il kernel C non ha prodotto lo shift."; break;
+        case 68: s = "SIMULATION: il kernel C non ha prodotto TPE."; break;
+        case 69: s = "y e x devono avere la stessa lunghezza."; break;
         default: s = ""; break;
     }
     size_t n = strlen(s) + 1;

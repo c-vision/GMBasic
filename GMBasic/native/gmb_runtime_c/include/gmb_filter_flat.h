@@ -35,6 +35,11 @@ double  gmb_flf_ellip_sn(double u, double m);
 void    gmb_flf_ellip_scndn(double u, double m, double* sn, double* cn, double* dn);
 double  gmb_flf_ellip_phase(double u, double m);
 
+/* Messaggi errore SIGNAL (heap, liberare con gmb_flf_error_free):
+ * kind 1..4 fissi; kind 5 = "SIGNAL: il kernel C non ha prodotto <what>." */
+char* gmb_flf_error_text(int kind, const char* what);
+void  gmb_flf_error_free(void* p);
+
 #ifdef __cplusplus
 }
 #endif

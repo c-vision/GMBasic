@@ -2,6 +2,9 @@
  *
  * Nessuna formula qui: solo inoltro a gmb_filters.c (una sola implementazione). */
 #include "gmb_filter_flat.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 int64_t gmb_flf_butter(int64_t n, const double* wn, int nwn, const char* btype) {
     return gmb_filter_butter(n, wn, nwn, btype);
@@ -45,3 +48,28 @@ void gmb_flf_ellip_scndn(double u, double m, double* sn, double* cn, double* dn)
     gmb_ellip_scndn(u, m, sn, cn, dn);
 }
 double gmb_flf_ellip_phase(double u, double m) { return gmb_ellip_phase(u, m); }
+
+char* gmb_flf_error_text(int kind, const char* what)
+{
+    if (kind == 5) {
+        const char* w = what ? what : "";
+        size_t cap = strlen(w) + 48;
+        char* out = (char*)malloc(cap);
+        if (out) snprintf(out, cap, "SIGNAL: il kernel C non ha prodotto %s.", w);
+        return out;
+    }
+    const char* s = NULL;
+    switch (kind) {
+        case 1: s = "SIGNAL: impossibile registrare il filtro nel runtime (coefficienti non validi o tabella piena)."; break;
+        case 2: s = "SIGNAL: design del filtro fallito (parametri non validi)."; break;
+        case 3: s = "SIGNAL: handle del filtro non valido."; break;
+        case 4: s = "SIGNAL: lettura dei coefficienti fallita."; break;
+        default: s = ""; break;
+    }
+    size_t n = strlen(s) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, s, n);
+    return out;
+}
+
+void gmb_flf_error_free(void* p) { free(p); }
