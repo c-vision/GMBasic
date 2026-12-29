@@ -229,7 +229,10 @@ public class FileSystemUtilsCBackedTests
         Assert.Equal(Environment.GetFolderPath((Environment.SpecialFolder)2),
             FileSystemUtils.CoreGetFolderPath("Desktop, Programs"));
         Assert.Throws<ArgumentException>(() => FileSystemUtils.CoreGetFolderPath(" "));
-        Assert.Throws<ArgumentException>(() => FileSystemUtils.CoreGetFolderPath("NoSuchFolder"));
+        var invalid = Assert.Throws<ArgumentException>(() => FileSystemUtils.CoreGetFolderPath("NoSuchFolder"));
+        Assert.StartsWith("Nome di cartella speciale non valido: 'NoSuchFolder'. Valori validi: Desktop, Programs, ",
+            invalid.Message);
+        Assert.Contains("CDBurning", invalid.Message);
         Assert.Throws<ArgumentException>(() => FileSystemUtils.CoreGetFolderPath("Desktop,"));
     }
 

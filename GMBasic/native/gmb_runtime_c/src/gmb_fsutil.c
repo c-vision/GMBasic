@@ -108,24 +108,25 @@ static int sf_ci_eq_n(const char* a, size_t alen, const char* b)
     return 1;
 }
 
+static const struct { const char* name; int value; } g_sf_table[] = {
+    {"Desktop", 0}, {"Programs", 2}, {"MyDocuments", 5}, {"Personal", 5},
+    {"Favorites", 6}, {"Startup", 7}, {"Recent", 8}, {"SendTo", 9},
+    {"StartMenu", 11}, {"MyMusic", 13}, {"MyVideos", 14}, {"DesktopDirectory", 16},
+    {"MyComputer", 17}, {"NetworkShortcuts", 19}, {"Fonts", 20}, {"Templates", 21},
+    {"CommonStartMenu", 22}, {"CommonPrograms", 23}, {"CommonStartup", 24},
+    {"CommonDesktopDirectory", 25}, {"ApplicationData", 26}, {"PrinterShortcuts", 27},
+    {"LocalApplicationData", 28}, {"InternetCache", 32}, {"Cookies", 33},
+    {"History", 34}, {"CommonApplicationData", 35}, {"Windows", 36},
+    {"System", 37}, {"ProgramFiles", 38}, {"MyPictures", 39}, {"UserProfile", 40},
+    {"SystemX86", 41}, {"ProgramFilesX86", 42}, {"CommonProgramFiles", 43},
+    {"CommonProgramFilesX86", 44}, {"CommonTemplates", 45}, {"CommonDocuments", 46},
+    {"CommonAdminTools", 47}, {"AdminTools", 48}, {"CommonMusic", 53},
+    {"CommonPictures", 54}, {"CommonVideos", 55}, {"Resources", 56},
+    {"LocalizedResources", 57}, {"CommonOemLinks", 58}, {"CDBurning", 59},
+};
+
 int gmb_fs_special_folder_parse(const char* name, int* out_value)
 {
-    static const struct { const char* name; int value; } table[] = {
-        {"Desktop", 0}, {"Programs", 2}, {"MyDocuments", 5}, {"Personal", 5},
-        {"Favorites", 6}, {"Startup", 7}, {"Recent", 8}, {"SendTo", 9},
-        {"StartMenu", 11}, {"MyMusic", 13}, {"MyVideos", 14}, {"DesktopDirectory", 16},
-        {"MyComputer", 17}, {"NetworkShortcuts", 19}, {"Fonts", 20}, {"Templates", 21},
-        {"CommonStartMenu", 22}, {"CommonPrograms", 23}, {"CommonStartup", 24},
-        {"CommonDesktopDirectory", 25}, {"ApplicationData", 26}, {"PrinterShortcuts", 27},
-        {"LocalApplicationData", 28}, {"InternetCache", 32}, {"Cookies", 33},
-        {"History", 34}, {"CommonApplicationData", 35}, {"Windows", 36},
-        {"System", 37}, {"ProgramFiles", 38}, {"MyPictures", 39}, {"UserProfile", 40},
-        {"SystemX86", 41}, {"ProgramFilesX86", 42}, {"CommonProgramFiles", 43},
-        {"CommonProgramFilesX86", 44}, {"CommonTemplates", 45}, {"CommonDocuments", 46},
-        {"CommonAdminTools", 47}, {"AdminTools", 48}, {"CommonMusic", 53},
-        {"CommonPictures", 54}, {"CommonVideos", 55}, {"Resources", 56},
-        {"LocalizedResources", 57}, {"CommonOemLinks", 58}, {"CDBurning", 59},
-    };
     if (out_value) *out_value = 0;
     if (!name || !out_value) return 0;
     const char* p = name;
@@ -140,9 +141,9 @@ int gmb_fs_special_folder_parse(const char* name, int* out_value)
         if (end == start) return 0;
         size_t len = (size_t)(end - start);
         int found = 0, val = 0;
-        for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); i++)
+        for (size_t i = 0; i < sizeof(g_sf_table) / sizeof(g_sf_table[0]); i++)
         {
-            if (sf_ci_eq_n(start, len, table[i].name)) { val = table[i].value; found = 1; break; }
+            if (sf_ci_eq_n(start, len, g_sf_table[i].name)) { val = g_sf_table[i].value; found = 1; break; }
         }
         if (!found)
         {
@@ -166,3 +167,24 @@ int gmb_fs_special_folder_parse(const char* name, int* out_value)
     *out_value = acc;
     return 1;
 }
+
+char* gmb_fs_special_folder_invalid_error(const char* name)
+{
+    const char* nm = name ? name : "";
+    size_t total = strlen("Nome di cartella speciale non valido: '' . Valori validi: ") + strlen(nm) + 1;
+    for (size_t i = 0; i < sizeof(g_sf_table) / sizeof(g_sf_table[0]); i++)
+        total += strlen(g_sf_table[i].name) + 2;
+    char* out = (char*)malloc(total);
+    if (!out) return NULL;
+    size_t pos = (size_t)snprintf(out, total, "Nome di cartella speciale non valido: '%s'. Valori validi: ", nm);
+    for (size_t i = 0; i < sizeof(g_sf_table) / sizeof(g_sf_table[0]); i++)
+    {
+        if (i > 0 && pos + 2 < total) { out[pos++] = ','; out[pos++] = ' '; }
+        size_t len = strlen(g_sf_table[i].name);
+        if (pos + len < total) { memcpy(out + pos, g_sf_table[i].name, len); pos += len; }
+    }
+    out[pos < total ? pos : total - 1] = '\0';
+    return out;
+}
+
+void gmb_fs_special_folder_free(char* p) { free(p); }

@@ -29,6 +29,11 @@ unsigned long long gmb_fs_free_bytes(const char* dir);
  * Ritorna 1 e scrive *out_value se valido, 0 altrimenti. */
 int  gmb_fs_special_folder_parse(const char* name, int* out_value);
 
+/* Messaggio errore per nome cartella speciale non valido (heap, liberare con
+ * gmb_fs_special_folder_free): elenco nomi validi nell'ordine canonico. */
+char* gmb_fs_special_folder_invalid_error(const char* name);
+void  gmb_fs_special_folder_free(char* p);
+
 #ifdef __cplusplus
 }
 #endif

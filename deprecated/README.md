@@ -3425,3 +3425,13 @@ media; `MediaNative` espone `ImageErrorText`/`ImageWriteError`/`VideoErrorText` 
 in `deprecated/commonlib/media/ImageUtils.cs`, `VideoUtils.cs` e nuovo archivio
 `deprecated/commonlib/media/MediaNative.cs` (copia da HEAD prima della modifica). Verifica:
 `MediaCBackedTests` 2/2; build standard verdi.
+
+## commonlib/fs/ — messaggio errore cartelle speciali nel runtime C
+
+In `gmb_fsutil.c` la tabella nomi/valori delle cartelle speciali è condivisa e
+`gmb_fs_special_folder_invalid_error` formatta in C il messaggio con l'elenco canonico dei
+nomi validi; `FileSystemUtilsNative.SpecialFolderInvalidError` espone la P/Invoke e
+`FileSystemUtils.CoreGetFolderPath` la usa in `ArgumentException` al posto di
+`Enum.GetNames`/interpolazione managed. Originali già in
+`deprecated/commonlib/FileSystemUtils.cs` e `FileSystemUtilsNative.cs`. Verifica:
+`FileSystemUtilsCBackedTests` 8/8; build standard verdi.
