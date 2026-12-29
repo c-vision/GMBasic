@@ -106,6 +106,11 @@ int gmb_libs_manifest_candidates(const char* shared_config_dir, const char* app_
  * decimale indicato dall'host (NULL/vuoto = '.'). Stringa heap (gmb_libs_free). */
 char* gmb_libs_format_size(long long bytes, const char* decimal_sep);
 
+/* Nomi di file mancanti/non verificati in cache (ordine preservato, shas opzionale per indice).
+ * Output heap con gmb_libs_free_strings; ritorna 1 ok (anche vuoto), 0 errore. */
+int gmb_libs_missing_files(const char* rid, const char* const* names, const char* const* shas,
+                           int count, char*** out_items, int* out_count);
+
 #ifdef __cplusplus
 }
 #endif

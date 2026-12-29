@@ -294,16 +294,11 @@ public static class LibsResolver
         var requested = fileNames as IList<string> ?? fileNames.ToList();
         var requestedArr = new string[requested.Count];
         for (var i = 0; i < requestedArr.Length; i++) requestedArr[i] = requested[i] ?? "";
-        var missing = new List<string>();
-        foreach (var n in LibsResolverNative.DistinctNames(requestedArr))
-        {
-            var path = CachePath(rid, n);
-            if (FileSystemUtilsNative.FileExists(path) && ArchiveFetcher.VerifySha256(path, r.Files[n].Sha256)) continue;
-            missing.Add(n);
-        }
-        if (missing.Count == 0) return 0;
-
-        var missingNames = missing.ToArray();
+        var unique = LibsResolverNative.DistinctNames(requestedArr);
+        var uniqueShas = new string?[unique.Length];
+        for (var i = 0; i < unique.Length; i++) uniqueShas[i] = r.Files[unique[i]].Sha256;
+        var missingNames = LibsResolverNative.MissingFiles(rid, unique, uniqueShas);
+        if (missingNames.Length == 0) return 0;
         var missingGroups = new string[missingNames.Length];
         var hasUrl = new int[missingNames.Length];
         for (var i = 0; i < missingNames.Length; i++)

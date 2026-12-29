@@ -3386,6 +3386,15 @@ espone la P/Invoke e `LibsResolver.Fmt` rimuove l'interpolazione managed. Origin
 `deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`. Verifica:
 `LibsResolverCBackedTests` 12/12; build standard verdi.
 
+## commonlib/libs/ — controllo file mancanti in cache nel runtime C
+
+`gmb_libs_missing_files` in `gmb_libs_abi.c` verifica in C cache path e sha per ogni nome
+preservando l'ordine e restituisce solo i file mancanti/non verificati;
+`LibsResolverNative.MissingFiles` espone la P/Invoke e `LibsResolver.EnsureAsync` rimuove
+il loop managed `FileExists`/`VerifySha256`. Originali già in
+`deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`. Verifica:
+`LibsResolverCBackedTests` 13/13; build standard verdi.
+
 ## commonlib/tui/ — stato message/prompt TuiClipperState nel runtime C
 
 In `gmb_screen_buffer.c` lo stato message/prompt (riga nullable, colonna, testo heap e

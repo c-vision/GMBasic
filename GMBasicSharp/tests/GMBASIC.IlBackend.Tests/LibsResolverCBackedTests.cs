@@ -253,6 +253,31 @@ public class LibsResolverCBackedTests
     }
 
     [Fact]
+    public void MissingFiles_Preserva_Ordine_Sul_C()
+    {
+        var rid = "rid-" + Guid.NewGuid().ToString("N");
+        var cacheDir = LibsResolver.CacheDir(rid);
+        try
+        {
+            Directory.CreateDirectory(cacheDir);
+            File.WriteAllText(Path.Combine(cacheDir, "a.bin"), "abc");
+            File.WriteAllText(Path.Combine(cacheDir, "b.bin"), "bad");
+            const string shaAbc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+            var nativeType = typeof(LibsResolver).Assembly.GetType("CommonLib.LibsResolverNative")!;
+            var method = nativeType.GetMethod("MissingFiles",
+                BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+            var got = (string[])method.Invoke(null, new object?[]
+            {
+                rid,
+                new[] { "z.bin", "a.bin", "b.bin", "y.bin" },
+                new string?[] { null, shaAbc, "0000", null },
+            })!;
+            Assert.Equal(["z.bin", "b.bin", "y.bin"], got);
+        }
+        finally { if (Directory.Exists(cacheDir)) Directory.Delete(cacheDir, true); }
+    }
+
+    [Fact]
     public void Status_Ordinato_E_Filtrato_Sul_C()
     {
         var rid = "rid-" + Guid.NewGuid().ToString("N");

@@ -699,6 +699,34 @@ int gmb_libs_manifest_candidates(const char* shared_config_dir, const char* app_
     return 1;
 }
 
+int gmb_libs_missing_files(const char* rid, const char* const* names, const char* const* shas,
+                           int count, char*** out_items, int* out_count)
+{
+    if (out_items) *out_items = NULL;
+    if (out_count) *out_count = 0;
+    if (!rid || !*rid || !out_items || !out_count || count < 0 || (count > 0 && !names)) return 0;
+    char** list = NULL;
+    int n = 0;
+    for (int i = 0; i < count; i++)
+    {
+        const char* nm = names[i] ? names[i] : "";
+        char path[4096];
+        int status = 1;
+        if (gmb_libs_cache_path(rid, nm, path, sizeof(path)))
+            status = gmb_libs_file_status(path, shas ? shas[i] : NULL);
+        if (status == 0) continue;
+        char** nl = (char**)realloc(list, (size_t)(n + 1) * sizeof(char*));
+        if (!nl) { gmb_libs_free_strings(list, n); return 0; }
+        list = nl;
+        list[n] = strdup(nm);
+        if (!list[n]) { gmb_libs_free_strings(list, n); return 0; }
+        n++;
+    }
+    *out_items = list;
+    *out_count = n;
+    return 1;
+}
+
 char* gmb_libs_format_size(long long bytes, const char* decimal_sep)
 {
     const char* sep = (decimal_sep && *decimal_sep) ? decimal_sep : ".";

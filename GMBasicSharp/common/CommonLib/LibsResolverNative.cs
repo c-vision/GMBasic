@@ -117,6 +117,10 @@ internal static class LibsResolverNative
     private static extern IntPtr FormatSizeRaw(long bytes,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? decimalSep);
 
+    [DllImport(Lib, EntryPoint = "gmb_libs_missing_files", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int MissingFilesRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string rid,
+        IntPtr names, IntPtr shas, int count, out IntPtr outItems, out int outCount);
+
     private static string ReadPath(Func<byte[], nuint, int> call)
     {
         var buf = new byte[4096];
@@ -290,6 +294,28 @@ internal static class LibsResolverNative
             finally { FreeStringsList(items, count); }
         }
         finally { FreeMarshalledStrings(ptrs, arr); }
+    }
+
+    internal static string[] MissingFiles(string rid, string[] names, string?[] shas)
+    {
+        var namePtrs = MarshalStrings(names, out var nameArr);
+        var shaPtrs = MarshalStrings(shas, out var shaArr);
+        try
+        {
+            if (MissingFilesRaw(rid, nameArr, shaArr, names.Length, out var items, out var count) == 0
+                || items == IntPtr.Zero || count <= 0)
+            {
+                if (items != IntPtr.Zero) FreeStringsList(items, count > 0 ? count : 0);
+                return [];
+            }
+            try { return ReadStrings(items, count); }
+            finally { FreeStringsList(items, count); }
+        }
+        finally
+        {
+            FreeMarshalledStrings(namePtrs, nameArr);
+            FreeMarshalledStrings(shaPtrs, shaArr);
+        }
     }
 
     internal static string[] DistinctNames(string[] names)
