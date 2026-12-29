@@ -40,7 +40,7 @@ public class Graph<TNode> where TNode : notnull
     {
         _handle = CollectionsNative.GraphCreate();
         if (_handle < 0)
-            throw new InvalidOperationException("Graph: il runtime C non ha allocato il grafo.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(14));
     }
 
     ~Graph()
@@ -61,7 +61,7 @@ public class Graph<TNode> where TNode : notnull
     public void AddEdge(TNode from, TNode to, double weight)
     {
         if (!_nodeToId.TryGetValue(from, out var fid) || !_nodeToId.TryGetValue(to, out var tid))
-            throw new ArgumentException("Entrambi i nodi devono esistere nel grafo per poter aggiungere un arco.");
+            throw new ArgumentException(CollectionsNative.ErrorText(15));
         CollectionsNative.GraphAddEdge(_handle, fid, tid, weight);
     }
 
@@ -145,7 +145,7 @@ public class Graph<TNode> where TNode : notnull
     public Dictionary<TNode, double> Dijkstra(TNode startNode)
     {
         if (!_nodeToId.TryGetValue(startNode, out var startId))
-            throw new ArgumentException("Il nodo di partenza non esiste nel grafo.");
+            throw new ArgumentException(CollectionsNative.ErrorText(16));
         var result = new Dictionary<TNode, double>();
         foreach (var node in GetNodes()) result[node] = double.PositiveInfinity;
         var ptr = CollectionsNative.GraphDijkstraPtr(_handle, startId, out var n);
@@ -201,7 +201,7 @@ public class Graph<TNode> where TNode : notnull
         if (n == 0) return result;
         var matrix = new double[n * n];
         if (CollectionsNative.GraphFloyd(_handle, matrix, matrix.Length) < 0)
-            throw new InvalidOperationException("Graph.FloydWarshall: kernel C non disponibile.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(17));
         for (var i = 0; i < n; i++)
         {
             var row = new Dictionary<TNode, double>(n);

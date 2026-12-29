@@ -550,6 +550,20 @@ internal static class CollectionsNative
     [DllImport(Lib, EntryPoint = "gmb_colf_graph_free_scc", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void GraphFreeScc(IntPtr arr, int count);
 
+    [DllImport(Lib, EntryPoint = "gmb_colf_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_error_text(int kind, int a, int b,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? s);
+    [DllImport(Lib, EntryPoint = "gmb_colf_free_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_free_text(IntPtr p);
+
+    internal static string ErrorText(int kind, int a = 0, int b = 0, string? s = null)
+    {
+        var p = p_error_text(kind, a, b, s);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { p_free_text(p); }
+    }
+
     internal static IntPtr GraphNodesPtr(long h, out int n) => NativeGraphNodes(h, out n);
     internal static IntPtr GraphBfsPtr(long h, string start, out int n) => NativeGraphBfs(h, start, out n);
     internal static IntPtr GraphDfsPtr(long h, string start, out int n) => NativeGraphDfs(h, start, out n);

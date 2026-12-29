@@ -208,6 +208,12 @@ void    gmb_colf_graph_free_comps(gmb_colf_graph_comp_t* arr, int n);
 void    gmb_colf_graph_free_edges(gmb_colf_graph_edge_t* arr, int n);
 void    gmb_colf_graph_free_scc(char*** arr, int count);
 
+/* Messaggi di errore delle collezioni CommonLib (heap, liberare con gmb_colf_free_text):
+ * kind 1..39 (B+Tree/heap/bitree/cache/queue/hashring/graph/HLL/set/sparseset/timeline/trie/map);
+ * a/b interi per kind parametrici, s stringa (nodo). */
+char* gmb_colf_error_text(int kind, int a, int b, const char* s);
+void  gmb_colf_free_text(char* p);
+
 #ifdef __cplusplus
 }
 #endif

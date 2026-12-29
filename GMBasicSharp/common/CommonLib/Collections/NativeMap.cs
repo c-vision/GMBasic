@@ -25,7 +25,7 @@ internal sealed class NativeMap<TKey, TValue> : ITokenCompareState
         _comparer = comparer;
         _handle = CollectionsNative.MapCreate(typeCode);
         if (_handle < 0)
-            throw new InvalidOperationException("Map: il runtime C non ha allocato la struttura.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(37));
         _ctx = GCHandle.Alloc(this);
         CollectionsNative.MapSetKeyCmp(_handle,
             NativeCallbacks.TokenComparePointer, GCHandle.ToIntPtr(_ctx));
@@ -81,7 +81,7 @@ internal sealed class NativeMap<TKey, TValue> : ITokenCompareState
                 if (CollectionsNative.MapSet(_handle, canonKey, valToken) == 0)
                 {
                     _valuesByToken.Remove(valToken);
-                    throw new InvalidOperationException("Map: aggiornamento rifiutato dal runtime C.");
+                    throw new InvalidOperationException(CollectionsNative.ErrorText(38));
                 }
                 ThrowIfError();
                 _valuesByToken.Remove(oldVal);
@@ -93,7 +93,7 @@ internal sealed class NativeMap<TKey, TValue> : ITokenCompareState
             if (CollectionsNative.MapSet(_handle, probe, newValToken) == 0)
             {
                 _valuesByToken.Remove(newValToken);
-                throw new InvalidOperationException("Map: inserimento rifiutato dal runtime C.");
+                throw new InvalidOperationException(CollectionsNative.ErrorText(39));
             }
             ThrowIfError();
         }

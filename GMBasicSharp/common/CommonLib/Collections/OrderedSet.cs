@@ -21,7 +21,7 @@ public sealed class OrderedSet : IEnumerable<object?>
     {
         _handle = CollectionsNative.SetCreate();
         if (_handle < 0)
-            throw new InvalidOperationException("OrderedSet: il runtime C non ha allocato l'insieme.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(27));
     }
 
     ~OrderedSet()

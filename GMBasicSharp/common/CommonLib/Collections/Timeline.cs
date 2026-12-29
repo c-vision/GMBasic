@@ -21,7 +21,7 @@ public class Timeline<T> : IEnumerable<KeyValuePair<DateTimeOffset, T>>
     {
         _handle = CollectionsNative.TimelineCreate();
         if (_handle < 0)
-            throw new InvalidOperationException("Timeline: il runtime C non ha allocato la struttura.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(33));
     }
 
     ~Timeline()
@@ -39,7 +39,7 @@ public class Timeline<T> : IEnumerable<KeyValuePair<DateTimeOffset, T>>
         if (CollectionsNative.TimelineAdd(_handle, ticks, token) == 0)
         {
             _values.Remove(token);
-            throw new InvalidOperationException("Timeline: inserimento rifiutato dal runtime C.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(34));
         }
         if (_tokenByKey.TryGetValue(ticks, out var oldToken)) _values.Remove(oldToken);
         if (!_keys.ContainsKey(ticks)) _keys[ticks] = timestamp;
@@ -82,14 +82,14 @@ public class Timeline<T> : IEnumerable<KeyValuePair<DateTimeOffset, T>>
     public KeyValuePair<DateTimeOffset, T> First()
     {
         if (CollectionsNative.TimelineMin(_handle, out var ticks, out var token) == 0)
-            throw new InvalidOperationException("La timeline è vuota.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(35));
         return MakePair(ticks, token);
     }
 
     public KeyValuePair<DateTimeOffset, T> Last()
     {
         if (CollectionsNative.TimelineMax(_handle, out var ticks, out var token) == 0)
-            throw new InvalidOperationException("La timeline è vuota.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(35));
         return MakePair(ticks, token);
     }
 

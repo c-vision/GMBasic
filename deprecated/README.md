@@ -3547,6 +3547,16 @@ colori managed. Originali già in `deprecated/commonlib/tui/TuiClipperState.cs`,
 (default/round-trip colori e Default) + `ConsoleRendererCBackedTests` 4/4; build standard
 verdi.
 
+## commonlib/collections/ — messaggi errore delle collezioni nel runtime C
+
+`gmb_colf_error_text` (kind 1..39, con interi/stringa parametrici) in
+`gmb_collections_flat.c` centralizza i messaggi di errore di BPlusTree, BinaryHeap,
+BinaryIndexedTree, Cache, CircularQueue, ConsistentHash, Graph, HyperLogLog, OrderedSet,
+SparseSet, Timeline, Trie e NativeMap; `CollectionsNative.ErrorText` espone la P/Invoke con
+free C e i wrapper rimuovono stringhe/interpolazioni managed mantenendo i tipi di eccezione
+host. Originali già in `deprecated/commonlib/collections/` e `CollectionsNative.cs`.
+Verifica: `CollectionsCBackedTests` 13/13 (assert messaggi); build standard verdi.
+
 ## commonlib/convert/ — booleani e delimitatori contenitore nel runtime C
 
 `gmb_conv_bool_text` e `gmb_conv_delimiter` in `gmb_conv_abi.c` forniscono in C

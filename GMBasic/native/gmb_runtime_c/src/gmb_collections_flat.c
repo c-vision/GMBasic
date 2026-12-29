@@ -6,6 +6,7 @@
 #include "gmb_runtime.h"
 #include "gmb_collections.h"
 #include "gmb_hll.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -930,3 +931,78 @@ void gmb_colf_graph_free_scc(char*** arr, int count)
     }
     free(arr);
 }
+
+static char* colf_err_dup(const char* s)
+{
+    size_t n = strlen(s) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, s, n);
+    return out;
+}
+
+static char* colf_err_fmt_s(const char* fmt, const char* s)
+{
+    const char* p = s ? s : "";
+    size_t n = strlen(fmt) + strlen(p) + 1;
+    char* out = (char*)malloc(n);
+    if (out) snprintf(out, n, fmt, p);
+    return out;
+}
+
+static char* colf_err_fmt_2i(const char* fmt, int a, int b)
+{
+    char* out = (char*)malloc(256);
+    if (out) snprintf(out, 256, fmt, a, b);
+    return out;
+}
+
+char* gmb_colf_error_text(int kind, int a, int b, const char* s)
+{
+    char* out = colf_err_dup("");
+    if (!out) return NULL;
+    switch (kind)
+    {
+        case 1: free(out); return colf_err_dup("L'ordine di un B+ Tree deve essere almeno 3.");
+        case 2: free(out); return colf_err_dup("BinaryHeap: il runtime C non ha allocato l'heap.");
+        case 3: free(out); return colf_err_dup("BinaryHeap: inserimento rifiutato dal runtime C.");
+        case 4: free(out); return colf_err_dup("L'heap è vuoto.");
+        case 5: free(out); return colf_err_dup("BinaryIndexedTree: il runtime C non ha allocato la struttura.");
+        case 6: free(out); return colf_err_dup("Cache: il runtime C non ha allocato la cache.");
+        case 7: free(out); return colf_err_dup("La capacità deve essere maggiore di 0.");
+        case 8: free(out); return colf_err_dup("CircularQueue: il runtime C non ha allocato il buffer.");
+        case 9: free(out); return colf_err_dup("La coda è vuota.");
+        case 10: free(out); return colf_err_dup("ConsistentHash: il runtime C non ha allocato l'anello.");
+        case 11: free(out); return colf_err_dup("L'anello di hashing non contiene nodi.");
+        case 12: free(out); return colf_err_fmt_s("L'anello di hashing non contiene il nodo '%s'.", s);
+        case 13: free(out); return colf_err_dup("Impossibile rimuovere un nodo che non è mai stato aggiunto.");
+        case 14: free(out); return colf_err_dup("Graph: il runtime C non ha allocato il grafo.");
+        case 15: free(out); return colf_err_dup("Entrambi i nodi devono esistere nel grafo per poter aggiungere un arco.");
+        case 16: free(out); return colf_err_dup("Il nodo di partenza non esiste nel grafo.");
+        case 17: free(out); return colf_err_dup("Graph.FloydWarshall: kernel C non disponibile.");
+        case 18: free(out); return colf_err_dup("HLL: il runtime C non ha allocato lo sketch.");
+        case 19: free(out); return colf_err_fmt_2i("HLL.Merge: precisioni diverse (%d vs %d). Servono sketch con lo stesso p.", a, b);
+        case 20: free(out); return colf_err_dup("HLL.Serialize: dimensioni payload non valide.");
+        case 21: free(out); return colf_err_dup("HLL.Serialize: serializzazione rifiutata dal runtime C.");
+        case 22: free(out); return colf_err_dup("HLL.Load: dati troppo corti o non validi.");
+        case 23: free(out); return colf_err_dup("HLL.Load: magic non valido.");
+        case 24: free(out); return colf_err_dup("HLL.Load: hash id diverso (formato incompatibile).");
+        case 25: free(out); return colf_err_fmt_2i("HLL.Load: precisione %d diversa da quella dello sketch (%d).", a, b);
+        case 26: free(out); return colf_err_dup("HLL.Load: registri mancanti.");
+        case 27: free(out); return colf_err_dup("OrderedSet: il runtime C non ha allocato l'insieme.");
+        case 28: free(out); return colf_err_dup("Il valore massimo non può essere negativo.");
+        case 29: free(out); return colf_err_dup("La capacità non può essere negativa.");
+        case 30: free(out); return colf_err_dup("SparseSet: il runtime C non ha allocato la struttura.");
+        case 31: free(out); return colf_err_fmt_2i("Il valore %d è fuori dall'intervallo consentito [0, %d].", a, b);
+        case 32: free(out); return colf_err_dup("Lo Sparse Set ha raggiunto la sua capacità massima.");
+        case 33: free(out); return colf_err_dup("Timeline: il runtime C non ha allocato la struttura.");
+        case 34: free(out); return colf_err_dup("Timeline: inserimento rifiutato dal runtime C.");
+        case 35: free(out); return colf_err_dup("La timeline è vuota.");
+        case 36: free(out); return colf_err_dup("Trie: il runtime C non ha allocato la struttura.");
+        case 37: free(out); return colf_err_dup("Map: il runtime C non ha allocato la struttura.");
+        case 38: free(out); return colf_err_dup("Map: aggiornamento rifiutato dal runtime C.");
+        case 39: free(out); return colf_err_dup("Map: inserimento rifiutato dal runtime C.");
+        default: return out;
+    }
+}
+
+void gmb_colf_free_text(char* p) { free(p); }

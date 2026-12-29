@@ -21,7 +21,7 @@ public sealed class HyperLogLog
     {
         _handle = CollectionsNative.HllNew(p);
         if (_handle == IntPtr.Zero)
-            throw new InvalidOperationException("HLL: il runtime C non ha allocato lo sketch.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(18));
     }
 
     ~HyperLogLog()
@@ -50,8 +50,7 @@ public sealed class HyperLogLog
         {
             var p = Precision();
             var otherP = other.Precision();
-            throw new ArgumentException(
-                $"HLL.Merge: precisioni diverse ({p} vs {otherP}). Servono sketch con lo stesso p.");
+            throw new ArgumentException(CollectionsNative.ErrorText(19, p, otherP));
         }
     }
 
@@ -60,11 +59,11 @@ public sealed class HyperLogLog
     {
         var need = CollectionsNative.HllSerializedSize(_handle);
         if (need <= 0)
-            throw new InvalidOperationException("HLL.Serialize: dimensioni payload non valide.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(20));
         var buf = new byte[need];
         var len = CollectionsNative.HllSerialize(_handle, buf, (nuint)buf.Length);
         if (len < 0 || len > buf.Length)
-            throw new InvalidOperationException("HLL.Serialize: serializzazione rifiutata dal runtime C.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(21));
         var chars = new char[len];
         for (var i = 0; i < len; i++) chars[i] = (char)buf[i];
         return new string(chars);
@@ -74,7 +73,7 @@ public sealed class HyperLogLog
     public void Load(string data)
     {
         if (data is null)
-            throw new ArgumentException("HLL.Load: dati troppo corti o non validi.");
+            throw new ArgumentException(CollectionsNative.ErrorText(22));
         var bytes = new byte[data.Length];
         for (var i = 0; i < data.Length; i++) bytes[i] = (byte)data[i];
         var rc = CollectionsNative.HllDeserializeChecked(bytes, (nuint)bytes.Length, Precision(),
@@ -83,12 +82,12 @@ public sealed class HyperLogLog
         {
             throw reason switch
             {
-                2 => new ArgumentException("HLL.Load: magic non valido."),
-                3 => new ArgumentException("HLL.Load: hash id diverso (formato incompatibile)."),
-                4 => new ArgumentException(
-                    $"HLL.Load: precisione {(bytes.Length > 7 ? (int)bytes[7] : 0)} diversa da quella dello sketch ({Precision()})."),
-                5 => new ArgumentException("HLL.Load: registri mancanti."),
-                _ => new ArgumentException("HLL.Load: dati troppo corti o non validi."),
+                2 => new ArgumentException(CollectionsNative.ErrorText(23)),
+                3 => new ArgumentException(CollectionsNative.ErrorText(24)),
+                4 => new ArgumentException(CollectionsNative.ErrorText(25,
+                    bytes.Length > 7 ? bytes[7] : 0, Precision())),
+                5 => new ArgumentException(CollectionsNative.ErrorText(26)),
+                _ => new ArgumentException(CollectionsNative.ErrorText(22)),
             };
         }
         var old = _handle;

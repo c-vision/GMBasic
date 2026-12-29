@@ -22,7 +22,7 @@ public class BinaryIndexedTree<T> where T : notnull
         for (var i = 0; i < _size; i++) vals[i] = ToDouble(source[i]);
         _handle = CollectionsNative.BitreeCreate(vals, _size);
         if (_handle < 0)
-            throw new System.InvalidOperationException("BinaryIndexedTree: il runtime C non ha allocato la struttura.");
+            throw new System.InvalidOperationException(CollectionsNative.ErrorText(5));
     }
 
     ~BinaryIndexedTree()

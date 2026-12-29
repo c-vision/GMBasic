@@ -16,7 +16,7 @@ public class Trie
     {
         _handle = CollectionsNative.TrieCreate();
         if (_handle < 0)
-            throw new System.InvalidOperationException("Trie: il runtime C non ha allocato la struttura.");
+            throw new System.InvalidOperationException(CollectionsNative.ErrorText(36));
     }
 
     ~Trie()

@@ -17,7 +17,7 @@ public class ConsistentHash<T>
     {
         _handle = CollectionsNative.HashRingCreate(replicas);
         if (_handle < 0)
-            throw new System.InvalidOperationException("ConsistentHash: il runtime C non ha allocato l'anello.");
+            throw new System.InvalidOperationException(CollectionsNative.ErrorText(10));
         foreach (var node in nodes) AddNode(node);
     }
 
@@ -37,18 +37,17 @@ public class ConsistentHash<T>
     {
         var ptr = CollectionsNative.HashRingGetNode(_handle, key);
         if (ptr == IntPtr.Zero)
-            throw new System.InvalidOperationException("L'anello di hashing non contiene nodi.");
+            throw new System.InvalidOperationException(CollectionsNative.ErrorText(11));
         var name = Marshal.PtrToStringUTF8(ptr) ?? "";
         if (_nodes.TryGetValue(name, out var node)) return node;
-        throw new System.InvalidOperationException($"L'anello di hashing non contiene il nodo '{name}'.");
+        throw new System.InvalidOperationException(CollectionsNative.ErrorText(12, s: name));
     }
 
     public void RemoveNode(T node)
     {
         var name = node!.ToString() ?? "";
         if (CollectionsNative.HashRingRemoveNode(_handle, name) == 0)
-            throw new System.ArgumentException(
-                "Impossibile rimuovere un nodo che non è mai stato aggiunto.", nameof(node));
+            throw new System.ArgumentException(CollectionsNative.ErrorText(13), nameof(node));
         _nodes.Remove(name);
     }
 }

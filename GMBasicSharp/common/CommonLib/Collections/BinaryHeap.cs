@@ -40,7 +40,7 @@ public class BinaryHeap<T> : IEnumerable<T> where T : notnull
         if (_handle == IntPtr.Zero)
         {
             _ctx.Free();
-            throw new InvalidOperationException("BinaryHeap: il runtime C non ha allocato l'heap.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(2));
         }
     }
 
@@ -68,14 +68,14 @@ public class BinaryHeap<T> : IEnumerable<T> where T : notnull
         if (ok == 0)
         {
             _state.Values.Remove(token);
-            throw new InvalidOperationException("BinaryHeap: inserimento rifiutato dal runtime C.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(3));
         }
     }
 
     public T Extract()
     {
         if (CollectionsNative.HeapExtract(_handle, out var token) == 0)
-            throw new InvalidOperationException("L'heap è vuoto.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(4));
         ThrowIfError();
         var value = _state.Values.TryGetValue(token, out var v) ? v : default!;
         _state.Values.Remove(token);
@@ -85,7 +85,7 @@ public class BinaryHeap<T> : IEnumerable<T> where T : notnull
     public T Peek()
     {
         if (CollectionsNative.HeapPeek(_handle, out var token) == 0)
-            throw new InvalidOperationException("L'heap è vuoto.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(4));
         ThrowIfError();
         return _state.Values.TryGetValue(token, out var v) ? v : default!;
     }

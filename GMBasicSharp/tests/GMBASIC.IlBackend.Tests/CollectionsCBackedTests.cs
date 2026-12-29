@@ -30,13 +30,16 @@ public class CollectionsCBackedTests
         var h2 = new CommonLib.Collections.HyperLogLog();
         h2.Load(blob);
         Assert.Equal(2.0, h2.Count());
-        Assert.Throws<ArgumentException>(() => h2.Load("bad"));
-        Assert.Throws<ArgumentException>(() =>
+        var shortLoad = Assert.Throws<ArgumentException>(() => h2.Load("bad"));
+        Assert.StartsWith("HLL.Load: dati troppo corti o non validi.", shortLoad.Message);
+        var hashLoad = Assert.Throws<ArgumentException>(() =>
             h2.Load("GMBHLL1" + (char)CommonLib.Collections.HyperLogLog.DefaultPrecision + (char)99 +
                    new string('\0', 1 << CommonLib.Collections.HyperLogLog.DefaultPrecision)));
-        Assert.Throws<ArgumentException>(() =>
+        Assert.StartsWith("HLL.Load: hash id diverso (formato incompatibile).", hashLoad.Message);
+        var precLoad = Assert.Throws<ArgumentException>(() =>
             h2.Load("GMBHLL1" + (char)10 + (char)1 +
                    new string('\0', 1 << CommonLib.Collections.HyperLogLog.DefaultPrecision)));
+        Assert.StartsWith("HLL.Load: precisione 10 diversa da quella dello sketch (14).", precLoad.Message);
         h2.Clear();
         Assert.Equal(0.0, h2.Count());
 
@@ -51,8 +54,9 @@ public class CollectionsCBackedTests
         s1.Merge(s2);
         Assert.Equal(9973.0, s1.Count());
         Assert.True(CommonLib.Collections.HyperLogLog.HashBytes([1, 2, 3]) != 0);
-        Assert.Throws<ArgumentException>(() =>
+        var mergeErr = Assert.Throws<ArgumentException>(() =>
             new CommonLib.Collections.HyperLogLog(14).Merge(new CommonLib.Collections.HyperLogLog(10)));
+        Assert.StartsWith("HLL.Merge: precisioni diverse (14 vs 10). Servono sketch con lo stesso p.", mergeErr.Message);
     }
 
     [Fact]
@@ -101,8 +105,10 @@ public class CollectionsCBackedTests
     [Fact]
     public void SparseSet_Uses_C_Kernel()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new CommonLib.Collections.SparseSet(-1, 10));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new CommonLib.Collections.SparseSet(10, -1));
+        var badMax = Assert.Throws<ArgumentOutOfRangeException>(() => new CommonLib.Collections.SparseSet(-1, 10));
+        Assert.StartsWith("Il valore massimo non può essere negativo.", badMax.Message);
+        var badCap = Assert.Throws<ArgumentOutOfRangeException>(() => new CommonLib.Collections.SparseSet(10, -1));
+        Assert.StartsWith("La capacità non può essere negativa.", badCap.Message);
 
         var s = new CommonLib.Collections.SparseSet(1000, 3);
         Assert.Equal(0, s.Count);
@@ -114,9 +120,11 @@ public class CollectionsCBackedTests
         Assert.False(s.HasItem(501));
         Assert.False(s.HasItem(-1));
         Assert.False(s.HasItem(1001));
-        Assert.Throws<InvalidOperationException>(() => s.Add(-1));
+        var outLow = Assert.Throws<InvalidOperationException>(() => s.Add(-1));
+        Assert.StartsWith("Il valore -1 è fuori dall'intervallo consentito [0, 1000].", outLow.Message);
         Assert.Throws<InvalidOperationException>(() => s.Add(1001));
-        Assert.Throws<InvalidOperationException>(() => s.Add(1));
+        var full = Assert.Throws<InvalidOperationException>(() => s.Add(1));
+        Assert.StartsWith("Lo Sparse Set ha raggiunto la sua capacità massima.", full.Message);
         Assert.True(s.Remove(100));
         Assert.False(s.Remove(100));
         Assert.Equal(2, s.Count);
@@ -158,15 +166,18 @@ public class CollectionsCBackedTests
         Assert.Equal("s3", ring.GetNode("user:123"));
         ring.RemoveNode("s4");
         Assert.Equal("s3", ring.GetNode("user:123"));
-        Assert.Throws<ArgumentException>(() => ring.RemoveNode("s4"));
-        Assert.Throws<InvalidOperationException>(() =>
+        var removeErr = Assert.Throws<ArgumentException>(() => ring.RemoveNode("s4"));
+        Assert.StartsWith("Impossibile rimuovere un nodo che non è mai stato aggiunto.", removeErr.Message);
+        var noNodes = Assert.Throws<InvalidOperationException>(() =>
             new CommonLib.Collections.ConsistentHash<string>([], 100).GetNode("x"));
+        Assert.StartsWith("L'anello di hashing non contiene nodi.", noNodes.Message);
     }
 
     [Fact]
     public void CircularQueue_Uses_C_Kernel()
     {
-        Assert.Throws<ArgumentException>(() => new CommonLib.Collections.CircularQueue<int>(0));
+        var qCap = Assert.Throws<ArgumentException>(() => new CommonLib.Collections.CircularQueue<int>(0));
+        Assert.StartsWith("La capacità deve essere maggiore di 0.", qCap.Message);
         Assert.Throws<ArgumentException>(() => new CommonLib.Collections.CircularQueue<int>(-1));
         var q = new CommonLib.Collections.CircularQueue<string>(3);
         Assert.Equal(3, q.Capacity);
@@ -181,7 +192,8 @@ public class CollectionsCBackedTests
         Assert.Equal(["C", "D"], q.ToArray());
         q.Clear();
         Assert.Equal(0, q.Count);
-        Assert.Throws<InvalidOperationException>(() => q.Dequeue());
+        var qEmpty = Assert.Throws<InvalidOperationException>(() => q.Dequeue());
+        Assert.StartsWith("La coda è vuota.", qEmpty.Message);
         Assert.Throws<InvalidOperationException>(() => q.Peek());
 
         var nullable = new CommonLib.Collections.CircularQueue<object?>(2);
@@ -201,8 +213,9 @@ public class CollectionsCBackedTests
         Assert.Equal(10.0, min.Extract());
         Assert.Equal([20.0, 30.0], min.ToArray());
         Assert.Equal(20.0, min.Peek());
-        Assert.Throws<InvalidOperationException>(() => new CommonLib.Collections.BinaryHeap<double>(
+        var heapPeek = Assert.Throws<InvalidOperationException>(() => new CommonLib.Collections.BinaryHeap<double>(
             Comparer<double>.Default).Peek());
+        Assert.StartsWith("L'heap è vuoto.", heapPeek.Message);
         Assert.Throws<InvalidOperationException>(() => new CommonLib.Collections.BinaryHeap<double>(
             Comparer<double>.Default).Extract());
 
@@ -272,7 +285,8 @@ public class CollectionsCBackedTests
         Assert.Equal(1, t.Count);
         t.Clear();
         Assert.Equal(0, t.Count);
-        Assert.Throws<InvalidOperationException>(() => t.First());
+        var timelineEmpty = Assert.Throws<InvalidOperationException>(() => t.First());
+        Assert.StartsWith("La timeline è vuota.", timelineEmpty.Message);
     }
 
     [Fact]

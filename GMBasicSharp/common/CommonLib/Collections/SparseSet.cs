@@ -23,14 +23,14 @@ public class SparseSet : IEnumerable<int>
         switch (CollectionsNative.SparseCheckInit(maxValue, capacity))
         {
             case 1:
-                throw new ArgumentOutOfRangeException(nameof(maxValue), "Il valore massimo non può essere negativo.");
+                throw new ArgumentOutOfRangeException(nameof(maxValue), CollectionsNative.ErrorText(28));
             case 2:
-                throw new ArgumentOutOfRangeException(nameof(capacity), "La capacità non può essere negativa.");
+                throw new ArgumentOutOfRangeException(nameof(capacity), CollectionsNative.ErrorText(29));
         }
         _maxValue = maxValue;
         _handle = CollectionsNative.SparseCreate(maxValue, capacity);
         if (_handle < 0)
-            throw new InvalidOperationException("SparseSet: il runtime C non ha allocato la struttura.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(30));
     }
 
     ~SparseSet()
@@ -41,8 +41,7 @@ public class SparseSet : IEnumerable<int>
     private void ThrowIfOutOfRange(int value)
     {
         if (CollectionsNative.SparseCheckValue(_handle, value) != 0)
-            throw new InvalidOperationException(
-                $"Il valore {value} è fuori dall'intervallo consentito [0, {_maxValue}].");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(31, value, _maxValue));
     }
 
     public void Add(int value)
@@ -51,7 +50,7 @@ public class SparseSet : IEnumerable<int>
         var r = CollectionsNative.SparseAdd(_handle, value);
         if (r == 0) return;
         if (r < 0)
-            throw new InvalidOperationException("Lo Sparse Set ha raggiunto la sua capacità massima.");
+            throw new InvalidOperationException(CollectionsNative.ErrorText(32));
     }
 
     public bool Remove(int value)
