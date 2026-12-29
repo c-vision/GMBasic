@@ -512,6 +512,8 @@ struct gmb_clipmsg {
     int mouse_y;
     int mouse_shift[3];
     int mouse_ctrl[3];
+    gmb_cell_color_t fg;
+    gmb_cell_color_t bg;
 };
 
 gmb_clipmsg_t* gmb_clipmsg_new(void)
@@ -522,6 +524,8 @@ gmb_clipmsg_t* gmb_clipmsg_new(void)
     if (!m->text) { free(m); return NULL; }
     m->set_bell = 1;
     m->cursor_visible = 1;
+    m->fg = GMB_CELLCOLOR_WHITE;
+    m->bg = GMB_CELLCOLOR_BLACK;
     return m;
 }
 
@@ -591,6 +595,24 @@ void gmb_clipmsg_set_mouse_mod(gmb_clipmsg_t* m, int ctrl, int index, int value)
     if (ctrl) m->mouse_ctrl[index] = v;
     else m->mouse_shift[index] = v;
 }
+uint32_t gmb_clipmsg_get_color(const gmb_clipmsg_t* m, int which)
+{
+    if (!m) return 0;
+    gmb_cell_color_t c = which ? m->bg : m->fg;
+    return (uint32_t)c.r | ((uint32_t)c.g << 8) | ((uint32_t)c.b << 16) |
+           ((uint32_t)(c.is_default ? 1 : 0) << 24);
+}
+void gmb_clipmsg_set_color(gmb_clipmsg_t* m, int which, uint32_t packed)
+{
+    if (!m) return;
+    gmb_cell_color_t c;
+    c.r = (uint8_t)(packed & 0xFF);
+    c.g = (uint8_t)((packed >> 8) & 0xFF);
+    c.b = (uint8_t)((packed >> 16) & 0xFF);
+    c.is_default = ((packed >> 24) & 1) != 0;
+    if (which) m->bg = c;
+    else m->fg = c;
+}
 const char* gmb_clipmsg_text(const gmb_clipmsg_t* m)
 {
     return (m && m->text) ? m->text : "";
@@ -606,11 +628,11 @@ void gmb_clipmsg_set_text(gmb_clipmsg_t* m, const char* text)
 }
 
 int gmb_clipmsg_prompt(gmb_clipmsg_t* m, gmb_screen_buffer_t* b, int row, int col,
-                       const char* text, gmb_cell_color_t fg, gmb_cell_color_t bg)
+                       const char* text)
 {
     if (!m || !b) return 0;
     gmb_screen_prompt_message(b, m->has_row ? 1 : 0, m->row, row, col,
-                              text ? text : "", m->text ? m->text : "", &m->col, fg, bg);
+                              text ? text : "", m->text ? m->text : "", &m->col, m->fg, m->bg);
     gmb_clipmsg_set_text(m, text ? text : "");
     return 1;
 }

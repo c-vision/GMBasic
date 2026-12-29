@@ -102,9 +102,11 @@ internal static class TuiPrimitivesNative
     internal static extern int ClipMsgGetMouseMod(IntPtr m, int ctrl, int index);
     [DllImport(Lib, EntryPoint = "gmb_clipmsg_set_mouse_mod", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void ClipMsgSetMouseMod(IntPtr m, int ctrl, int index, int value);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_get_color", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern uint ClipMsgGetColor(IntPtr m, int which);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_set_color", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void ClipMsgSetColor(IntPtr m, int which, uint packed);
     [DllImport(Lib, EntryPoint = "gmb_clipmsg_prompt", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int ClipMsgPrompt(IntPtr m, IntPtr buffer, int row, int col,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string? text,
-        byte fgR, byte fgG, byte fgB, byte fgDef,
-        byte bgR, byte bgG, byte bgB, byte bgDef);
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? text);
 }

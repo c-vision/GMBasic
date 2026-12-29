@@ -109,8 +109,12 @@ public class TuiPrimitivesCBackedTests
             var st = TuiClipper.State;
             var buf = new ScreenBuffer(20, 4);
             st.Buffer = buf;
+            Assert.Equal(CellColor.White, st.Fg);
+            Assert.Equal(CellColor.Black, st.Bg);
             st.Fg = CellColor.Red;
             st.Bg = CellColor.Blue;
+            Assert.Equal(CellColor.Red, st.Fg);
+            Assert.Equal(CellColor.Blue, st.Bg);
             Assert.Equal(2, TuiClipper.SetMessage(2));
             TuiClipper.Prompt(2, 0, "hello");
             Assert.Equal('h', buf.Cells[2, 0].Character);
@@ -130,6 +134,9 @@ public class TuiPrimitivesCBackedTests
             Assert.Equal('x', buf.Cells[2, 3].Character);
             Assert.Equal("y", st.MessageText);
 
+            st.Fg = CellColor.Default;
+            Assert.True(st.Fg.IsDefault);
+            Assert.Equal(CellColor.Default, st.Fg);
             buf.Dispose();
             TuiClipper.Reset();
         }

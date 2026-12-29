@@ -3536,6 +3536,17 @@ dal C. Originali già in `deprecated/commonlib/tui/TuiClipperState.cs`, `TuiPrim
 `TuiPrimitivesNative.cs`. Verifica: `TuiPrimitivesCBackedTests` 24/24 (nuovo test stato
 flag/mouse) + `ConsoleRendererCBackedTests` 4/4; build standard verdi.
 
+## commonlib/tui/ — colori Fg/Bg e prompt TuiClipperState nel runtime C
+
+`gmb_clipmsg_t` in `gmb_screen_buffer.c` ospita `fg`/`bg` (default bianco/nero) con
+`gmb_clipmsg_get_color`/`set_color` in word impacchettata R/G/B/default; `gmb_clipmsg_prompt`
+usa i colori memorizzati; `TuiPrimitivesNative` espone le P/Invoke e
+`TuiClipperState.Fg`/`Bg` leggono/scrivono il C, mentre `TuiClipper.Prompt` non passa più i
+colori managed. Originali già in `deprecated/commonlib/tui/TuiClipperState.cs`,
+`TuiPrimitives.cs`, `TuiPrimitivesNative.cs`. Verifica: `TuiPrimitivesCBackedTests` 24/24
+(default/round-trip colori e Default) + `ConsoleRendererCBackedTests` 4/4; build standard
+verdi.
+
 ## commonlib/convert/ — booleani e delimitatori contenitore nel runtime C
 
 `gmb_conv_bool_text` e `gmb_conv_delimiter` in `gmb_conv_abi.c` forniscono in C

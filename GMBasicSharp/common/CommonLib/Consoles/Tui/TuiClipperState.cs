@@ -41,8 +41,30 @@ public sealed class TuiClipperState
 
     internal IntPtr MsgHandle => _msg;
 
-    public CellColor Fg { get; set; } = CellColor.White;
-    public CellColor Bg { get; set; } = CellColor.Black;
+    public CellColor Fg
+    {
+        get => ReadColor(0);
+        set => WriteColor(0, value);
+    }
+    public CellColor Bg
+    {
+        get => ReadColor(1);
+        set => WriteColor(1, value);
+    }
+
+    private CellColor ReadColor(int which)
+    {
+        var v = TuiPrimitivesNative.ClipMsgGetColor(_msg, which);
+        return new CellColor
+        {
+            R = (byte)v, G = (byte)(v >> 8), B = (byte)(v >> 16),
+            IsDefault = ((v >> 24) & 1) != 0
+        };
+    }
+
+    private void WriteColor(int which, CellColor c)
+        => TuiPrimitivesNative.ClipMsgSetColor(_msg, which,
+            (uint)c.R | ((uint)c.G << 8) | ((uint)c.B << 16) | (c.IsDefault ? 1u << 24 : 0u));
     public bool SetBell
     {
         get => TuiPrimitivesNative.ClipMsgGetFlag(_msg, 0) != 0;
@@ -122,11 +144,7 @@ public static class TuiClipper
     public static void Prompt(int row, int col, string text)
     {
         var st = State;
-        var fg = st.Fg;
-        var bg = st.Bg;
-        TuiPrimitivesNative.ClipMsgPrompt(st.MsgHandle, st.Buffer.Handle, row, col, text ?? "",
-            fg.R, fg.G, fg.B, fg.IsDefault ? (byte)1 : (byte)0,
-            bg.R, bg.G, bg.B, bg.IsDefault ? (byte)1 : (byte)0);
+        TuiPrimitivesNative.ClipMsgPrompt(st.MsgHandle, st.Buffer.Handle, row, col, text ?? "");
     }
 
     /// <summary>Cursore visibile/nascosto.</summary>

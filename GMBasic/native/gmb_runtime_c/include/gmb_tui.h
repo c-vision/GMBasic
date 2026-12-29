@@ -220,8 +220,12 @@ int  gmb_clipmsg_get_int(const gmb_clipmsg_t* m, int id);
 void gmb_clipmsg_set_int(gmb_clipmsg_t* m, int id, int value);
 int  gmb_clipmsg_get_mouse_mod(const gmb_clipmsg_t* m, int ctrl, int index);
 void gmb_clipmsg_set_mouse_mod(gmb_clipmsg_t* m, int ctrl, int index, int value);
+/* Colore fg/bg (which 0=fg, 1=bg) in word impacchettata R|G<<8|B<<16|default<<24. */
+uint32_t gmb_clipmsg_get_color(const gmb_clipmsg_t* m, int which);
+void     gmb_clipmsg_set_color(gmb_clipmsg_t* m, int which, uint32_t packed);
+/* Prompt con i colori fg/bg correnti dello stato. */
 int  gmb_clipmsg_prompt(gmb_clipmsg_t* m, gmb_screen_buffer_t* b, int row, int col,
-                        const char* text, gmb_cell_color_t fg, gmb_cell_color_t bg);
+                        const char* text);
 /* SetStringN: come sopra ma max max_chars celle. Ritorna x avanzato. */
 int gmb_screen_setstring_n(gmb_screen_buffer_t* b, int x, int y, const char* s,
                            int max_chars, gmb_cell_color_t fg, gmb_cell_color_t bg);
