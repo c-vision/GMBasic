@@ -80,6 +80,17 @@ public static class NativeCompress
     [DllImport(Lib, EntryPoint = "gmb_compress_zip_list_joined_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void ZipListJoinedFreeNative(IntPtr listing);
 
+    [DllImport(Lib, EntryPoint = "gmb_compress_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_error_text(int kind, [MarshalAs(UnmanagedType.LPUTF8Str)] string? arg);
+
+    internal static string ErrorText(int kind, string? arg = null)
+    {
+        var p = p_error_text(kind, arg);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { CompressFree(p); }
+    }
+
     /// <summary>True se la lib condivisa è caricabile (altrimenti il chiamante usa il fallback C#).</summary>
     public static bool Available { get; } = Probe();
 

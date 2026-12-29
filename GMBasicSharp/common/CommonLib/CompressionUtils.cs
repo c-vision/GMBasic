@@ -13,22 +13,21 @@ public static class CompressionUtils
     {
         var canonical = NativeCompress.ResolveAlgo(algorithm);
         if (canonical is not null) return canonical;
-        throw new ArgumentException(
-            $"Algoritmo di compressione sconosciuto: '{algorithm}'. Usare uno tra: {SupportedAlgorithms}.");
+        throw new ArgumentException(NativeCompress.ErrorText(1, algorithm));
     }
 
     private static byte[] CompressBytes(byte[] data, string algo, string name)
     {
         var input = data ?? [];
         return NativeCompress.CompressNamed(algo, input)
-            ?? throw new InvalidOperationException($"Compressione fallita: {name}");
+            ?? throw new InvalidOperationException(NativeCompress.ErrorText(2, name));
     }
 
     private static byte[] DecompressBytes(byte[] data, string algo, string name)
     {
         var input = data ?? [];
         return NativeCompress.DecompressNamed(algo, input)
-            ?? throw new InvalidOperationException($"Decompressione fallita: {name}");
+            ?? throw new InvalidOperationException(NativeCompress.ErrorText(3, name));
     }
 
     public static byte[] Gzip(byte[] data) => CompressBytes(data, "gzip", "GZIP");
@@ -77,8 +76,8 @@ public static class CompressionUtils
     {
         switch (NativeCompress.ZipCreateStatus(zipPath, files.ToArray()))
         {
-            case 1: throw new ArgumentException("Percorso ZIP mancante.");
-            case 2: throw new IOException($"Creazione ZIP fallita: {zipPath}");
+            case 1: throw new ArgumentException(NativeCompress.ErrorText(4));
+            case 2: throw new IOException(NativeCompress.ErrorText(5, zipPath));
         }
         return true;
     }
@@ -88,9 +87,9 @@ public static class CompressionUtils
     {
         switch (NativeCompress.ZipExtractStatus(zipPath, destDir))
         {
-            case 1: throw new ArgumentException("Cartella di destinazione mancante.");
-            case 2: throw new FileNotFoundException($"Archivio ZIP non trovato: {zipPath}", zipPath);
-            case 3: throw new IOException($"Estrazione ZIP fallita: {zipPath}");
+            case 1: throw new ArgumentException(NativeCompress.ErrorText(6));
+            case 2: throw new FileNotFoundException(NativeCompress.ErrorText(7, zipPath), zipPath);
+            case 3: throw new IOException(NativeCompress.ErrorText(8, zipPath));
         }
         return true;
     }
@@ -99,8 +98,8 @@ public static class CompressionUtils
     public static string ListZip(string zipPath)
     {
         var listing = NativeCompress.ZipListJoined(zipPath, out var status);
-        if (status == 1) throw new FileNotFoundException($"Archivio ZIP non trovato: {zipPath}", zipPath);
-        if (status != 0 || listing is null) throw new IOException($"Lettura ZIP fallita: {zipPath}");
+        if (status == 1) throw new FileNotFoundException(NativeCompress.ErrorText(7, zipPath), zipPath);
+        if (status != 0 || listing is null) throw new IOException(NativeCompress.ErrorText(9, zipPath));
         return listing;
     }
 }

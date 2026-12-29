@@ -1171,3 +1171,23 @@ char* gmb_compress_zip_list_joined_status(const char* archive, int* out_status)
 }
 
 void gmb_compress_zip_list_joined_free(char* listing) { free(listing); }
+static char* gmb_compress_err_dup(const char* s) { size_t n = strlen(s) + 1; char* o = (char*)malloc(n); if (o) memcpy(o, s, n); return o; }
+static char* gmb_compress_err_fmt(const char* fmt, const char* a) { const char* x = a ? a : ""; size_t n = strlen(fmt) + strlen(x) + 1; char* o = (char*)malloc(n); if (o) snprintf(o, n, fmt, x); return o; }
+char* gmb_compress_error_text(int kind, const char* arg) {
+    const char* a = arg ? arg : "";
+    switch (kind) {
+        case 1: { char list[128]; gmb_compress_supported_algorithms(list, sizeof list);
+            const char* f = "Algoritmo di compressione sconosciuto: '%s'. Usare uno tra: %s.";
+            size_t n = strlen(f) + strlen(a) + strlen(list) + 1; char* o = (char*)malloc(n);
+            if (o) snprintf(o, n, f, a, list); return o; }
+        case 2: return gmb_compress_err_fmt("Compressione fallita: %s", a);
+        case 3: return gmb_compress_err_fmt("Decompressione fallita: %s", a);
+        case 4: return gmb_compress_err_dup("Percorso ZIP mancante.");
+        case 5: return gmb_compress_err_fmt("Creazione ZIP fallita: %s", a);
+        case 6: return gmb_compress_err_dup("Cartella di destinazione mancante.");
+        case 7: return gmb_compress_err_fmt("Archivio ZIP non trovato: %s", a);
+        case 8: return gmb_compress_err_fmt("Estrazione ZIP fallita: %s", a);
+        case 9: return gmb_compress_err_fmt("Lettura ZIP fallita: %s", a);
+        default: return gmb_compress_err_dup("");
+    }
+}

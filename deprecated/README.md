@@ -3473,3 +3473,13 @@ arg intervallo/stringa); `DateUtilsNative.ErrorText` espone la P/Invoke con free
 `deprecated/commonlib/datetime/DateUtils.cs`; nuovo archivio `DateUtilsNative.cs` (copia da
 HEAD prima della modifica). Verifica: `DateUtilsCBackedTests` 2/2 (assert messaggi); build
 standard verdi.
+
+## commonlib/compression/ — messaggi errore CompressionUtils nel runtime C
+
+`gmb_compress_error_text` in `gmb_compress.c` centralizza in C i messaggi di algoritmo
+sconosciuto (con elenco supportati), compressione/decompressione fallita, ZIP
+mancante/destinazione/creazione/estrazione/lettura (kind 1..9, arg algoritmo/nome/path);
+`NativeCompress.ErrorText` espone la P/Invoke con free C e `CompressionUtils` rimuove
+stringhe/interpolazioni managed. Originali già in
+`deprecated/commonlib/compression/CompressionUtils.cs` e `NativeCompress.cs`. Verifica:
+`CompressionCBackedTests` 2/2 (assert messaggi); build standard verdi.

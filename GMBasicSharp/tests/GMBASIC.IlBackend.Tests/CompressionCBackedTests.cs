@@ -29,7 +29,11 @@ public class CompressionCBackedTests
         Assert.Equal(payload, CommonLib.CompressionUtils.Undeflate(CommonLib.CompressionUtils.Deflate(payload)));
         Assert.Equal(payload, CommonLib.CompressionUtils.Unbrotli(CommonLib.CompressionUtils.Brotli(payload)));
         Assert.Equal(payload, CommonLib.CompressionUtils.Bunzip2(CommonLib.CompressionUtils.Bzip2(payload)));
-        Assert.Throws<ArgumentException>(() => CommonLib.CompressionUtils.Compress(payload, "NOPE"));
+        var badAlgo = Assert.Throws<ArgumentException>(() =>
+            CommonLib.CompressionUtils.Compress(payload, "NOPE"));
+        Assert.Equal(
+            "Algoritmo di compressione sconosciuto: 'NOPE'. Usare uno tra: GZIP,DEFLATE,BROTLI,ZLIB,BZIP2,ZSTD,LZ4,XZ.",
+            badAlgo.Message);
         Assert.Throws<ArgumentException>(() => CommonLib.CompressionUtils.CompressString("x", "NOPE"));
         Assert.Equal("GZIP,DEFLATE,BROTLI,ZLIB,BZIP2,ZSTD,LZ4,XZ", CommonLib.CompressionUtils.SupportedAlgorithms);
         var lzma = CommonLib.CompressionUtils.Compress(payload, "  lzma ");
@@ -48,7 +52,9 @@ public class CompressionCBackedTests
             File.WriteAllText(Path.Combine(src, "a.txt"), "contenuto-a");
             File.WriteAllText(Path.Combine(src, "sub", "b.txt"), "contenuto-b");
             var zip = Path.Combine(dir, "out", "arc.zip");
-            Assert.Throws<ArgumentException>(() => CommonLib.CompressionUtils.CreateZip("   ", [src]));
+            var blankZip = Assert.Throws<ArgumentException>(() =>
+                CommonLib.CompressionUtils.CreateZip("   ", [src]));
+            Assert.Equal("Percorso ZIP mancante.", blankZip.Message);
             Assert.True(CommonLib.CompressionUtils.CreateZip(zip, ["  ", "", src]));
             Assert.True(File.Exists(zip));
 
@@ -58,15 +64,20 @@ public class CompressionCBackedTests
             Assert.Equal(2, listing.Split('\n').Length);
 
             var outDir = Path.Combine(dir, "extract");
-            Assert.Throws<ArgumentException>(() => CommonLib.CompressionUtils.ExtractZip(zip, "   "));
+            var blankDest = Assert.Throws<ArgumentException>(() =>
+                CommonLib.CompressionUtils.ExtractZip(zip, "   "));
+            Assert.Equal("Cartella di destinazione mancante.", blankDest.Message);
             Assert.True(CommonLib.CompressionUtils.ExtractZip(zip, outDir));
             Assert.Equal("contenuto-a", File.ReadAllText(Path.Combine(outDir, "a.txt")));
             Assert.Equal("contenuto-b", File.ReadAllText(Path.Combine(outDir, "sub", "b.txt")));
 
-            Assert.Throws<FileNotFoundException>(() =>
-                CommonLib.CompressionUtils.ExtractZip(Path.Combine(dir, "missing.zip"), outDir));
-            Assert.Throws<FileNotFoundException>(() =>
-                CommonLib.CompressionUtils.ListZip(Path.Combine(dir, "missing.zip")));
+            var missingZip = Path.Combine(dir, "missing.zip");
+            var missingExtract = Assert.Throws<FileNotFoundException>(() =>
+                CommonLib.CompressionUtils.ExtractZip(missingZip, outDir));
+            Assert.StartsWith($"Archivio ZIP non trovato: {missingZip}", missingExtract.Message);
+            var missingList = Assert.Throws<FileNotFoundException>(() =>
+                CommonLib.CompressionUtils.ListZip(missingZip));
+            Assert.StartsWith($"Archivio ZIP non trovato: {missingZip}", missingList.Message);
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }

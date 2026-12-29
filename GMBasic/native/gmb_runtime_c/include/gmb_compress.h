@@ -79,6 +79,13 @@ int gmb_compress_zip_list_status(const char* archive, char*** outNames, int* out
  * Ritorna NULL se status != 0; liberare con gmb_compress_zip_list_joined_free. */
 char* gmb_compress_zip_list_joined_status(const char* archive, int* out_status);
 void  gmb_compress_zip_list_joined_free(char* listing);
+/* Messaggi errore CommonLib.CompressionUtils (heap, liberare con gmb_compress_free):
+ * 1 algoritmo sconosciuto (arg=algo), 2 compressione fallita (arg=nome),
+ * 3 decompressione fallita (arg=nome), 4 destinazione ZIP mancante,
+ * 5 creazione ZIP fallita (arg=path), 6 cartella ZIP destinazione mancante,
+ * 7 archivio ZIP non trovato (arg=path), 8 estrazione fallita (arg=path),
+ * 9 lettura ZIP fallita (arg=path). */
+char* gmb_compress_error_text(int kind, const char* arg);
 
 #ifdef __cplusplus
 }
