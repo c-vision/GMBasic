@@ -76,6 +76,10 @@ public class ConversionCBackedTests
         ConversionUtils.AppendFormattedValue(arr, new object?[] { "a", 1, 2.5 });
         Assert.Equal("[a,  1 ,  2.5 ]", arr.ToString());
 
+        var dict = new StringBuilder();
+        ConversionUtils.AppendFormattedValue(dict, new Dictionary<string, object?> { ["a"] = 1, ["b"] = true });
+        Assert.Equal("{a:  1 , b: True}", dict.ToString());
+
         var gfx = new StringBuilder();
         ConversionUtils.AppendFormattedGfxValue(gfx, new DateTime(2026, 1, 2, 3, 4, 5));
         ConversionUtils.AppendFormattedGfxValue(gfx, 1.5);

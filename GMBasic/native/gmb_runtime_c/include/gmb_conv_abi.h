@@ -27,6 +27,10 @@ char*  gmb_conv_fmt_print(double v, int is_single);
 char*  gmb_conv_fmt_print_int(long long v);
 char*  gmb_conv_fmt_print_ulong(unsigned long long v);
 char*  gmb_conv_fmt_gfx(double v, int is_single);
+/* Testi/struttura BASIC: "True"/"False" e delimitatori contenitore (0=[ 1=] 2={ 3=} 4=", "
+ * 5=": "). Puntatori statici, non liberare. */
+const char* gmb_conv_bool_text(int value);
+const char* gmb_conv_delimiter(int id);
 void   gmb_conv_free(void* p);
 
 #ifdef __cplusplus

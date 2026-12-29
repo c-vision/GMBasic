@@ -65,6 +65,10 @@ internal static class ConversionNative
 
     [DllImport(Lib, EntryPoint = "gmb_conv_fmt_gfx", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr FmtGfxRaw(double v, int isSingle);
+    [DllImport(Lib, EntryPoint = "gmb_conv_bool_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr BoolTextRaw(int value);
+    [DllImport(Lib, EntryPoint = "gmb_conv_delimiter", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr DelimiterRaw(int id);
 
     private static string Take(IntPtr p)
     {
@@ -88,4 +92,8 @@ internal static class ConversionNative
     internal static string FmtPrintInt(long v) => Take(FmtPrintIntRaw(v));
     internal static string FmtPrintUlong(ulong v) => Take(FmtPrintUlongRaw(v));
     internal static string FmtGfx(double v, bool isSingle) => Take(FmtGfxRaw(v, isSingle ? 1 : 0));
+    internal static string BoolText(bool value)
+        => Marshal.PtrToStringUTF8(BoolTextRaw(value ? 1 : 0)) ?? string.Empty;
+    internal static string Delimiter(int id)
+        => Marshal.PtrToStringUTF8(DelimiterRaw(id)) ?? string.Empty;
 }

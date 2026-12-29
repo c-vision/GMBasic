@@ -126,4 +126,17 @@ char* gmb_conv_fmt_gfx(double v, int is_single) {
     return out;
 }
 
+const char* gmb_conv_bool_text(int value) { return value ? "True" : "False"; }
+const char* gmb_conv_delimiter(int id) {
+    switch (id) {
+        case 0: return "[";
+        case 1: return "]";
+        case 2: return "{";
+        case 3: return "}";
+        case 4: return ", ";
+        case 5: return ": ";
+        default: return "";
+    }
+}
+
 void gmb_conv_free(void* p) { free(p); }

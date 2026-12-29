@@ -44,7 +44,7 @@ public static class ConversionUtils
             case decimal dec:
                 return ConversionNative.TextWrap(dec.ToString(Inv), (double)dec, false);
             case bool b:
-                return b ? "True" : "False";
+                return ConversionNative.BoolText(b);
             case string s:
                 return s;
             case sbyte or short or int or long:
@@ -93,7 +93,7 @@ public static class ConversionUtils
             case decimal dec:
                 sb.Append(ConversionNative.TextWrap(dec.ToString("G", Inv), (double)dec, true));
                 break;
-            case bool b: sb.Append(b ? "True" : "False"); break;
+            case bool b: sb.Append(ConversionNative.BoolText(b)); break;
             case char ch: sb.Append(ch); break;
             case sbyte or short or int or long:
                 sb.Append(ConversionNative.FmtPrintInt(Convert.ToInt64(value, Inv)));
@@ -102,37 +102,37 @@ public static class ConversionUtils
                 sb.Append(ConversionNative.FmtPrintUlong(Convert.ToUInt64(value, Inv)));
                 break;
             case Array arr:
-                sb.Append('[');
+                sb.Append(ConversionNative.Delimiter(0));
                 for (var i = 0; i < arr.Length; i++)
                 {
-                    if (i > 0) sb.Append(", ");
+                    if (i > 0) sb.Append(ConversionNative.Delimiter(4));
                     AppendFormattedValue(sb, arr.GetValue(i));
                 }
-                sb.Append(']');
+                sb.Append(ConversionNative.Delimiter(1));
                 break;
             case System.Collections.IDictionary dict:
-                sb.Append('{');
+                sb.Append(ConversionNative.Delimiter(2));
                 var first = true;
                 foreach (System.Collections.DictionaryEntry de in dict)
                 {
-                    if (!first) sb.Append(", ");
+                    if (!first) sb.Append(ConversionNative.Delimiter(4));
                     first = false;
                     AppendFormattedValue(sb, de.Key);
-                    sb.Append(": ");
+                    sb.Append(ConversionNative.Delimiter(5));
                     AppendFormattedValue(sb, de.Value);
                 }
-                sb.Append('}');
+                sb.Append(ConversionNative.Delimiter(3));
                 break;
             case System.Collections.IEnumerable enumerable:
-                sb.Append('[');
+                sb.Append(ConversionNative.Delimiter(0));
                 var firstItem = true;
                 foreach (var item in enumerable)
                 {
-                    if (!firstItem) sb.Append(", ");
+                    if (!firstItem) sb.Append(ConversionNative.Delimiter(4));
                     firstItem = false;
                     AppendFormattedValue(sb, item);
                 }
-                sb.Append(']');
+                sb.Append(ConversionNative.Delimiter(1));
                 break;
             case IConvertible conv:
                 if (conv is DateTime) { sb.Append(conv.ToString()); break; }
@@ -154,7 +154,7 @@ public static class ConversionUtils
             case float f: sb.Append(ConversionNative.FmtGfx(f, isSingle: true)); break;
             case double d: sb.Append(ConversionNative.FmtGfx(d, isSingle: false)); break;
             case decimal dec: sb.Append(dec.ToString("G", Inv)); break;
-            case bool b: sb.Append(b ? "True" : "False"); break;
+            case bool b: sb.Append(ConversionNative.BoolText(b)); break;
             case DateTime dt:
                 sb.Append(FormatNative.Value(dt.ToOADate(), "yyyy-MM-dd HH:mm:ss", FormatNative.KindDate));
                 break;

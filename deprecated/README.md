@@ -3535,3 +3535,13 @@ espone le P/Invoke; `TuiClipperState` delega i campi al C (proprietà e
 dal C. Originali già in `deprecated/commonlib/tui/TuiClipperState.cs`, `TuiPrimitives.cs`,
 `TuiPrimitivesNative.cs`. Verifica: `TuiPrimitivesCBackedTests` 24/24 (nuovo test stato
 flag/mouse) + `ConsoleRendererCBackedTests` 4/4; build standard verdi.
+
+## commonlib/convert/ — booleani e delimitatori contenitore nel runtime C
+
+`gmb_conv_bool_text` e `gmb_conv_delimiter` in `gmb_conv_abi.c` forniscono in C
+`"True"/"False"` e `[ ] { } , :` (puntatori statici); `ConversionNative.BoolText`/`Delimiter`
+espongono le P/Invoke e `ConversionUtils.CStr`/`AppendFormattedValue`/`Gfx` rimuovono le
+stringhe managed di booleani e struttura dei contenitori, mantenendo la sola visita dei
+grafi .NET. Originali già in `deprecated/commonlib/convert/ConversionUtils.cs` e
+`ConversionNative.cs`. Verifica: `ConversionCBackedTests` 4/4 (nuovo caso dict); build
+standard verdi.
