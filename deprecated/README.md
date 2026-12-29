@@ -3395,6 +3395,15 @@ il loop managed `FileExists`/`VerifySha256`. Originali già in
 `deprecated/commonlib/libs/LibsResolver.cs` e `LibsResolverNative.cs`. Verifica:
 `LibsResolverCBackedTests` 13/13; build standard verdi.
 
+## commonlib/libs/ — verifiche file/archivio su `gmb_libs_file_status`
+
+`InstallFileAsync`, `EnsureOneAsync` e `InstallFromArchiveAsync` in `LibsResolver.cs`
+usano `LibsResolverNative.FileStatus(path, sha)` (C: esistenza + sha256) al posto delle
+combinazioni managed `FileExists`/`ArchiveFetcher.VerifySha256` per cache hit, `.part`
+scaricato, archivio riusato, tentativi CDN ed entry estratta. Originale già in
+`deprecated/commonlib/libs/LibsResolver.cs`. Verifica: `LibsResolverCBackedTests` 13/13;
+build standard verdi.
+
 ## commonlib/tui/ — stato message/prompt TuiClipperState nel runtime C
 
 In `gmb_screen_buffer.c` lo stato message/prompt (riga nullable, colonna, testo heap e

@@ -359,7 +359,7 @@ public static class LibsResolver
         {
             log?.Invoke($"[libs] scarico {name} ({Fmt(f.Size)})");
             await ArchiveFetcher.DownloadAsync(http, f.Url, tmp, null, ct).ConfigureAwait(false);
-            if (!ArchiveFetcher.VerifySha256(tmp, f.Sha256))
+            if (LibsResolverNative.FileStatus(tmp, f.Sha256) != 0)
             {
                 FileSystemUtilsNative.DeleteFile(tmp);
                 throw new LibsResolutionException(
@@ -387,9 +387,9 @@ public static class LibsResolver
         if (m.Rids is not null && m.Rids.TryGetValue(rid, out var r) && r.Files is not null
             && r.Files.TryGetValue(fileName, out var f))
         {
-            if (FileSystemUtilsNative.FileExists(path) && ArchiveFetcher.VerifySha256(path, f.Sha256)) return path;
+            if (LibsResolverNative.FileStatus(path, f.Sha256) == 0) return path;
             await EnsureAsync([fileName], rid, log, http, ct).ConfigureAwait(false);
-            if (FileSystemUtilsNative.FileExists(path) && ArchiveFetcher.VerifySha256(path, f.Sha256)) return path;
+            if (LibsResolverNative.FileStatus(path, f.Sha256) == 0) return path;
             throw new LibsResolutionException($"'{fileName}' non è stato installato correttamente in {path}");
         }
 
@@ -422,7 +422,7 @@ public static class LibsResolver
         var downloads = LibsResolverNative.DownloadsDir();
         EnsureDir(downloads);
         var archive = LibsResolverNative.DownloadArchivePath(group, gr.Archive);
-        var reused = FileSystemUtilsNative.FileExists(archive) && ArchiveFetcher.VerifySha256(archive, gr.Sha256);
+        var reused = LibsResolverNative.FileStatus(archive, gr.Sha256) == 0;
 
         if (!reused)
         {
@@ -441,7 +441,7 @@ public static class LibsResolver
                     var pct = (int)(done * 100 / total);
                     if (pct >= lastPct + 20) { lastPct = pct; log?.Invoke($"[libs]   {pct}% ({Fmt(done)}/{Fmt(total)})"); }
                 }, ct).ConfigureAwait(false);
-                if (string.IsNullOrEmpty(gr.Sha256) || ArchiveFetcher.VerifySha256(archive, gr.Sha256))
+                if (string.IsNullOrEmpty(gr.Sha256) || LibsResolverNative.FileStatus(archive, gr.Sha256) == 0)
                     break;
                 if (attempt == attempts)
                     throw new LibsResolutionException(
@@ -466,7 +466,7 @@ public static class LibsResolver
             if (LibsResolverNative.ExtractEntry(archive, name, gr.ExtractRoot ?? "", tmp) == 0)
                 throw new LibsResolutionException(
                     $"'{name}' non è dentro il bundle '{group}' ({FileSystemUtilsNative.PathFileName(archive)}) — indice e asset divergono");
-            if (files.TryGetValue(name, out var f) && !ArchiveFetcher.VerifySha256(tmp, f.Sha256))
+            if (files.TryGetValue(name, out var f) && LibsResolverNative.FileStatus(tmp, f.Sha256) != 0)
             {
                 FileSystemUtilsNative.DeleteFile(tmp);
                 throw new LibsResolutionException($"sha256 di '{name}' NON valido dopo l'estrazione (bundle '{group}')");
