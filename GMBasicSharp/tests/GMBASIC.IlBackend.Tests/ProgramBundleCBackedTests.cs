@@ -68,8 +68,8 @@ public class ProgramBundleCBackedTests
             var outCfg = Path.Combine(outDir, "config", "extra.json");
             Assert.Contains(outCfg, first);
             Assert.Equal("{\"own\":1}", File.ReadAllText(outCfg));
-            Assert.Contains(log, s => s.Contains("config 'missing.json' non trovato"));
-            Assert.Contains(log, s => s.Contains("skills 'foo_missing_chain' non trovato"));
+            Assert.Contains("[bundle] config 'missing.json' non trovato (né in app/config né in shared/settings)", log);
+            Assert.Contains($"[bundle] skills 'foo_missing_chain' non trovato in {GmbiPaths.SkillsDir}: non copiato", log);
 
             var second = ProgramBundle.CopyNextTo(outDir, main, _ => { });
             Assert.DoesNotContain(second, p => p.EndsWith(Path.Combine("config", "extra.json")));
@@ -117,10 +117,13 @@ public class ProgramBundleCBackedTests
             var beside = exePath + ".brains.txt";
             Assert.True(File.Exists(beside));
             Assert.Contains(beside, written);
-            Assert.Contains(log, s => s.Contains("indice cervelli ->"));
+            Assert.Contains($"[bundle] indice cervelli -> {index}", log);
             var srcManifest = Path.Combine(GmbiPaths.SharedConfigDir, "brains-manifest.json");
             if (File.Exists(srcManifest))
+            {
                 Assert.True(File.Exists(Path.Combine(outDir, "settings", "brains-manifest.json")));
+                Assert.Contains("[bundle] brains-manifest.json", log);
+            }
             var resSrc = GmbiPaths.SharedResourcesDir;
             if (Directory.Exists(resSrc) && File.Exists(Path.Combine(resSrc, "font.ttf")))
                 Assert.True(File.Exists(Path.Combine(outDir, "Resources", "font.ttf")));

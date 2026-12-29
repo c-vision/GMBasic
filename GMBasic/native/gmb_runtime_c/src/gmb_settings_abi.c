@@ -448,6 +448,48 @@ int gmb_settingsabi_bundle_app_path(const char* bas_file, char* out, size_t cap)
     return out[0] ? 1 : 0;
 }
 
+static char* sab_log_fmt(const char* fmt, const char* a, const char* b, const char* c)
+{
+    const char* pa = a ? a : "";
+    const char* pb = b ? b : "";
+    const char* pc = c ? c : "";
+    size_t n = strlen(fmt) + strlen(pa) + strlen(pb) + strlen(pc) + 1;
+    char* out = (char*)malloc(n);
+    if (out) snprintf(out, n, fmt, pa, pb, pc);
+    return out;
+}
+
+char* gmb_settingsabi_bundle_log_text(int kind, int count, const char* a, const char* b, const char* c)
+{
+    char num[32];
+    switch (kind)
+    {
+        case 1: return sab_log_fmt("[bundle] non scritto %s", a, b, c);
+        case 2: return sab_log_fmt("[bundle] %s", a, b, c);
+        case 3: return sab_log_fmt("[bundle] settings non generati: %s", a, b, c);
+        case 4: return sab_log_fmt("[bundle] cervelli non indicizzati: %s", a, b, c);
+        case 5: return sab_log_fmt("[bundle] indice cervelli -> %s", a, b, c);
+        case 6: snprintf(num, sizeof num, "%d", count);
+                return sab_log_fmt("[bundle] fixture scaricate: %s", num, b, c);
+        case 7: return sab_log_fmt("[bundle] fixture non scaricate: %s", a, b, c);
+        case 8: snprintf(num, sizeof num, "%d", count);
+                return sab_log_fmt("[bundle] skills/plugins dichiarati: %s file", num, b, c);
+        case 9: return sab_log_fmt("[bundle] skills/plugins non copiati: %s", a, b, c);
+        case 10: return sab_log_fmt("[bundle] config non copiata: %s", a, b, c);
+        case 11: return sab_log_fmt("[bundle] config '%s' non trovato (né in app/config né in shared/settings)", a, b, c);
+        case 12: return sab_log_fmt("[bundle] %s '%s' non trovato in %s: non copiato", a, b, c);
+        default: return strdup("");
+    }
+}
+
+int gmb_settingsabi_bundle_is_manifest(const char* path)
+{
+    if (!path) return 0;
+    static const char suffix[] = "brains-manifest.json";
+    size_t n = strlen(path), s = sizeof(suffix) - 1;
+    return (n >= s && memcmp(path + n - s, suffix, s) == 0) ? 1 : 0;
+}
+
 int gmb_settingsabi_bundle_write_runtime_settings(const char* shared_config_dir, const char* app_path,
                                                   const char* output_dir)
 {

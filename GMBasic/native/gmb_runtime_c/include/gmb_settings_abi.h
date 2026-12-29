@@ -122,6 +122,15 @@ int gmb_settingsabi_bundle_write_runtime_settings(const char* shared_config_dir,
  * 1 se path prodotto. */
 int gmb_settingsabi_bundle_app_path(const char* bas_file, char* out, size_t cap);
 
+/* Riga di log bundle (heap, liberare con gmb_settingsabi_free): kind 1 non scritto (a),
+ * 2 "[bundle] <file>" (a), 3 settings non generati (a), 4 cervelli non indicizzati (a),
+ * 5 indice cervelli -> (a), 6 fixture scaricate (count), 7 fixture non scaricate (a),
+ * 8 skills/plugins dichiarati (count), 9 skills/plugins non copiati (a),
+ * 10 config non copiata (a), 11 config <a> non trovato, 12 <a> '<b>' non trovato in <c>. */
+char* gmb_settingsabi_bundle_log_text(int kind, int count, const char* a, const char* b, const char* c);
+/* 1 se path termina con "brains-manifest.json" (case-sensitive). */
+int gmb_settingsabi_bundle_is_manifest(const char* path);
+
 #ifdef __cplusplus
 }
 #endif

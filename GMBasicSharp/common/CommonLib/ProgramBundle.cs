@@ -58,14 +58,14 @@ public static class ProgramBundle
         {
             var dest = FileSystemUtilsNative.PathJoin(outputDir, "app.settings.json");
             var rc = ProgramBundleNative.WriteRuntimeSettings(GmbiPaths.SharedConfigDir, appPath, outputDir);
-            if (rc < 0) log?.Invoke($"[bundle] non scritto {dest}");
+            if (rc < 0) log?.Invoke(ProgramBundleNative.LogText(1, a: dest));
             else if (rc > 0)
             {
                 written.Add(dest);
-                log?.Invoke($"[bundle] {FileSystemUtilsNative.PathFileName(dest)}");
+                log?.Invoke(ProgramBundleNative.LogText(2, a: FileSystemUtilsNative.PathFileName(dest)));
             }
         }
-        catch (Exception ex) { log?.Invoke($"[bundle] settings non generati: {ex.Message}"); }
+        catch (Exception ex) { log?.Invoke(ProgramBundleNative.LogText(3, a: ex.Message)); }
 
         // 2) Resources/: font e sprite. Pochi file (688 KB), ma un eseguibile senza font non
         //    disegna nulla: si copia la cartella intera invece di indovinare cosa usa il programma.
@@ -97,14 +97,14 @@ public static class ProgramBundle
                 foreach (var line in lines)
                 {
                     written.Add(line);
-                    if (line.EndsWith("brains-manifest.json", StringComparison.Ordinal))
-                        log?.Invoke($"[bundle] {FileSystemUtilsNative.PathFileName(line)}");
+                    if (ProgramBundleNative.IsManifest(line))
+                        log?.Invoke(ProgramBundleNative.LogText(2, a: FileSystemUtilsNative.PathFileName(line)));
                 }
                 if (indexPath.Length > 0)
-                    log?.Invoke($"[bundle] indice cervelli -> {indexPath}");
+                    log?.Invoke(ProgramBundleNative.LogText(5, a: indexPath));
             }
         }
-        catch (Exception ex) { log?.Invoke($"[bundle] cervelli non indicizzati: {ex.Message}"); }
+        catch (Exception ex) { log?.Invoke(ProgramBundleNative.LogText(4, a: ex.Message)); }
 
         // 4) FIXTURE dichiarate dal programma (`"fixtures": ["markets"]`): il COMPILATORE le
         //    assicura PRIMA di eseguire, sempre in `shared/samples/Fixtures/<nome>/` (manifest in
@@ -113,9 +113,9 @@ public static class ProgramBundle
         try
         {
             var n = ProgramBundleNative.EnsureFixtures(appPath);
-            if (n > 0) log?.Invoke($"[bundle] fixture scaricate: {n}");
+            if (n > 0) log?.Invoke(ProgramBundleNative.LogText(6, count: n));
         }
-        catch (Exception ex) { log?.Invoke($"[bundle] fixture non scaricate: {ex.Message}"); }
+        catch (Exception ex) { log?.Invoke(ProgramBundleNative.LogText(7, a: ex.Message)); }
 
         // 5) SKILLS + PLUGINS dichiarati dal programma (`"skills": ["board"], "plugins":
         //    ["web-fetch"]` nel suo app.settings.json). Sono CONTENUTO (markdown + eventuale
@@ -131,9 +131,9 @@ public static class ProgramBundle
             var n = 0;
             n += CopyDeclared(appPath, "skills", GmbiPaths.SkillsDir, outputDir, "skills", written, log);
             n += CopyDeclared(appPath, "plugins", GmbiPaths.PluginsDir, outputDir, "plugins", written, log);
-            if (n > 0) log?.Invoke($"[bundle] skills/plugins dichiarati: {n} file");
+            if (n > 0) log?.Invoke(ProgramBundleNative.LogText(8, count: n));
         }
-        catch (Exception ex) { log?.Invoke($"[bundle] skills/plugins non copiati: {ex.Message}"); }
+        catch (Exception ex) { log?.Invoke(ProgramBundleNative.LogText(9, a: ex.Message)); }
 
         // 6) CONFIG del programma (`<out>/config/`): qui il compilato trova i file che legge a
         //    RUNTIME e che non può rigenerare da sé. Due sorgenti, in quest'ordine:
@@ -153,10 +153,10 @@ public static class ProgramBundle
                 var cfgMissing = DecodeLines(cfgMissingPtr);
                 written.AddRange(cfgWritten);
                 foreach (var name in cfgMissing)
-                    log?.Invoke($"[bundle] config '{name}' non trovato (né in app/config né in shared/settings)");
+                    log?.Invoke(ProgramBundleNative.LogText(11, a: name));
             }
         }
-        catch (Exception ex) { log?.Invoke($"[bundle] config non copiata: {ex.Message}"); }
+        catch (Exception ex) { log?.Invoke(ProgramBundleNative.LogText(10, a: ex.Message)); }
 
         return written;
     }
@@ -174,7 +174,7 @@ public static class ProgramBundle
         var copied = DecodeLines(writtenPtr);
         var missing = DecodeLines(missingPtr);
         foreach (var name in missing)
-            log?.Invoke($"[bundle] {kind} '{name}' non trovato in {srcRoot}: non copiato");
+            log?.Invoke(ProgramBundleNative.LogText(12, a: kind, b: name, c: srcRoot));
         written.AddRange(copied);
         return copied.Length;
     }
@@ -185,7 +185,7 @@ public static class ProgramBundle
         foreach (var line in lines)
         {
             written.Add(line);
-            log?.Invoke($"[bundle] {FileSystemUtilsNative.PathFileName(line)}");
+            log?.Invoke(ProgramBundleNative.LogText(2, a: FileSystemUtilsNative.PathFileName(line)));
             n++;
         }
         return n;

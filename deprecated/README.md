@@ -3494,3 +3494,13 @@ managed. Originali già in `deprecated/commonlib/env/`, `media/`, `http/`, `bund
 `FileSystemUtilsNative.cs`. Verifica: `EnvFileCBackedTests` 1/1, `HttpUtilsCBackedTests`
 3/3, `MediaCBackedTests` 2/2, `ProgramBundleCBackedTests` 8/8, `HttpClientCBackedTests`
 6/6, `FileSystemUtilsCBackedTests` 8/8; build standard verdi.
+
+## commonlib/bundle/ — righe di log ProgramBundle nel runtime C
+
+`gmb_settingsabi_bundle_log_text` (kind 1..12, con count e fino a tre argomenti) e
+`gmb_settingsabi_bundle_is_manifest` in `gmb_settings_abi.c` formattano in C tutte le righe
+`[bundle] ...` e il riconoscimento del manifest; `ProgramBundleNative.LogText`/`IsManifest`
+espongono le P/Invoke con free C e `ProgramBundle` rimuove interpolazioni managed,
+`EndsWith` e stringhe di log. Originali già in `deprecated/commonlib/bundle/ProgramBundle.cs`
+e `ProgramBundleNative.cs`. Verifica: `ProgramBundleCBackedTests` 8/8 (assert log esatti);
+build standard verdi.
