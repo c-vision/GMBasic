@@ -6,6 +6,9 @@
  *
  * Ownership: i buffer tornano dal runtime (calloc) → il chiamante copia e libera con free(). */
 #include "gmb_ts_flat.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 int gmb_tsf_returns_is_log(const char* type) { return gmb_ts_returns_is_log(type); }
 int gmb_tsf_check_covariance_obs(int n_obs, int n_vars) { return gmb_ts_check_covariance_obs(n_obs, n_vars); }
@@ -330,3 +333,63 @@ void gmb_tsf_minmax(const gmb_double_t* data, gmb_int_t n, double* out_min, doub
     if (out_min) *out_min = gmb_min_arr(data, n);
     if (out_max) *out_max = gmb_max_arr(data, n);
 }
+
+static char* tsf_copy_text(const char* s)
+{
+    size_t n = strlen(s) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, s, n);
+    return out;
+}
+
+static char* tsf_upper_prefix_text(const char* prefix, const char* arg)
+{
+    const char* a = arg ? arg : "";
+    size_t plen = strlen(prefix), alen = strlen(a);
+    char* out = (char*)malloc(plen + alen + 1);
+    if (!out) return NULL;
+    memcpy(out, prefix, plen);
+    for (size_t i = 0; i < alen; i++) {
+        unsigned char c = (unsigned char)a[i];
+        out[plen + i] = (c >= 'a' && c <= 'z') ? (char)(c - 32) : (char)c;
+    }
+    out[plen + alen] = '\0';
+    return out;
+}
+
+char* gmb_tsf_error_text(int kind, const char* arg)
+{
+    const char* s = NULL;
+    switch (kind) {
+        case 1: s = "La finestra deve essere almeno 1."; break;
+        case 2: s = "La serie è troppo corta per la finestra richiesta."; break;
+        case 3: s = "Dati vuoti."; break;
+        case 4: s = "Alpha deve essere in (0,1]."; break;
+        case 5: return tsf_upper_prefix_text("Metodo non supportato: ", arg);
+        case 6: s = "L'ordine deve essere >= 1."; break;
+        case 7: s = "Lag non valido."; break;
+        case 8: s = "Periodo non valido per la destagionalizzazione."; break;
+        case 9: s = "Periodo non valido per la decomposizione."; break;
+        case 10: s = "Dati insufficienti"; break;
+        case 11: s = "Serie vuota."; break;
+        case 12: s = "Finestra non valida."; break;
+        case 13: s = "Dati o finestra non validi."; break;
+        case 14: s = "Quantile fuori intervallo [0,1]"; break;
+        case 15: s = "Dati, finestra o lag non validi."; break;
+        case 16: s = "Dati, finestra o ordine non validi."; break;
+        case 17: s = "Le serie devono avere la stessa lunghezza."; break;
+        case 18: s = "singolare"; break;
+        case 19: s = "TIMESERIES: errore nel kernel C"; break;
+        case 20: {
+            const char* a = arg ? arg : "";
+            size_t cap = strlen(a) + 64;
+            char* out = (char*)malloc(cap);
+            if (out) snprintf(out, cap, "TIMESERIES: il kernel C ha rifiutato l'input di %s.", a);
+            return out;
+        }
+        default: s = ""; break;
+    }
+    return tsf_copy_text(s);
+}
+
+void gmb_tsf_error_free(void* p) { free(p); }

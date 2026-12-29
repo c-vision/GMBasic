@@ -3616,3 +3616,13 @@ supportato e SPLEV; `InterpolationNative.ErrorText` espone la P/Invoke e
 mantenendo guardie e tipi di eccezione host. Originali già in
 `deprecated/commonlib/numerics/Interpolation.cs`, `InterpolationNative.cs`. Verifica:
 `NumericsCBackedTests` 42/42 (assert messaggi); build standard verdi.
+
+## commonlib/numerics/ — messaggi errore TimeSeries nel runtime C
+
+`gmb_tsf_error_text`/`gmb_tsf_error_free` in `gmb_ts_flat.c` centralizzano in C i messaggi
+di validazione TimeSeries/rolling, metodo non supportato (uppercase in C), errore kernel e
+rifiuto input; `TimeSeriesNative.ErrorText` espone la P/Invoke e
+`TimeSeries.cs`/`TimeSeriesNative.cs` rimuovono stringhe/interpolazioni/conversioni managed
+mantenendo guardie e tipi di eccezione host. Originali già in
+`deprecated/commonlib/numerics/TimeSeries.cs`, `TimeSeriesNative.cs`. Verifica:
+`NumericsCBackedTests` 42/42 (assert messaggi); build standard verdi.

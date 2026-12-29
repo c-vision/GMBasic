@@ -190,6 +190,10 @@ internal static class TimeSeriesNative
     private static extern IntPtr NativeLastError();
     [DllImport(Lib, EntryPoint = "gmb_tsf_clear_error", CallingConvention = CallingConvention.Cdecl)]
     private static extern void NativeClearError();
+    [DllImport(Lib, EntryPoint = "gmb_tsf_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_error_text(int kind, [MarshalAs(UnmanagedType.LPUTF8Str)] string? arg);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_error_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void error_free(IntPtr p);
 
     /* il buffer dei risultati è allocato dal runtime: va liberato con `free` */
     [DllImport("libc", EntryPoint = "free", CallingConvention = CallingConvention.Cdecl)]
@@ -201,12 +205,20 @@ internal static class TimeSeriesNative
         {
             var p = NativeLastError();
             var s = p == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(p);
-            return string.IsNullOrEmpty(s) ? "TIMESERIES: errore nel kernel C" : s!;
+            return string.IsNullOrEmpty(s) ? ErrorText(19) : s!;
         }
         catch
         {
-            return "TIMESERIES: errore nel kernel C";
+            return ErrorText(19);
         }
+    }
+
+    internal static string ErrorText(int kind, string? arg = null)
+    {
+        var p = p_error_text(kind, arg);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { error_free(p); }
     }
 
     private static double[] TakeAllowEmpty(IntPtr p, long len)
@@ -603,7 +615,7 @@ internal static class TimeSeriesNative
 
     private static void Require(int ok, string what)
     {
-        if (ok == 0) throw new InvalidOperationException("TIMESERIES: il kernel C ha rifiutato l'input di " + what + ".");
+        if (ok == 0) throw new InvalidOperationException(ErrorText(20, what));
     }
 
     /// <summary>Appiattisce righe jagged (n × cols) nel layout row-major atteso dai kernel C.</summary>

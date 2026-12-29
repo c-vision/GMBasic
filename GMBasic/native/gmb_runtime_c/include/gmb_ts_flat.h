@@ -126,6 +126,10 @@ int gmb_tsf_check_hmm_fit(int n, int d, int k);
 const char*   gmb_tsf_last_error(void);
 void          gmb_tsf_clear_error(void);
 
+/* Messaggi errore TIMESERIES: kind 1..20; kind 5/20 usano arg (metodo / nome kernel). */
+char*         gmb_tsf_error_text(int kind, const char* arg);
+void          gmb_tsf_error_free(void* p);
+
 #ifdef __cplusplus
 }
 #endif

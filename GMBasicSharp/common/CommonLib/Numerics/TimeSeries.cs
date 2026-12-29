@@ -39,8 +39,8 @@ public static partial class Numerics
         switch (TimeSeriesNative.CheckWindow(data, data?.Length ?? 0, window, 1))
         {
             case 1: throw new ArgumentNullException(nameof(data));
-            case 2: throw new ArgumentException("La finestra deve essere almeno 1.", nameof(window));
-            case 3: throw new ArgumentException("La serie è troppo corta per la finestra richiesta.");
+            case 2: throw new ArgumentException(TimeSeriesNative.ErrorText(1), nameof(window));
+            case 3: throw new ArgumentException(TimeSeriesNative.ErrorText(2));
         }
         return TimeSeriesNative.MovingAverage(data, window);
     }
@@ -61,8 +61,8 @@ public static partial class Numerics
     {
         switch (TimeSeriesNative.CheckEma(data, data?.Length ?? 0, alpha))
         {
-            case 1: throw new ArgumentException("Dati vuoti.");
-            case 2: throw new ArgumentException("Alpha deve essere in (0,1].");
+            case 1: throw new ArgumentException(TimeSeriesNative.ErrorText(3));
+            case 2: throw new ArgumentException(TimeSeriesNative.ErrorText(4));
         }
         return TimeSeriesNative.Ema(data, alpha);
     }
@@ -86,7 +86,7 @@ public static partial class Numerics
             throw new ArgumentNullException(nameof(data));
         var result = TimeSeriesNative.OutliersMethod(data, method, threshold, out var status);
         if (status != 0)
-            throw new ArgumentException("Metodo non supportato: " + (method ?? "").ToUpperInvariant());
+            throw new ArgumentException(TimeSeriesNative.ErrorText(5, method));
         return result;
     }
 
@@ -108,7 +108,7 @@ public static partial class Numerics
         switch (TimeSeriesNative.CheckDifference(data, order))
         {
             case 1: throw new ArgumentNullException(nameof(data));
-            case 2: throw new ArgumentException("L'ordine deve essere >= 1.");
+            case 2: throw new ArgumentException(TimeSeriesNative.ErrorText(6));
         }
         return TimeSeriesNative.Difference(data, order);
     }
@@ -159,7 +159,7 @@ public static partial class Numerics
         switch (TimeSeriesNative.CheckLag(data, data?.Length ?? 0, lag))
         {
             case 1: throw new ArgumentNullException(nameof(data));
-            case 2: throw new ArgumentException("Lag non valido.");
+            case 2: throw new ArgumentException(TimeSeriesNative.ErrorText(7));
         }
         return TimeSeriesNative.Autocorrelation(data, lag);
     }
@@ -180,7 +180,7 @@ public static partial class Numerics
         switch (TimeSeriesNative.CheckSeason(data, data?.Length ?? 0, seasonLength))
         {
             case 1: throw new ArgumentNullException(nameof(data));
-            case 2: throw new ArgumentException("Periodo non valido per la destagionalizzazione.");
+            case 2: throw new ArgumentException(TimeSeriesNative.ErrorText(8));
         }
         return TimeSeriesNative.Deseasonalize(data, seasonLength);
     }
@@ -204,7 +204,7 @@ public static partial class Numerics
         switch (TimeSeriesNative.CheckSeason(data, data?.Length ?? 0, seasonLength))
         {
             case 1: throw new ArgumentNullException(nameof(data));
-            case 2: throw new ArgumentException("Periodo non valido per la decomposizione.");
+            case 2: throw new ArgumentException(TimeSeriesNative.ErrorText(9));
         }
         var n = data.Length;
         var flat = TimeSeriesNative.DecomposeMatrix(data, seasonLength);
@@ -232,7 +232,7 @@ public static partial class Numerics
         var nObs = data?.Length ?? 0;
         var nVars = nObs > 0 ? data![0]?.Length ?? 0 : 0;
         if (TimeSeriesNative.CheckCovarianceObs(nObs, nVars) != 0)
-            throw new ArgumentException("Dati insufficienti");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(10));
         return TimeSeriesNative.CovarianceMatrix(data!);
     }
 
@@ -249,7 +249,7 @@ public static partial class Numerics
     public static (double min, double max) MinMax(double[] series)
     {
         if (TimeSeriesNative.CheckSeries(series, series?.Length ?? 0, 1) != 0)
-            throw new ArgumentException("Serie vuota.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(11));
         return TimeSeriesNative.MinMax(series);
     }
 
@@ -269,7 +269,7 @@ public static partial class Numerics
         switch (TimeSeriesNative.CheckRolling(data, data?.Length ?? 0, window, 1, 1, 0))
         {
             case 1: throw new ArgumentNullException(nameof(data));
-            case 2: throw new ArgumentException("Finestra non valida.");
+            case 2: throw new ArgumentException(TimeSeriesNative.ErrorText(12));
         }
         return TimeSeriesNative.RollingMean(data, window);
     }
@@ -290,7 +290,7 @@ public static partial class Numerics
         switch (TimeSeriesNative.CheckRolling(data, data?.Length ?? 0, window, 1, 1, 0))
         {
             case 1: throw new ArgumentNullException(nameof(data));
-            case 2: throw new ArgumentException("Finestra non valida.");
+            case 2: throw new ArgumentException(TimeSeriesNative.ErrorText(12));
         }
         return TimeSeriesNative.RollingStdDev(data, window);
     }
@@ -308,7 +308,7 @@ public static partial class Numerics
     public static double[] RollingSkewness(double[] data, int window)
     {
         if (TimeSeriesNative.CheckRolling(data, data?.Length ?? 0, window, 3, 1, 0) != 0)
-            throw new ArgumentException("Dati o finestra non validi.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(13));
         return TimeSeriesNative.RollingSkewness(data, window);
     }
 
@@ -325,7 +325,7 @@ public static partial class Numerics
     public static double[] RollingKurtosis(double[] data, int window)
     {
         if (TimeSeriesNative.CheckRolling(data, data?.Length ?? 0, window, 4, 1, 0) != 0)
-            throw new ArgumentException("Dati o finestra non validi.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(13));
         return TimeSeriesNative.RollingKurtosis(data, window);
     }
 
@@ -342,7 +342,7 @@ public static partial class Numerics
     public static double[] RollingMedian(double[] data, int window)
     {
         if (TimeSeriesNative.CheckRolling(data, data?.Length ?? 0, window, 1, 1, 0) != 0)
-            throw new ArgumentException("Dati o finestra non validi.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(13));
         return TimeSeriesNative.RollingMedian(data, window);
     }
 
@@ -361,9 +361,9 @@ public static partial class Numerics
     public static double[] RollingQuantile(double[] data, int window, double quantile)
     {
         if (TimeSeriesNative.CheckRolling(data, data?.Length ?? 0, window, 1, 1, 0) != 0)
-            throw new ArgumentException("Dati o finestra non validi.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(13));
         if (TimeSeriesNative.CheckFraction(quantile) != 0)
-            throw new ArgumentException("Quantile fuori intervallo [0,1]");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(14));
         return TimeSeriesNative.RollingQuantile(data, window, quantile);
     }
 
@@ -381,7 +381,7 @@ public static partial class Numerics
     public static double[] RollingSharpe(double[] returns, int window, double riskFreeRate = 0.0)
     {
         if (TimeSeriesNative.CheckRolling(returns, returns?.Length ?? 0, window, 2, 1, 0) != 0)
-            throw new ArgumentException("Dati o finestra non validi.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(13));
         return TimeSeriesNative.RollingSharpe(returns, window, riskFreeRate);
     }
 
@@ -399,7 +399,7 @@ public static partial class Numerics
     public static double[] RollingMad(double[] data, int window)
     {
         if (TimeSeriesNative.CheckRolling(data, data?.Length ?? 0, window, 1, 1, 0) != 0)
-            throw new ArgumentException("Dati o finestra non validi.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(13));
         return TimeSeriesNative.RollingMad(data, window);
     }
 
@@ -417,7 +417,7 @@ public static partial class Numerics
     public static double[] RollingZScore(double[] data, int window)
     {
         if (TimeSeriesNative.CheckRolling(data, data?.Length ?? 0, window, 2, 1, 0) != 0)
-            throw new ArgumentException("Dati o finestra non validi.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(13));
         return TimeSeriesNative.RollingZScore(data, window);
     }
 
@@ -435,7 +435,7 @@ public static partial class Numerics
     public static double[] RollingAutocorrelation(double[] data, int window, int lag)
     {
         if (TimeSeriesNative.CheckRollingLag(data, data?.Length ?? 0, window, lag) != 0)
-            throw new ArgumentException("Dati, finestra o lag non validi.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(15));
         return TimeSeriesNative.RollingAutocorrelation(data, window, lag);
     }
 
@@ -453,7 +453,7 @@ public static partial class Numerics
     public static double[] RollingCovariance(double[] x, double[] y, int window)
     {
         if (TimeSeriesNative.CheckRolling2(x, x?.Length ?? 0, y, y?.Length ?? 0, window, 2, true) != 0)
-            throw new ArgumentException("Dati o finestra non validi.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(13));
         return TimeSeriesNative.RollingCovariance(x, y, window);
     }
 
@@ -472,7 +472,7 @@ public static partial class Numerics
     public static (double slope, double intercept)[] RollingRegression(double[] y, int window)
     {
         if (TimeSeriesNative.CheckRolling(y, y?.Length ?? 0, window, 2, 1, 0) != 0)
-            throw new ArgumentException("Dati o finestra non validi.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(13));
         return TimeSeriesNative.RollingRegression(y, window);
     }
 
@@ -484,7 +484,7 @@ public static partial class Numerics
     public static (double slope, double intercept)[] RollingRegressionPairs(double[] x, double[] y, int window)
     {
         if (TimeSeriesNative.CheckRolling2(x, x?.Length ?? 0, y, y?.Length ?? 0, window, 2, false) != 0)
-            throw new ArgumentException("Dati o finestra non validi.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(13));
         return TimeSeriesNative.RollingRegressionPairs(x, y, window);
     }
 
@@ -502,7 +502,7 @@ public static partial class Numerics
     public static double[] RollingDelta(double[] data, int window, int order = 1)
     {
         if (TimeSeriesNative.CheckRolling(data, data?.Length ?? 0, window, 2, order, 1) != 0)
-            throw new ArgumentException("Dati, finestra o ordine non validi.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(16));
         return TimeSeriesNative.RollingDelta(data, window, order);
     }
 
@@ -522,7 +522,7 @@ public static partial class Numerics
         double targetReturn = 0.0)
     {
         if (TimeSeriesNative.CheckRolling(returns, returns?.Length ?? 0, window, 2, 1, 0) != 0)
-            throw new ArgumentException("Dati o finestra non validi.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(13));
         return TimeSeriesNative.RollingSortino(returns, window, riskFreeRate, targetReturn);
     }
 
@@ -539,7 +539,7 @@ public static partial class Numerics
     public static (double min, double max)[] RollingMinMax(double[] data, int window)
     {
         if (TimeSeriesNative.CheckRolling(data, data?.Length ?? 0, window, 1, 1, 0) != 0)
-            throw new ArgumentException("Dati o finestra non validi.");
+            throw new ArgumentException(TimeSeriesNative.ErrorText(13));
         return TimeSeriesNative.RollingMinMax(data, window);
     }
 
@@ -559,8 +559,8 @@ public static partial class Numerics
         switch (TimeSeriesNative.CheckRolling2(x, x?.Length ?? 0, y, y?.Length ?? 0, window, 2, true))
         {
             case 1:
-            case 2: throw new ArgumentException("Le serie devono avere la stessa lunghezza.");
-            case 3: throw new ArgumentException("Finestra non valida.");
+            case 2: throw new ArgumentException(TimeSeriesNative.ErrorText(17));
+            case 3: throw new ArgumentException(TimeSeriesNative.ErrorText(12));
         }
         return TimeSeriesNative.RollingCorrelation(x, y, window);
     }
@@ -736,7 +736,7 @@ public static partial class Numerics
     {
         var x = new double[n];
         if (!MatrixNativeKernels.SolveLinear(a, b, x, 1e-14))
-            throw new InvalidOperationException("singolare");
+            throw new InvalidOperationException(TimeSeriesNative.ErrorText(18));
         return x;
     }
 

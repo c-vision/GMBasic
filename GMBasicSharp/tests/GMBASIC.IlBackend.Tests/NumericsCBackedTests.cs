@@ -751,46 +751,75 @@ public class NumericsCBackedTests
     public void TimeSeries_Validation_Guards_Are_In_C()
     {
         Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.MovingAverage(null!, 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MovingAverage([1.0, 2.0], 0));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MovingAverage([1.0], 2));
+        var winErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MovingAverage([1.0, 2.0], 0));
+        Assert.StartsWith("La finestra deve essere almeno 1.", winErr.Message);
+        var shortErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MovingAverage([1.0], 2));
+        Assert.StartsWith("La serie è troppo corta per la finestra richiesta.", shortErr.Message);
         AssertClose(2.0, CommonLib.Numerics.MovingAverage([1.0, 3.0, 5.0], 2)[0]);
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Ema([], 0.5));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Ema([1.0], 0.0));
+        var emptyErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Ema([], 0.5));
+        Assert.StartsWith("Dati vuoti.", emptyErr.Message);
+        var alphaErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Ema([1.0], 0.0));
+        Assert.StartsWith("Alpha deve essere in (0,1].", alphaErr.Message);
         Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.Difference(null!));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Difference([1.0], 0));
+        var orderErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Difference([1.0], 0));
+        Assert.StartsWith("L'ordine deve essere >= 1.", orderErr.Message);
         Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.Returns(null!));
         Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.Autocorrelation(null!));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Autocorrelation([1.0, 2.0], 2));
+        var lagErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Autocorrelation([1.0, 2.0], 2));
+        Assert.StartsWith("Lag non valido.", lagErr.Message);
         Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.Deseasonalize(null!, 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Deseasonalize([1.0, 2.0, 3.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Decompose([1.0, 2.0, 3.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MinMax([]));
+        var seasonErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Deseasonalize([1.0, 2.0, 3.0], 2));
+        Assert.StartsWith("Periodo non valido per la destagionalizzazione.", seasonErr.Message);
+        var decompErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Decompose([1.0, 2.0, 3.0], 2));
+        Assert.StartsWith("Periodo non valido per la decomposizione.", decompErr.Message);
+        var emptySeries = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MinMax([]));
+        Assert.StartsWith("Serie vuota.", emptySeries.Message);
     }
 
     [Fact]
     public void TimeSeries_Rolling_Validation_Guards_Are_In_C()
     {
         Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.RollingMean(null!, 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingMean([1.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingStdDev([1.0, 2.0], 0));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingSkewness([1.0, 2.0, 3.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingKurtosis([1.0, 2.0, 3.0], 3));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingMedian([1.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingQuantile([1.0], 2, 0.5));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingQuantile([1.0, 2.0], 2, 1.5));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingSharpe([1.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingMad([1.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingZScore([1.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingAutocorrelation([1.0, 2.0, 3.0], 2, 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingCovariance([1.0, 2.0, 3.0], [1.0, 2.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingCovariance([1.0, 2.0], [1.0, 2.0], 3));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingRegression([1.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingRegressionPairs([1.0, 2.0, 3.0], [1.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingDelta([1.0, 2.0, 3.0], 2, 0));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingSortino([1.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingMinMax([1.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingCorrelation([1.0, 2.0], [1.0], 2));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingCorrelation([1.0, 2.0], [1.0, 2.0], 3));
+        var rollWinErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingMean([1.0], 2));
+        Assert.StartsWith("Finestra non valida.", rollWinErr.Message);
+        var stdWinErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingStdDev([1.0, 2.0], 0));
+        Assert.StartsWith("Finestra non valida.", stdWinErr.Message);
+        var skewErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingSkewness([1.0, 2.0, 3.0], 2));
+        Assert.StartsWith("Dati o finestra non validi.", skewErr.Message);
+        var kurtErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingKurtosis([1.0, 2.0, 3.0], 3));
+        Assert.StartsWith("Dati o finestra non validi.", kurtErr.Message);
+        var medErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingMedian([1.0], 2));
+        Assert.StartsWith("Dati o finestra non validi.", medErr.Message);
+        var quantWinErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingQuantile([1.0], 2, 0.5));
+        Assert.StartsWith("Dati o finestra non validi.", quantWinErr.Message);
+        var quantErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingQuantile([1.0, 2.0], 2, 1.5));
+        Assert.StartsWith("Quantile fuori intervallo [0,1]", quantErr.Message);
+        var sharpeErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingSharpe([1.0], 2));
+        Assert.StartsWith("Dati o finestra non validi.", sharpeErr.Message);
+        var madErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingMad([1.0], 2));
+        Assert.StartsWith("Dati o finestra non validi.", madErr.Message);
+        var zErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingZScore([1.0], 2));
+        Assert.StartsWith("Dati o finestra non validi.", zErr.Message);
+        var rollAutoErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingAutocorrelation([1.0, 2.0, 3.0], 2, 2));
+        Assert.StartsWith("Dati, finestra o lag non validi.", rollAutoErr.Message);
+        var covLenErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingCovariance([1.0, 2.0, 3.0], [1.0, 2.0], 2));
+        Assert.StartsWith("Dati o finestra non validi.", covLenErr.Message);
+        var covWinErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingCovariance([1.0, 2.0], [1.0, 2.0], 3));
+        Assert.StartsWith("Dati o finestra non validi.", covWinErr.Message);
+        var regErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingRegression([1.0], 2));
+        Assert.StartsWith("Dati o finestra non validi.", regErr.Message);
+        var regPairsErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingRegressionPairs([1.0, 2.0, 3.0], [1.0], 2));
+        Assert.StartsWith("Dati o finestra non validi.", regPairsErr.Message);
+        var deltaErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingDelta([1.0, 2.0, 3.0], 2, 0));
+        Assert.StartsWith("Dati, finestra o ordine non validi.", deltaErr.Message);
+        var sortinoErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingSortino([1.0], 2));
+        Assert.StartsWith("Dati o finestra non validi.", sortinoErr.Message);
+        var minMaxErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingMinMax([1.0], 2));
+        Assert.StartsWith("Dati o finestra non validi.", minMaxErr.Message);
+        var corrLenErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingCorrelation([1.0, 2.0], [1.0], 2));
+        Assert.StartsWith("Le serie devono avere la stessa lunghezza.", corrLenErr.Message);
+        var corrWinErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingCorrelation([1.0, 2.0], [1.0, 2.0], 3));
+        Assert.StartsWith("Finestra non valida.", corrWinErr.Message);
         Assert.Equal([2.0, 4.0], CommonLib.Numerics.RollingMean([1.0, 3.0, 5.0], 2));
     }
 
@@ -870,14 +899,17 @@ public class NumericsCBackedTests
     {
         Assert.Equal([4], CommonLib.Numerics.Outliers([1.0, 2.0, 3.0, 4.0, 100.0], "iqr"));
         Assert.Equal([4], CommonLib.Numerics.Outliers([1.0, 2.0, 3.0, 4.0, 100.0], "IQR"));
-        Assert.Throws<ArgumentException>(() =>
+        var methodErr = Assert.Throws<ArgumentException>(() =>
             CommonLib.Numerics.Outliers([1.0, 2.0, 3.0, 4.0, 100.0], "nope"));
+        Assert.StartsWith("Metodo non supportato: NOPE", methodErr.Message);
         Assert.Equal(CommonLib.Numerics.Returns([100.0, 110.0], "LOG"),
             CommonLib.Numerics.Returns([100.0, 110.0], "log"));
         Assert.Equal(CommonLib.Numerics.Volatility([100.0, 110.0], "LOG"),
             CommonLib.Numerics.Volatility([100.0, 110.0], "log"));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.CovarianceMatrix(null!));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.CovarianceMatrix([[1.0, 2.0]]));
+        var covNullErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.CovarianceMatrix(null!));
+        Assert.StartsWith("Dati insufficienti", covNullErr.Message);
+        var covOneErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.CovarianceMatrix([[1.0, 2.0]]));
+        Assert.StartsWith("Dati insufficienti", covOneErr.Message);
         var cov = CommonLib.Numerics.CovarianceMatrix([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]);
         AssertClose(4.0, cov[0, 0]);
         AssertClose(4.0, cov[0, 1]);
