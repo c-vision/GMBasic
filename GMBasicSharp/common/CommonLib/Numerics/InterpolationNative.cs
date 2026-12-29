@@ -38,6 +38,11 @@ internal static class InterpolationNative
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? type, int clamp, out int status, out int minCount);
     [DllImport(Lib, EntryPoint = "gmb_ipf_splev", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeSplev(double[] spline, int slen, double[] xq, int nq, out long outn);
+    [DllImport(Lib, EntryPoint = "gmb_ipf_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_error_text(int kind, long a,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? type);
+    [DllImport(Lib, EntryPoint = "gmb_ipf_error_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void error_free(IntPtr p);
     [DllImport("libc", EntryPoint = "free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void libc_free(IntPtr p);
 
@@ -47,12 +52,20 @@ internal static class InterpolationNative
         var p = NativeSplev(spline, spline.Length, xq, xq.Length, out var n);
         try
         {
-            if (p == IntPtr.Zero) throw new InvalidOperationException("INTERP: il kernel C non ha prodotto SPLEV.");
+            if (p == IntPtr.Zero) throw new InvalidOperationException(ErrorText(8));
             if (n <= 0) return [];
             var res = new double[n];
             Marshal.Copy(p, res, 0, (int)n);
             return res;
         }
         finally { if (p != IntPtr.Zero) { try { libc_free(p); } catch { } } }
+    }
+
+    internal static string ErrorText(int kind, long a = 0, string? type = null)
+    {
+        var p = p_error_text(kind, a, type);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { error_free(p); }
     }
 }

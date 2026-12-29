@@ -33,6 +33,9 @@ int gmb_ipf_clamp_bounds(const double* x, const double* y, int n, double tx, dou
 double gmb_ipf_generic(const double* x, const double* y, int nx, int ny,
                        double tx, const char* type, int clamp,
                        int* status, int* min_count);
+/* Messaggi errore interpolazione: kind 1..8; kind 4 usa a = min_count, kind 7 usa type. */
+char* gmb_ipf_error_text(int kind, long long a, const char* type);
+void  gmb_ipf_error_free(void* p);
 
 #ifdef __cplusplus
 }

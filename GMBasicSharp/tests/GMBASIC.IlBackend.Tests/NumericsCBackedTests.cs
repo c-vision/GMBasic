@@ -1017,14 +1017,20 @@ public class NumericsCBackedTests
     [Fact]
     public void Interpolation_Validation_And_Clamp_Use_C()
     {
-        Assert.Throws<ArgumentException>(() =>
+        var orderErr = Assert.Throws<ArgumentException>(() =>
             CommonLib.Numerics.InterpolateLinear([0.0, 2.0, 1.0], [0.0, 1.0, 2.0], 0.5));
+        Assert.StartsWith("L'array xPoints deve essere ordinato in modo crescente.", orderErr.Message);
         Assert.Throws<ArgumentException>(() =>
             CommonLib.Numerics.InterpolateLinear([0.0, 1.0, 1.0], [0.0, 1.0, 2.0], 0.5));
-        Assert.Throws<ArgumentException>(() =>
+        var lenErr = Assert.Throws<ArgumentException>(() =>
+            CommonLib.Numerics.InterpolateLinear([0.0, 1.0], [0.0], 0.5));
+        Assert.StartsWith("Gli array di punti X e Y devono avere la stessa lunghezza.", lenErr.Message);
+        var countErr = Assert.Throws<ArgumentException>(() =>
             CommonLib.Numerics.InterpolateLinear([0.0], [0.0], 0.5));
-        Assert.Throws<ArgumentNullException>(() =>
+        Assert.StartsWith("Servono almeno 2 punti per questo tipo di interpolazione.", countErr.Message);
+        var nullErr = Assert.Throws<ArgumentNullException>(() =>
             CommonLib.Numerics.InterpolateLinear(null!, [0.0, 1.0], 0.5));
+        Assert.Contains("L'array dei punti X non può essere null.", nullErr.Message);
         AssertClose(15.0, CommonLib.Numerics.InterpolateClamp([0.0, 1.0], [10.0, 20.0], 0.5,
             CommonLib.Numerics.InterpolateLinear));
         AssertClose(10.0, CommonLib.Numerics.InterpolateClamp([0.0, 1.0], [10.0, 20.0], -1.0,
@@ -1036,10 +1042,12 @@ public class NumericsCBackedTests
         AssertClose(10.0, CommonLib.Numerics.InterpolateGeneric("linear", [0.0, 1.0], [10.0, 20.0], -1.0, clamp: true));
         AssertClose(20.0, CommonLib.Numerics.InterpolateGeneric("lineAR", [0.0, 1.0], [10.0, 20.0], 2.0, clamp: true));
         AssertClose(15.0, CommonLib.Numerics.InterpolateGeneric("POLY", [0.0, 1.0], [10.0, 20.0], 0.5));
-        Assert.Throws<ArgumentException>(() =>
+        var typeErr = Assert.Throws<ArgumentException>(() =>
             CommonLib.Numerics.InterpolateGeneric("nope", [0.0, 1.0], [10.0, 20.0], 0.5));
-        Assert.Throws<ArgumentException>(() =>
+        Assert.StartsWith("Tipo di interpolazione non supportato: nope", typeErr.Message);
+        var splineErr = Assert.Throws<ArgumentException>(() =>
             CommonLib.Numerics.InterpolateGeneric("spline", [0.0, 1.0], [10.0, 20.0], 0.5));
+        Assert.StartsWith("Servono almeno 3 punti per questo tipo di interpolazione.", splineErr.Message);
         Assert.True(double.IsNaN(CommonLib.Numerics.InterpolatePolynomial([], [], 0.5)));
     }
 

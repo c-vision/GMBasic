@@ -156,13 +156,13 @@ public static partial class Numerics
             yPoints?.Length ?? 0, targetX, type, clamp ? 1 : 0, out var status, out var minCount);
         switch (status)
         {
-            case 1: throw new ArgumentNullException(nameof(xPoints), "L'array dei punti X non può essere null.");
-            case 2: throw new ArgumentNullException(nameof(yPoints), "L'array dei punti Y non può essere null.");
-            case 3: throw new ArgumentException("Gli array di punti X e Y devono avere la stessa lunghezza.");
-            case 4: throw new ArgumentException($"Servono almeno {minCount} punti per questo tipo di interpolazione.");
-            case 5: throw new ArgumentException("L'array xPoints deve essere ordinato in modo crescente.");
-            case 6: throw new ArgumentException("L'array xPoints non deve contenere duplicati.");
-            case 7: throw new ArgumentException($"Tipo di interpolazione non supportato: {type}");
+            case 1: throw new ArgumentNullException(nameof(xPoints), InterpolationNative.ErrorText(1));
+            case 2: throw new ArgumentNullException(nameof(yPoints), InterpolationNative.ErrorText(2));
+            case 3: throw new ArgumentException(InterpolationNative.ErrorText(3));
+            case 4: throw new ArgumentException(InterpolationNative.ErrorText(4, minCount));
+            case 5: throw new ArgumentException(InterpolationNative.ErrorText(5));
+            case 6: throw new ArgumentException(InterpolationNative.ErrorText(6));
+            case 7: throw new ArgumentException(InterpolationNative.ErrorText(7, 0, type));
         }
         return value;
     }
@@ -194,12 +194,12 @@ public static partial class Numerics
         var code = InterpolationNative.Validate(x, y, x?.Length ?? 0, y?.Length ?? 0, minCount, checkOrder ? 1 : 0);
         switch (code)
         {
-            case 1: throw new ArgumentNullException(nameof(x), "L'array dei punti X non può essere null.");
-            case 2: throw new ArgumentNullException(nameof(y), "L'array dei punti Y non può essere null.");
-            case 3: throw new ArgumentException("Gli array di punti X e Y devono avere la stessa lunghezza.");
-            case 4: throw new ArgumentException($"Servono almeno {minCount} punti per questo tipo di interpolazione.");
-            case 5: throw new ArgumentException("L'array xPoints deve essere ordinato in modo crescente.");
-            case 6: throw new ArgumentException("L'array xPoints non deve contenere duplicati.");
+            case 1: throw new ArgumentNullException(nameof(x), InterpolationNative.ErrorText(1));
+            case 2: throw new ArgumentNullException(nameof(y), InterpolationNative.ErrorText(2));
+            case 3: throw new ArgumentException(InterpolationNative.ErrorText(3));
+            case 4: throw new ArgumentException(InterpolationNative.ErrorText(4, minCount));
+            case 5: throw new ArgumentException(InterpolationNative.ErrorText(5));
+            case 6: throw new ArgumentException(InterpolationNative.ErrorText(6));
         }
     }
 }

@@ -3606,3 +3606,13 @@ stringhe managed di booleani e struttura dei contenitori, mantenendo la sola vis
 grafi .NET. Originali già in `deprecated/commonlib/convert/ConversionUtils.cs` e
 `ConversionNative.cs`. Verifica: `ConversionCBackedTests` 4/4 (nuovo caso dict); build
 standard verdi.
+
+## commonlib/numerics/ — messaggi errore Interpolation nel runtime C
+
+`gmb_ipf_error_text`/`gmb_ipf_error_free` in `gmb_interp_flat.c` centralizzano in C i
+messaggi di validazione (null, lunghezze, punti minimi, ordine/duplicati), tipo non
+supportato e SPLEV; `InterpolationNative.ErrorText` espone la P/Invoke e
+`Interpolation.cs`/`InterpolationNative.cs` rimuovono stringhe/interpolazioni managed
+mantenendo guardie e tipi di eccezione host. Originali già in
+`deprecated/commonlib/numerics/Interpolation.cs`, `InterpolationNative.cs`. Verifica:
+`NumericsCBackedTests` 42/42 (assert messaggi); build standard verdi.

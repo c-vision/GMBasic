@@ -3,6 +3,9 @@
  * Nessuna formula qui: solo inoltro ai kernel di gmb_math.c (una sola implementazione). */
 #include "gmb_interp_flat.h"
 #include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 double gmb_ipf_linear(const double* x, const double* y, int n, double tx) {
     return gmb_interp_linear(x, y, n, tx);
@@ -108,3 +111,35 @@ double gmb_ipf_generic(const double* x, const double* y, int nx, int ny,
         default: return NAN;
     }
 }
+
+char* gmb_ipf_error_text(int kind, long long a, const char* type)
+{
+    const char* s = NULL;
+    switch (kind) {
+        case 1: s = "L'array dei punti X non può essere null."; break;
+        case 2: s = "L'array dei punti Y non può essere null."; break;
+        case 3: s = "Gli array di punti X e Y devono avere la stessa lunghezza."; break;
+        case 5: s = "L'array xPoints deve essere ordinato in modo crescente."; break;
+        case 6: s = "L'array xPoints non deve contenere duplicati."; break;
+        case 8: s = "INTERP: il kernel C non ha prodotto SPLEV."; break;
+        case 4: {
+            char* out = (char*)malloc(128);
+            if (out) snprintf(out, 128, "Servono almeno %lld punti per questo tipo di interpolazione.", a);
+            return out;
+        }
+        case 7: {
+            const char* t = type ? type : "";
+            size_t cap = strlen(t) + 64;
+            char* out = (char*)malloc(cap);
+            if (out) snprintf(out, cap, "Tipo di interpolazione non supportato: %s", t);
+            return out;
+        }
+        default: s = ""; break;
+    }
+    size_t n = strlen(s) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, s, n);
+    return out;
+}
+
+void gmb_ipf_error_free(void* p) { free(p); }
