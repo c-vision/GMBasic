@@ -10,35 +10,35 @@ public partial class SimdMatrix
         => MatrixNativeKernels.TrySlice(_data, Rows, Cols, rowStart, rowEnd, colStart, colEnd,
                 out var flat, out var rows, out var cols)
             ? new SimdMatrix(flat, rows, cols)
-            : throw new NotSupportedException("SIMDMATRIX.SLICE: kernel C non disponibile o slice non valido (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(6));
 
     public static SimdMatrix ConcatCols(SimdMatrix a, SimdMatrix b)
     {
         if (MatrixNativeKernels.CheckDimEq(a.Rows, b.Rows) != 0)
-            throw new ArgumentException("Row mismatch");
+            throw new ArgumentException(MatrixNativeKernels.ErrorText(30));
         return MatrixNativeKernels.TryConcat(a._data, a.Rows, a.Cols, b._data, b.Rows, b.Cols, rowsFirst: false,
                 out var flat, out var rows, out var cols)
             ? new SimdMatrix(flat, rows, cols)
-            : throw new NotSupportedException("SIMDMATRIX.CONCATCOLS: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "CONCATCOLS"));
     }
 
     public static SimdMatrix ConcatRows(SimdMatrix a, SimdMatrix b)
     {
         if (MatrixNativeKernels.CheckDimEq(a.Cols, b.Cols) != 0)
-            throw new ArgumentException("Column mismatch");
+            throw new ArgumentException(MatrixNativeKernels.ErrorText(31));
         return MatrixNativeKernels.TryConcat(a._data, a.Rows, a.Cols, b._data, b.Rows, b.Cols, rowsFirst: true,
                 out var flat, out var rows, out var cols)
             ? new SimdMatrix(flat, rows, cols)
-            : throw new NotSupportedException("SIMDMATRIX.CONCATROWS: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "CONCATROWS"));
     }
 
     public SimdMatrix Reshape(int newRows, int newCols)
     {
         if (MatrixNativeKernels.CheckReshape(Rows, Cols, newRows, newCols) != 0)
-            throw new ArgumentException("Total size mismatch");
+            throw new ArgumentException(MatrixNativeKernels.ErrorText(32));
         return MatrixNativeKernels.TryReshape(_data, Rows, Cols, newRows, newCols,
                 out var flat, out var rows, out var cols)
             ? new SimdMatrix(flat, rows, cols)
-            : throw new NotSupportedException("SIMDMATRIX.RESHAPE: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "RESHAPE"));
     }
 }

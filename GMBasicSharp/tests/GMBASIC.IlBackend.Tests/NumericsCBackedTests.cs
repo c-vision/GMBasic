@@ -947,9 +947,33 @@ public class NumericsCBackedTests
     {
         var rect = Matrix.Build.DenseOfArray(new double[,] { { 1.0, 2.0, 3.0 }, { 4.0, 5.0, 6.0 } });
         var vec = Vector.Build.DenseOfArray([1.0, 2.0, 3.0]);
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.SolveTriangular(rect, vec, true));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.GeneralEigen(rect));
-        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RealSchur(rect));
+        var triErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.SolveTriangular(rect, vec, true));
+        Assert.StartsWith("solve_triangular richiede matrice quadrata e vettore compatibile.", triErr.Message);
+        var eigErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.GeneralEigen(rect));
+        Assert.StartsWith("eig richiede una matrice quadrata.", eigErr.Message);
+        var schurErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RealSchur(rect));
+        Assert.StartsWith("schur richiede una matrice quadrata.", schurErr.Message);
+    }
+
+    [Fact]
+    public void MatrixFuncs_And_LinAlg_Validation_Messages_Are_In_C()
+    {
+        var rect = Matrix.Build.DenseOfArray(new double[,] { { 1.0, 2.0, 3.0 }, { 4.0, 5.0, 6.0 } });
+        var detErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MatrixDeterminant(rect));
+        Assert.StartsWith("Il determinante richiede una matrice quadrata.", detErr.Message);
+        var traceErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MatrixTrace(rect));
+        Assert.StartsWith("Matrix must be square", traceErr.Message);
+        var dotErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.VectorDotProduct(
+            Vector.Build.DenseOfArray([1.0, 2.0]), Vector.Build.DenseOfArray([1.0])));
+        Assert.StartsWith("Dimensioni vettore incompatibili.", dotErr.Message);
+        var expErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MatrixExp(rect));
+        Assert.StartsWith("expm richiede una matrice quadrata.", expErr.Message);
+        var sqrtErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MatrixSqrt(rect));
+        Assert.StartsWith("sqrtm richiede una matrice quadrata.", sqrtErr.Message);
+        var logErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MatrixLogm(rect));
+        Assert.StartsWith("logm richiede una matrice quadrata.", logErr.Message);
+        var hessErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.MatrixHessenberg(rect));
+        Assert.StartsWith("hessenberg richiede una matrice quadrata.", hessErr.Message);
     }
 
     [Fact]
@@ -1138,20 +1162,37 @@ public class NumericsCBackedTests
     public void SimdMatrix_Shape_Validation_Is_In_C()
     {
         var m = new CommonLib.SimdMatrix([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 2, 3);
-        Assert.Throws<ArgumentException>(() => new CommonLib.SimdMatrix([1.0, 2.0, 3.0], 2, 2));
-        Assert.Throws<ArgumentException>(() => m + new CommonLib.SimdMatrix([1.0, 2.0], 1, 2));
-        Assert.Throws<ArgumentException>(() => m * new CommonLib.SimdMatrix([1.0, 2.0], 1, 2));
-        Assert.Throws<ArgumentException>(() => m.Multiply([1.0, 2.0]));
-        Assert.Throws<ArgumentException>(() => m.MultiplyFromLeft([1.0, 2.0, 3.0]));
-        Assert.Throws<ArgumentException>(() => m.AddRowVector([1.0]));
-        Assert.Throws<ArgumentException>(() => m.AddColVector([1.0, 2.0, 3.0]));
-        Assert.Throws<ArgumentException>(() => CommonLib.SimdMatrix.ConcatCols(m, new CommonLib.SimdMatrix([1.0], 1, 1)));
-        Assert.Throws<ArgumentException>(() => CommonLib.SimdMatrix.ConcatRows(m, new CommonLib.SimdMatrix([1.0], 1, 1)));
-        Assert.Throws<ArgumentException>(() => m.Reshape(2, 2));
-        Assert.Throws<InvalidOperationException>(() => m.Determinant());
-        Assert.Throws<InvalidOperationException>(() => m.Inverse());
-        Assert.Throws<InvalidOperationException>(() => m.LU());
-        Assert.Throws<InvalidOperationException>(() => m.Cholesky());
+        var ctorErr = Assert.Throws<ArgumentException>(() => new CommonLib.SimdMatrix([1.0, 2.0, 3.0], 2, 2));
+        Assert.StartsWith("Mismatched dimensions", ctorErr.Message);
+        var addErr = Assert.Throws<ArgumentException>(() => m + new CommonLib.SimdMatrix([1.0, 2.0], 1, 2));
+        Assert.StartsWith("Dimension mismatch", addErr.Message);
+        var mulErr = Assert.Throws<ArgumentException>(() => m * new CommonLib.SimdMatrix([1.0, 2.0], 1, 2));
+        Assert.StartsWith("Dimension mismatch for matrix multiplication", mulErr.Message);
+        var mvecErr = Assert.Throws<ArgumentException>(() => m.Multiply([1.0, 2.0]));
+        Assert.StartsWith("Dimension mismatch for matrix-vector multiplication", mvecErr.Message);
+        var vecmErr = Assert.Throws<ArgumentException>(() => m.MultiplyFromLeft([1.0, 2.0, 3.0]));
+        Assert.StartsWith("Dimension mismatch for vector-matrix multiplication", vecmErr.Message);
+        var rowErr = Assert.Throws<ArgumentException>(() => m.AddRowVector([1.0]));
+        Assert.StartsWith("Row vector wrong length", rowErr.Message);
+        var colErr = Assert.Throws<ArgumentException>(() => m.AddColVector([1.0, 2.0, 3.0]));
+        Assert.StartsWith("Col vector wrong length", colErr.Message);
+        var ccErr = Assert.Throws<ArgumentException>(() => CommonLib.SimdMatrix.ConcatCols(m, new CommonLib.SimdMatrix([1.0], 1, 1)));
+        Assert.StartsWith("Row mismatch", ccErr.Message);
+        var crErr = Assert.Throws<ArgumentException>(() => CommonLib.SimdMatrix.ConcatRows(m, new CommonLib.SimdMatrix([1.0], 1, 1)));
+        Assert.StartsWith("Column mismatch", crErr.Message);
+        var reshapeErr = Assert.Throws<ArgumentException>(() => m.Reshape(2, 2));
+        Assert.StartsWith("Total size mismatch", reshapeErr.Message);
+        var detErr = Assert.Throws<InvalidOperationException>(() => m.Determinant());
+        Assert.StartsWith("Matrix must be square", detErr.Message);
+        var invErr = Assert.Throws<InvalidOperationException>(() => m.Inverse());
+        Assert.StartsWith("Matrix must be square", invErr.Message);
+        var luErr = Assert.Throws<InvalidOperationException>(() => m.LU());
+        Assert.StartsWith("LU: Matrix must be square", luErr.Message);
+        var cholErr = Assert.Throws<InvalidOperationException>(() => m.Cholesky());
+        Assert.StartsWith("Matrix must be square", cholErr.Message);
+        var singularInverse = Assert.Throws<InvalidOperationException>(() =>
+            new CommonLib.SimdMatrix([1.0, 2.0, 2.0, 4.0], 2, 2).Inverse());
+        Assert.StartsWith("Matrix is singular", singularInverse.Message);
         Assert.False(m.IsSymmetric());
         Assert.False(m.Equals(new CommonLib.SimdMatrix([1.0, 2.0], 1, 2)));
     }

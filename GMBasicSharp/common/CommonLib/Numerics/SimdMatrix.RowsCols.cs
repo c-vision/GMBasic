@@ -8,25 +8,25 @@ public partial class SimdMatrix
 {
     public double[] RowSums()
         => MatrixNativeKernels.TryRowSums(_data, Rows, Cols, out var r) ? r
-            : throw new NotSupportedException("SIMDMATRIX.ROWSUMS: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "ROWSUMS"));
 
     public double[] ColSums()
         => MatrixNativeKernels.TryColSums(_data, Rows, Cols, out var r) ? r
-            : throw new NotSupportedException("SIMDMATRIX.COLSUMS: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "COLSUMS"));
 
     public double[] RowMeans()
         => MatrixNativeKernels.TryRowMeans(_data, Rows, Cols, out var r) ? r
-            : throw new NotSupportedException("SIMDMATRIX.ROWMEANS: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "ROWMEANS"));
 
     public double[] ColMeans()
         => MatrixNativeKernels.TryColMeans(_data, Rows, Cols, out var r) ? r
-            : throw new NotSupportedException("SIMDMATRIX.COLMEANS: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "COLMEANS"));
 
     public double[] RowVariances()
         => MatrixNativeKernels.TryRowVariances(_data, Rows, Cols, out var r) ? r
-            : throw new NotSupportedException("SIMDMATRIX.ROWVARIANCES: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "ROWVARIANCES"));
 
     public double[] ColVariances()
         => MatrixNativeKernels.TryColVariances(_data, Rows, Cols, out var r) ? r
-            : throw new NotSupportedException("SIMDMATRIX.COLVARIANCES: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "COLVARIANCES"));
 }

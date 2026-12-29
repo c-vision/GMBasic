@@ -8,13 +8,13 @@ public partial class SimdMatrix
 {
     public double FrobeniusNorm()
         => MatrixNativeKernels.TryFrobeniusNorm(_data, Rows, Cols, out var r) ? r
-            : throw new NotSupportedException("SIMDMATRIX.FROBENIUSNORM: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "FROBENIUSNORM"));
 
     public double OneNorm()
         => MatrixNativeKernels.TryOneNorm(_data, Rows, Cols, out var r) ? r
-            : throw new NotSupportedException("SIMDMATRIX.ONENORM: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "ONENORM"));
 
     public double InfinityNorm()
         => MatrixNativeKernels.TryInfinityNorm(_data, Rows, Cols, out var r) ? r
-            : throw new NotSupportedException("SIMDMATRIX.INFINITYNORM: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "INFINITYNORM"));
 }

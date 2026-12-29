@@ -9,19 +9,19 @@ public partial class SimdMatrix
 {
     public double Max()
         => MatrixNativeKernels.TryMax(_data, Rows, Cols, out var r) ? r
-            : throw new NotSupportedException("SIMDMATRIX.MAX: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "MAX"));
 
     public double Min()
         => MatrixNativeKernels.TryMin(_data, Rows, Cols, out var r) ? r
-            : throw new NotSupportedException("SIMDMATRIX.MIN: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "MIN"));
 
     public (int row, int col) ArgMax()
         => MatrixNativeKernels.TryArgMax(_data, Rows, Cols, out var r, out var c) ? (r, c)
-            : throw new NotSupportedException("SIMDMATRIX.ARGMAX: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "ARGMAX"));
 
     public (int row, int col) ArgMin()
         => MatrixNativeKernels.TryArgMin(_data, Rows, Cols, out var r, out var c) ? (r, c)
-            : throw new NotSupportedException("SIMDMATRIX.ARGMIN: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "ARGMIN"));
 
     public void Clamp(double min, double max) => MatrixNativeKernels.Clamp(_data, min, max);
 
@@ -39,7 +39,7 @@ public partial class SimdMatrix
     public bool[,] GreaterThan(double threshold)
     {
         if (!MatrixNativeKernels.TryMask(_data, Rows, Cols, threshold, out var mask))
-            throw new NotSupportedException("SIMDMATRIX.GREATERTHAN: kernel C non disponibile (libgmb_matrix_flat).");
+            throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "GREATERTHAN"));
         var outMask = new bool[Rows, Cols];
         var k = 0;
         for (var i = 0; i < Rows; i++)
@@ -50,5 +50,5 @@ public partial class SimdMatrix
 
     public bool[] Mask(double threshold)
         => MatrixNativeKernels.TryMask(_data, Rows, Cols, threshold, out var mask) ? mask
-            : throw new NotSupportedException("SIMDMATRIX.MASK: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "MASK"));
 }

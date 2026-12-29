@@ -749,3 +749,79 @@ int64_t gmb_matrix_flat_extra_anchor(int64_t h)
 {
     return gmb_matrix_add_new(h, h);
 }
+
+static char* mxf_copy_text(const char* s)
+{
+    size_t n = strlen(s) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, s, n);
+    return out;
+}
+
+static char* mxf_format2(const char* fmt, const char* a, const char* b)
+{
+    const char* pa = a ? a : "";
+    const char* pb = b ? b : "";
+    size_t cap = strlen(fmt) + strlen(pa) + strlen(pb) + 32;
+    char* out = (char*)malloc(cap);
+    if (out) snprintf(out, cap, fmt, pa, pb);
+    return out;
+}
+
+static char* mxf_format1(const char* fmt, const char* a)
+{
+    const char* pa = a ? a : "";
+    size_t cap = strlen(fmt) + strlen(pa) + 32;
+    char* out = (char*)malloc(cap);
+    if (out) snprintf(out, cap, fmt, pa);
+    return out;
+}
+
+char* gmb_mxf_error_text(int kind, const char* a, const char* b)
+{
+    const char* s = NULL;
+    switch (kind) {
+        case 1: return mxf_format2("LINALG.%s: kernel C `%s` non disponibile (libgmb_matrix_flat).", a, b);
+        case 2: return mxf_format2("LINALG.%s: kernel C `%s` non disponibile o sistema non risolvibile (libgmb_matrix_flat).", a, b);
+        case 3: return mxf_format1("SIMDMATRIX.%s: kernel C non disponibile (libgmb_matrix_flat).", a);
+        case 4: return mxf_format1("SIMDMATRIX.%s: kernel C non disponibile o decomposizione rifiutata (libgmb_matrix_flat).", a);
+        case 5: return mxf_format2("SIMDMATRIX.%s: %s dal kernel C.", a, b);
+        case 6: s = "SIMDMATRIX.SLICE: kernel C non disponibile o slice non valido (libgmb_matrix_flat)."; break;
+        case 7: return mxf_format1("Salvataggio CSV fallito: %s", a);
+        case 8: return mxf_format1("Salvataggio JSON fallito: %s", a);
+        case 9: return mxf_format1("File CSV non trovato: %s", a);
+        case 10: return mxf_format1("Il file CSV non contiene una matrice valida: %s", a);
+        case 11: return mxf_format1("File JSON non trovato: %s", a);
+        case 12: s = "LINALG.SIGNM: kernel C `gmb_matrix_signm` non disponibile (libgmb_matrix_flat). L'implementazione gestita è stata rimossa: la fonte è una sola (C)."; break;
+        case 13: s = "solve_triangular richiede matrice quadrata e vettore compatibile."; break;
+        case 14: s = "eig richiede una matrice quadrata."; break;
+        case 15: s = "schur richiede una matrice quadrata."; break;
+        case 16: s = "Il determinante richiede una matrice quadrata."; break;
+        case 17: s = "Dimensioni vettore incompatibili."; break;
+        case 18: s = "Matrix must be square"; break;
+        case 19: s = "expm richiede una matrice quadrata."; break;
+        case 20: s = "sqrtm richiede una matrice quadrata."; break;
+        case 21: s = "logm richiede una matrice quadrata."; break;
+        case 22: s = "hessenberg richiede una matrice quadrata."; break;
+        case 23: s = "Mismatched dimensions"; break;
+        case 24: s = "Dimension mismatch"; break;
+        case 25: s = "Dimension mismatch for matrix multiplication"; break;
+        case 26: s = "Dimension mismatch for matrix-vector multiplication"; break;
+        case 27: s = "Dimension mismatch for vector-matrix multiplication"; break;
+        case 28: s = "Row vector wrong length"; break;
+        case 29: s = "Col vector wrong length"; break;
+        case 30: s = "Row mismatch"; break;
+        case 31: s = "Column mismatch"; break;
+        case 32: s = "Total size mismatch"; break;
+        case 33: s = "Matrix is singular"; break;
+        case 34: s = "LU: Matrix must be square"; break;
+        case 35: s = "Percorso CSV mancante."; break;
+        case 36: s = "Percorso JSON mancante."; break;
+        case 37: s = "Il file JSON non contiene una matrice valida."; break;
+        case 38: s = "FromFlat: dimensioni incompatibili."; break;
+        default: s = ""; break;
+    }
+    return mxf_copy_text(s);
+}
+
+void gmb_mxf_error_free(void* p) { free(p); }

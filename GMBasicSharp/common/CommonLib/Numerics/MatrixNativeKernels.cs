@@ -73,6 +73,11 @@ internal static class MatrixNativeKernels
         out IntPtr data, out int rows, out int cols);
     [DllImport(Lib, EntryPoint = "gmb_mxf_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void NativeSerFree(IntPtr p);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeErrorText(int kind,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? a, [MarshalAs(UnmanagedType.LPUTF8Str)] string? b);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_error_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void NativeErrorFree(IntPtr p);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate double MapCallback(double value, IntPtr ctx);
@@ -137,6 +142,14 @@ internal static class MatrixNativeKernels
         if (p == IntPtr.Zero) return string.Empty;
         try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
         finally { NativeSerFree(p); }
+    }
+
+    internal static string ErrorText(int kind, string? a = null, string? b = null)
+    {
+        var p = NativeErrorText(kind, a, b);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { NativeErrorFree(p); }
     }
 
     internal static int CheckFlatLen(int len, int rows, int cols) => NativeCheckFlatLen(len, rows, cols);

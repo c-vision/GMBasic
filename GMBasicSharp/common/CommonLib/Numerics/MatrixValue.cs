@@ -86,7 +86,7 @@ public sealed class MatrixValue : System.Collections.Generic.IEnumerable<double>
     {
         ArgumentNullException.ThrowIfNull(flat);
         if (rows < 0 || cols < 0 || flat.Length < (long)rows * cols)
-            throw new ArgumentException("FromFlat: dimensioni incompatibili.");
+            throw new ArgumentException(MatrixNativeKernels.ErrorText(38));
         var storage = new double[(long)rows * cols];
         Array.Copy(flat, storage, storage.Length);
         return new MatrixValue(storage, rows, cols, cols, 1, 0);

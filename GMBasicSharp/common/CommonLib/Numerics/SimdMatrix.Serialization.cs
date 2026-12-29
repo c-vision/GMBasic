@@ -21,8 +21,8 @@ public partial class SimdMatrix
     {
         switch (MatrixNativeKernels.SaveCsv(path, _data, Rows, Cols, separator))
         {
-            case 1: throw new ArgumentException("Percorso CSV mancante.", nameof(path));
-            case 2: throw new IOException($"Salvataggio CSV fallito: {path}");
+            case 1: throw new ArgumentException(MatrixNativeKernels.ErrorText(35), nameof(path));
+            case 2: throw new IOException(MatrixNativeKernels.ErrorText(7, path));
         }
     }
 
@@ -31,8 +31,8 @@ public partial class SimdMatrix
     {
         switch (MatrixNativeKernels.SaveJson(path, _data, Rows, Cols))
         {
-            case 1: throw new ArgumentException("Percorso JSON mancante.", nameof(path));
-            case 2: throw new IOException($"Salvataggio JSON fallito: {path}");
+            case 1: throw new ArgumentException(MatrixNativeKernels.ErrorText(36), nameof(path));
+            case 2: throw new IOException(MatrixNativeKernels.ErrorText(8, path));
         }
     }
 
@@ -40,8 +40,8 @@ public partial class SimdMatrix
     public static SimdMatrix LoadCsv(string path, string separator = ",")
     {
         var status = MatrixNativeKernels.LoadCsv(path, separator, out var flat, out var rows, out var cols);
-        if (status == 1) throw new FileNotFoundException($"File CSV non trovato: {path}", path);
-        if (status != 0) throw new InvalidOperationException($"Il file CSV non contiene una matrice valida: {path}");
+        if (status == 1) throw new FileNotFoundException(MatrixNativeKernels.ErrorText(9, path), path);
+        if (status != 0) throw new InvalidOperationException(MatrixNativeKernels.ErrorText(10, path));
         return new SimdMatrix(flat, rows, cols);
     }
 
@@ -50,8 +50,8 @@ public partial class SimdMatrix
     public static SimdMatrix LoadJson(string path)
     {
         var status = MatrixNativeKernels.LoadJson(path, out var flat, out var rows, out var cols);
-        if (status == 1) throw new FileNotFoundException($"File JSON non trovato: {path}", path);
-        if (status != 0) throw new InvalidOperationException("Il file JSON non contiene una matrice valida.");
+        if (status == 1) throw new FileNotFoundException(MatrixNativeKernels.ErrorText(11, path), path);
+        if (status != 0) throw new InvalidOperationException(MatrixNativeKernels.ErrorText(37));
         return new SimdMatrix(flat, rows, cols);
     }
 }

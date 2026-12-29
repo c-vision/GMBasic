@@ -3626,3 +3626,16 @@ rifiuto input; `TimeSeriesNative.ErrorText` espone la P/Invoke e
 mantenendo guardie e tipi di eccezione host. Originali già in
 `deprecated/commonlib/numerics/TimeSeries.cs`, `TimeSeriesNative.cs`. Verifica:
 `NumericsCBackedTests` 42/42 (assert messaggi); build standard verdi.
+
+## commonlib/numerics/ — messaggi errore Matrix/SimdMatrix nel runtime C
+
+`gmb_mxf_error_text`/`gmb_mxf_error_free` in `gmb_matrix_flat.c` (kind 1..38)
+centralizzano in C i messaggi LINALG/SIMDMATRIX di kernel non disponibili,
+decomposizioni, validazione forme, proprietà, serializzazione CSV/JSON e `FromFlat`;
+`MatrixNativeKernels.ErrorText` espone la P/Invoke con free C e `LinAlg.cs`,
+`MatrixFuncs.cs`, `MatrixScipyLinalg.cs`, `MatrixValue.cs` e `SimdMatrix*.cs`
+rimuovono stringhe/interpolazioni managed mantenendo guardie e tipi di eccezione host.
+Originali già in `deprecated/commonlib/numerics/`, più `SimdMatrix.Norms.cs` e
+`SimdMatrix.RowsCols.cs` (da HEAD). Verifica: test mirati `NumericsCBackedTests` +
+`SimdMatrixSerializationCBackedTests` + `MatrixValueDescriptorTests` +
+`SimdMatrixUtilsCBackedTests` 54/54 (assert messaggi); build standard verdi.

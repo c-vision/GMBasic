@@ -87,6 +87,10 @@ void  gmb_matrix_desc_copy(const double* src, int64_t rows, int64_t cols,
                            double* dst, int64_t dst_row_stride, int64_t dst_col_stride,
                            int64_t dst_offset);
 
+/* Messaggi errore aree Matrix/SimdMatrix: kind 1..38; kind 1..5/7..11 usano argomenti. */
+char* gmb_mxf_error_text(int kind, const char* a, const char* b);
+void  gmb_mxf_error_free(void* p);
+
 #ifdef __cplusplus
 }
 #endif

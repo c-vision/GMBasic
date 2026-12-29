@@ -94,7 +94,7 @@ public partial class SimdMatrix
     public SimdMatrix(double[] flat, int rows, int cols)
     {
         if (MatrixNativeKernels.CheckFlatLen(flat.Length, rows, cols) != 0)
-            throw new ArgumentException("Mismatched dimensions");
+            throw new ArgumentException(MatrixNativeKernels.ErrorText(23));
         Rows = rows;
         Cols = cols;
         _data = (double[])flat.Clone();
@@ -146,11 +146,11 @@ public partial class SimdMatrix
     public static SimdMatrix operator +(SimdMatrix a, SimdMatrix b)
     {
         if (MatrixNativeKernels.CheckSameShape(a.Rows, a.Cols, b.Rows, b.Cols) != 0)
-            throw new ArgumentException("Dimension mismatch");
+            throw new ArgumentException(MatrixNativeKernels.ErrorText(24));
         return MatrixNativeKernels.TryAdd(a._data, a.Rows, a.Cols, b._data, b.Rows, b.Cols,
                 out var flat, out var rows, out var cols)
             ? new SimdMatrix(flat, rows, cols)
-            : throw new NotSupportedException("SIMDMATRIX.ADD: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "ADD"));
     }
 
     /// <summary>
@@ -164,11 +164,11 @@ public partial class SimdMatrix
     public static SimdMatrix operator -(SimdMatrix a, SimdMatrix b)
     {
         if (MatrixNativeKernels.CheckSameShape(a.Rows, a.Cols, b.Rows, b.Cols) != 0)
-            throw new ArgumentException("Dimension mismatch");
+            throw new ArgumentException(MatrixNativeKernels.ErrorText(24));
         return MatrixNativeKernels.TrySub(a._data, a.Rows, a.Cols, b._data, b.Rows, b.Cols,
                 out var flat, out var rows, out var cols)
             ? new SimdMatrix(flat, rows, cols)
-            : throw new NotSupportedException("SIMDMATRIX.SUB: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "SUB"));
     }
 
     /// <summary>
@@ -181,7 +181,7 @@ public partial class SimdMatrix
     public static SimdMatrix operator *(SimdMatrix a, double scalar)
         => MatrixNativeKernels.TryScale(a._data, a.Rows, a.Cols, scalar, out var flat, out var rows, out var cols)
             ? new SimdMatrix(flat, rows, cols)
-            : throw new NotSupportedException("SIMDMATRIX.SCALE: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "SCALE"));
 
     /// <summary>
     /// Moltiplicazione di una matrice per uno scalare (SIMD ottimizzato, ordine invertito).
@@ -202,11 +202,11 @@ public partial class SimdMatrix
     public static SimdMatrix operator *(SimdMatrix a, SimdMatrix b)
     {
         if (MatrixNativeKernels.CheckDimEq(a.Cols, b.Rows) != 0)
-            throw new ArgumentException("Dimension mismatch for matrix multiplication");
+            throw new ArgumentException(MatrixNativeKernels.ErrorText(25));
         return MatrixNativeKernels.TryMultiply(a._data, a.Rows, a.Cols, b._data, b.Rows, b.Cols,
                 out var flat, out var rows, out var cols)
             ? new SimdMatrix(flat, rows, cols)
-            : throw new NotSupportedException("SIMDMATRIX.MULTIPLY: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "MULTIPLY"));
     }
 
     /// <summary>
@@ -226,9 +226,9 @@ public partial class SimdMatrix
     public double[] Multiply(double[] vector)
     {
         if (MatrixNativeKernels.CheckDimEq(Cols, vector.Length) != 0)
-            throw new ArgumentException("Dimension mismatch for matrix-vector multiplication");
+            throw new ArgumentException(MatrixNativeKernels.ErrorText(26));
         return MatrixNativeKernels.TryMultiplyVector(_data, Rows, Cols, vector, out var result) ? result
-            : throw new NotSupportedException("SIMDMATRIX.MULTIPLYVECTOR: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "MULTIPLYVECTOR"));
     }
 
     /// <summary>
@@ -240,9 +240,9 @@ public partial class SimdMatrix
     public double[] MultiplyFromLeft(double[] vector)
     {
         if (MatrixNativeKernels.CheckDimEq(Rows, vector.Length) != 0)
-            throw new ArgumentException("Dimension mismatch for vector-matrix multiplication");
+            throw new ArgumentException(MatrixNativeKernels.ErrorText(27));
         return MatrixNativeKernels.TryMultiplyLeftVector(_data, Rows, Cols, vector, out var result) ? result
-            : throw new NotSupportedException("SIMDMATRIX.MULTIPLYLEFTVECTOR: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "MULTIPLYLEFTVECTOR"));
     }
 
     /// <summary>
@@ -258,7 +258,7 @@ public partial class SimdMatrix
     public SimdMatrix Transpose()
         => MatrixNativeKernels.TryTranspose(_data, Rows, Cols, out var flat, out var rows, out var cols)
             ? new SimdMatrix(flat, rows, cols)
-            : throw new NotSupportedException("SIMDMATRIX.TRANSPOSE: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "TRANSPOSE"));
 
     /// <summary>
     /// Calcola il determinante della matrice quadrata usando decomposizione LU (senza pivoting).
@@ -274,9 +274,9 @@ public partial class SimdMatrix
     public double Determinant()
     {
         if (MatrixNativeKernels.CheckSquare(Rows, Cols) != 0)
-            throw new InvalidOperationException("Matrix must be square");
+            throw new InvalidOperationException(MatrixNativeKernels.ErrorText(18));
         return MatrixNativeKernels.TryDeterminantFlat(_data, Rows, Cols, out var det) ? det
-            : throw new NotSupportedException("SIMDMATRIX.DETERMINANT: kernel C non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(3, "DETERMINANT"));
     }
 
     /// <summary>
@@ -293,9 +293,9 @@ public partial class SimdMatrix
     public SimdMatrix Inverse()
     {
         if (MatrixNativeKernels.CheckSquare(Rows, Cols) != 0)
-            throw new InvalidOperationException("Matrix must be square");
+            throw new InvalidOperationException(MatrixNativeKernels.ErrorText(18));
         if (!MatrixNativeKernels.TryInverse(_data, Rows, Cols, out var flat, out var rows, out var cols))
-            throw new InvalidOperationException("Matrix is singular");
+            throw new InvalidOperationException(MatrixNativeKernels.ErrorText(33));
         return new SimdMatrix(flat, rows, cols);
     }
 

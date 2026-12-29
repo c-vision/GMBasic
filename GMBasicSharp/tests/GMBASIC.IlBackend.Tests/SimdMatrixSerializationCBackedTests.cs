@@ -29,11 +29,18 @@ public class SimdMatrixSerializationCBackedTests
             var json = Path.Combine(root, "m.json");
             m.SaveJson(json);
             Assert.True(m.Equals(SimdMatrix.LoadJson(json)));
-            Assert.Throws<InvalidOperationException>(() => SimdMatrix.LoadJson(Path.Combine(root, "m.csv")));
-            Assert.Throws<FileNotFoundException>(() => SimdMatrix.LoadCsv(Path.Combine(root, "missing.csv")));
-            Assert.Throws<FileNotFoundException>(() => SimdMatrix.LoadJson(Path.Combine(root, "missing.json")));
-            Assert.Throws<ArgumentException>(() => m.SaveCsv("   "));
-            Assert.Throws<ArgumentException>(() => m.SaveJson(""));
+            var badJson = Assert.Throws<InvalidOperationException>(() => SimdMatrix.LoadJson(Path.Combine(root, "m.csv")));
+            Assert.Equal("Il file JSON non contiene una matrice valida.", badJson.Message);
+            var missingCsvPath = Path.Combine(root, "missing.csv");
+            var missingCsv = Assert.Throws<FileNotFoundException>(() => SimdMatrix.LoadCsv(missingCsvPath));
+            Assert.StartsWith($"File CSV non trovato: {missingCsvPath}", missingCsv.Message);
+            var missingJsonPath = Path.Combine(root, "missing.json");
+            var missingJson = Assert.Throws<FileNotFoundException>(() => SimdMatrix.LoadJson(missingJsonPath));
+            Assert.StartsWith($"File JSON non trovato: {missingJsonPath}", missingJson.Message);
+            var csvPathErr = Assert.Throws<ArgumentException>(() => m.SaveCsv("   "));
+            Assert.StartsWith("Percorso CSV mancante.", csvPathErr.Message);
+            var jsonPathErr = Assert.Throws<ArgumentException>(() => m.SaveJson(""));
+            Assert.StartsWith("Percorso JSON mancante.", jsonPathErr.Message);
         }
         finally { Directory.Delete(root, true); }
     }

@@ -28,27 +28,27 @@ public static partial class Numerics
     /// <summary>scipy.linalg.cosm — coseno di matrice (kernel C `gmb_matrix_cosm`).</summary>
     public static Matrix<double> MatrixCos(Matrix<double> a)
         => MatrixNativeKernels.TryApply(a, MatrixNativeKernels.Op.Cos, out var r) ? r
-           : throw new NotSupportedException("LINALG.COSM: kernel C `gmb_matrix_cosm` non disponibile (libgmb_matrix_flat).");
+           : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "COSM", "gmb_matrix_cosm"));
 
     /// <summary>scipy.linalg.sinm — seno di matrice (kernel C `gmb_matrix_sinm`).</summary>
     public static Matrix<double> MatrixSin(Matrix<double> a)
         => MatrixNativeKernels.TryApply(a, MatrixNativeKernels.Op.Sin, out var r) ? r
-           : throw new NotSupportedException("LINALG.SINM: kernel C `gmb_matrix_sinm` non disponibile (libgmb_matrix_flat).");
+           : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "SINM", "gmb_matrix_sinm"));
 
     /// <summary>scipy.linalg.tanm — tangente di matrice (kernel C `gmb_matrix_tanm`).</summary>
     public static Matrix<double> MatrixTan(Matrix<double> a)
         => MatrixNativeKernels.TryApply(a, MatrixNativeKernels.Op.Tan, out var r) ? r
-           : throw new NotSupportedException("LINALG.TANM: kernel C `gmb_matrix_tanm` non disponibile (libgmb_matrix_flat).");
+           : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "TANM", "gmb_matrix_tanm"));
 
     /// <summary>scipy.linalg.signm — segno di matrice (via EVD simmetrica).</summary>
     public static Matrix<double> MatrixSignm(Matrix<double> a)
         => MatrixNativeKernels.TrySignm(a, out var r) ? r
-           : throw new NotSupportedException("LINALG.SIGNM: kernel C `gmb_matrix_signm` non disponibile (libgmb_matrix_flat). L'implementazione gestita è stata rimossa: la fonte è una sola (C).");
+           : throw new NotSupportedException(MatrixNativeKernels.ErrorText(12));
 
     /// <summary>scipy.linalg.fractional_matrix_power — potenza frazionaria di matrice.</summary>
     public static Matrix<double> MatrixFractionalPower(Matrix<double> a, double p)
         => MatrixNativeKernels.TryFractionalPower(a, p, out var r) ? r
-           : throw new NotSupportedException("LINALG.FRACTIONALPOWER: kernel C `gmb_matrix_fractional_power` non disponibile (libgmb_matrix_flat).");
+           : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "FRACTIONALPOWER", "gmb_matrix_fractional_power"));
 
     // ========================================================================
     // SVD-based: orth, subspace_angles, polar, cond, nuclear norm
@@ -57,12 +57,12 @@ public static partial class Numerics
     /// <summary>scipy.linalg.orth — base ortonormale del range di A (kernel C `gmb_matrix_orth`).</summary>
     public static Matrix<double> Orth(Matrix<double> a)
         => MatrixNativeKernels.TryApply(a, MatrixNativeKernels.Op.Orth, out var r) ? r
-           : throw new NotSupportedException("LINALG.ORTH: kernel C `gmb_matrix_orth` non disponibile (libgmb_matrix_flat).");
+           : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "ORTH", "gmb_matrix_orth"));
 
     /// <summary>scipy.linalg.subspace_angles — angoli tra due sottospazi.</summary>
     public static double[] SubspaceAngles(Matrix<double> a, Matrix<double> b)
         => MatrixNativeKernels.TrySubspaceAngles(a, b, out var r) ? r
-           : throw new NotSupportedException("LINALG.SUBSPACEANGLES: kernel C `gmb_matrix_subspace_angles` non disponibile (libgmb_matrix_flat).");
+           : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "SUBSPACEANGLES", "gmb_matrix_subspace_angles"));
 
     /// <summary>Risultato della decomposizione polare (A = U·P).</summary>
     public sealed class PolarDecomposition
@@ -81,18 +81,18 @@ public static partial class Numerics
     public static PolarDecomposition Polar(Matrix<double> a)
     {
         if (MatrixNativeKernels.TryPolar(a, out var u, out var p)) return new PolarDecomposition(u, p);
-        throw new NotSupportedException("LINALG.POLAR: kernel C `gmb_matrix_polar` non disponibile (libgmb_matrix_flat).");
+        throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "POLAR", "gmb_matrix_polar"));
     }
 
     /// <summary>scipy.linalg.cond — numero di condizionamento (norma 2: s_max/s_min).</summary>
     public static double ConditionNumber(Matrix<double> a)
         => MatrixNativeKernels.TryCond(a, out var r) ? r
-           : throw new NotSupportedException("LINALG.COND: kernel C `gmb_matrix_cond` non disponibile (libgmb_matrix_flat).");
+           : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "COND", "gmb_matrix_cond"));
 
     /// <summary>scipy.linalg.norm(ord='nuc') — norma nucleare (somma dei valori singolari).</summary>
     public static double NuclearNorm(Matrix<double> a)
         => MatrixNativeKernels.TryNuclearNorm(a, out var r) ? r
-           : throw new NotSupportedException("LINALG.NUCLEARNORM: kernel C `gmb_matrix_nuclear_norm` non disponibile (libgmb_matrix_flat).");
+           : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "NUCLEARNORM", "gmb_matrix_nuclear_norm"));
 
     // ========================================================================
     // Costruttori: toeplitz, hankel, circulant
@@ -102,21 +102,21 @@ public static partial class Numerics
     public static Matrix<double> Toeplitz(double[] c, double[] r)
     {
         if (MatrixNativeKernels.TryToeplitz(c, r, out var k)) return k;
-        throw new NotSupportedException("LINALG.TOEPLITZ: kernel C `gmb_matrix_toeplitz` non disponibile (libgmb_matrix_flat).");
+        throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "TOEPLITZ", "gmb_matrix_toeplitz"));
     }
 
     /// <summary>scipy.linalg.hankel — matrice di Hankel (costanti lungo le anti-diagonali).</summary>
     public static Matrix<double> Hankel(double[] c, double[] r)
     {
         if (MatrixNativeKernels.TryHankel(c, r, out var k)) return k;
-        throw new NotSupportedException("LINALG.HANKEL: kernel C `gmb_matrix_hankel` non disponibile (libgmb_matrix_flat).");
+        throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "HANKEL", "gmb_matrix_hankel"));
     }
 
     /// <summary>scipy.linalg.circulant — matrice circolante (riga i = c shiftato a destra di i).</summary>
     public static Matrix<double> Circulant(double[] c)
     {
         if (MatrixNativeKernels.TryCirculant(c, out var k)) return k;
-        throw new NotSupportedException("LINALG.CIRCULANT: kernel C `gmb_matrix_circulant` non disponibile (libgmb_matrix_flat).");
+        throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "CIRCULANT", "gmb_matrix_circulant"));
     }
 
     // ========================================================================
@@ -129,9 +129,9 @@ public static partial class Numerics
         var n = a.RowCount;
         if (AnalysisNative.CheckSameLen(n, a.ColumnCount) != 0 ||
             AnalysisNative.CheckSameLen(n, b.Count) != 0)
-            throw new ArgumentException("solve_triangular richiede matrice quadrata e vettore compatibile.");
+            throw new ArgumentException(MatrixNativeKernels.ErrorText(13));
         if (MatrixNativeKernels.TrySolveTriangular(a, b.ToArray(), lower, out var x)) return DenseVector.OfArray(x);
-        throw new NotSupportedException("LINALG.SOLVETRIANGULAR: kernel C `gmb_matrix_solve_triangular` non disponibile (libgmb_matrix_flat).");
+        throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "SOLVETRIANGULAR", "gmb_matrix_solve_triangular"));
     }
 
     // ========================================================================
@@ -188,20 +188,20 @@ public static partial class Numerics
     public static GeneralEigenDecomposition GeneralEigen(Matrix<double> a)
     {
         var n = a.RowCount;
-        if (AnalysisNative.CheckSameLen(n, a.ColumnCount) != 0) throw new ArgumentException("eig richiede una matrice quadrata.");
+        if (AnalysisNative.CheckSameLen(n, a.ColumnCount) != 0) throw new ArgumentException(MatrixNativeKernels.ErrorText(14));
         if (MatrixNativeKernels.TryEig(a, withVectors: true, out var r))
             return new GeneralEigenDecomposition(n, r.T, r.Z, r.D, r.E, r.VR!, r.VI!);
-        throw new NotSupportedException("LINALG.EIG: kernel C `gmb_matrix_eig` non disponibile (libgmb_matrix_flat).");
+        throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "EIG", "gmb_matrix_eig"));
     }
 
     /// <summary>scipy.linalg.schur — real Schur decomposition (fattori T e Z nella decomp).</summary>
     public static GeneralEigenDecomposition RealSchur(Matrix<double> a)
     {
         var n = a.RowCount;
-        if (AnalysisNative.CheckSameLen(n, a.ColumnCount) != 0) throw new ArgumentException("schur richiede una matrice quadrata.");
+        if (AnalysisNative.CheckSameLen(n, a.ColumnCount) != 0) throw new ArgumentException(MatrixNativeKernels.ErrorText(15));
         if (MatrixNativeKernels.TryEig(a, withVectors: false, out var r))
             return new GeneralEigenDecomposition(n, r.T, r.Z, r.D, r.E, null!, null!);
-        throw new NotSupportedException("LINALG.SCHUR: kernel C `gmb_matrix_schur` non disponibile (libgmb_matrix_flat).");
+        throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "SCHUR", "gmb_matrix_schur"));
     }
 
 }

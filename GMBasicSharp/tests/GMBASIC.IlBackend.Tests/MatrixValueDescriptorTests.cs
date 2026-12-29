@@ -130,5 +130,7 @@ public class MatrixValueDescriptorTests
         var f = MatrixValue.FromFlat([1, 2, 3, 4, 5, 6], 2, 3);
         Assert.Equal(6d, f.Get(1, 2));
         Assert.True(f.IsContiguous);
+        var bad = Assert.Throws<ArgumentException>(() => MatrixValue.FromFlat([1, 2], 2, 3));
+        Assert.StartsWith("FromFlat: dimensioni incompatibili.", bad.Message);
     }
 }

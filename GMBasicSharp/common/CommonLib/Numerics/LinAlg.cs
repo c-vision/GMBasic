@@ -18,9 +18,9 @@ public static partial class Numerics
     public static double MatrixDeterminant(Matrix<double> m)
     {
         if (AnalysisNative.CheckSameLen(m.RowCount, m.ColumnCount) != 0)
-            throw new ArgumentException("Il determinante richiede una matrice quadrata.");
+            throw new ArgumentException(MatrixNativeKernels.ErrorText(16));
         return MatrixNativeKernels.TryDeterminant(m, out var r) ? r
-            : throw new NotSupportedException("LINALG.DETERMINANT: kernel C `gmb_matrix_determinant` non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "DETERMINANT", "gmb_matrix_determinant"));
     }
 
     /// <summary>
@@ -29,7 +29,7 @@ public static partial class Numerics
     public static double VectorDotProduct(Vector<double> v1, Vector<double> v2)
     {
         if (AnalysisNative.CheckSameLen(v1.Count, v2.Count) != 0)
-            throw new ArgumentException("Dimensioni vettore incompatibili.");
+            throw new ArgumentException(MatrixNativeKernels.ErrorText(17));
         return VectorMetricsNative.Dot(v1.ToArray(), v1.Count, v2.ToArray(), v2.Count);
     }
 
@@ -43,21 +43,21 @@ public static partial class Numerics
     /// </summary>
     public static Matrix<double> PseudoInverse(Matrix<double> m)
         => MatrixNativeKernels.TryPseudoInverse(m, out var r) ? r
-            : throw new NotSupportedException("LINALG.PINVERSE: kernel C `gmb_matrix_pseudo_inverse` non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "PINVERSE", "gmb_matrix_pseudo_inverse"));
 
     /// <summary>
     /// Calcola il rank (rango) di una matrice tramite SVD.
     /// </summary>
     public static int MatrixRank(Matrix<double> m)
         => MatrixNativeKernels.TryRank(m, out var r) ? r
-            : throw new NotSupportedException("LINALG.RANK: kernel C `gmb_matrix_rank` non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "RANK", "gmb_matrix_rank"));
 
     /// <summary>
     /// Risolve il problema dei minimi quadrati Ax = b.
     /// </summary>
     public static Vector<double> Lstsq(Matrix<double> A, Vector<double> b)
         => MatrixNativeKernels.TryLuSolve(A, b, out var r) ? r
-            : throw new NotSupportedException("LINALG.LSTSQ: kernel C `gmb_matrix_lu_solve` non disponibile o sistema non risolvibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(2, "LSTSQ", "gmb_matrix_lu_solve"));
 
     /// <summary>
     /// Calcola la traccia di una matrice (somma degli elementi sulla diagonale principale).
@@ -65,9 +65,9 @@ public static partial class Numerics
     public static double MatrixTrace(Matrix<double> m)
     {
         if (AnalysisNative.CheckSameLen(m.RowCount, m.ColumnCount) != 0)
-            throw new ArgumentException("Matrix must be square");
+            throw new ArgumentException(MatrixNativeKernels.ErrorText(18));
         return MatrixNativeKernels.TryTrace(m, out var r) ? r
-            : throw new NotSupportedException("LINALG.TRACE: kernel C `gmb_matrix_trace` non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "TRACE", "gmb_matrix_trace"));
     }
 
     /// <summary>
@@ -75,7 +75,7 @@ public static partial class Numerics
     /// </summary>
     public static Matrix<double> Kronecker(Matrix<double> a, Matrix<double> b)
         => MatrixNativeKernels.TryKronecker(a, b, out var r) ? r
-            : throw new NotSupportedException("LINALG.KRONECKER: kernel C `gmb_matrix_kronecker` non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "KRONECKER", "gmb_matrix_kronecker"));
 
     /// <summary>
     /// Costruisce una matrice diagonale a blocchi da una sequenza di matrici.
@@ -85,7 +85,7 @@ public static partial class Numerics
         if (matrices.Length == 0)
             return new DenseMatrix(0, 0);
         return MatrixNativeKernels.TryBlockDiag(matrices, out var r) ? r
-            : throw new NotSupportedException("LINALG.BLOCKDIAG: kernel C `gmb_matrix_block_diag` non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "BLOCKDIAG", "gmb_matrix_block_diag"));
     }
 
     /// <summary>
@@ -93,19 +93,19 @@ public static partial class Numerics
     /// </summary>
     public static Matrix<double> NullSpace(Matrix<double> m)
         => MatrixNativeKernels.TryNullSpace(m, out var r) ? r
-            : throw new NotSupportedException("LINALG.NULLSPACE: kernel C `gmb_matrix_null_space` non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "NULLSPACE", "gmb_matrix_null_space"));
 
     /// <summary>
     /// Calcola la norma di una matrice (L2 norm = massimo valore singolare).
     /// </summary>
     public static double MatrixNorm(Matrix<double> m)
         => MatrixNativeKernels.TryNorm(m, out var r) ? r
-            : throw new NotSupportedException("LINALG.NORM: kernel C `gmb_matrix_norm` non disponibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(1, "NORM", "gmb_matrix_norm"));
 
     /// <summary>
     /// Risolve un sistema lineare Ax = b usando la decomposizione LU.
     /// </summary>
     public static Vector<double> LuSolve(Matrix<double> A, Vector<double> b)
         => MatrixNativeKernels.TryLuSolve(A, b, out var r) ? r
-            : throw new NotSupportedException("LINALG.SOLVE: kernel C `gmb_matrix_lu_solve` non disponibile o sistema non risolvibile (libgmb_matrix_flat).");
+            : throw new NotSupportedException(MatrixNativeKernels.ErrorText(2, "SOLVE", "gmb_matrix_lu_solve"));
 }
