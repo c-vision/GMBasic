@@ -11,6 +11,8 @@
 // La geometria è in PIXEL LOGICI (title 24, padding client 6, pulsanti a destra, bordo
 // resize 4 px) come nel vecchio compositor: le API C espongono esattamente questi valori.
 
+using CommonLib.Consoles.Tui;
+
 namespace CommonLib.Graphics;
 
 /// <summary>Stato di una finestra pixel.</summary>
@@ -160,7 +162,7 @@ public sealed class PixelWindow : IDisposable
     {
         var p = GfxWmNative.gmb_managed_window_snapshot_new(C);
         if (p == IntPtr.Zero)
-            throw new InvalidOperationException("PixelWindow: snapshot C non allocato.");
+            throw new InvalidOperationException(TuiPrimitivesNative.ErrorText(3));
         return new PixelWindow(p, ownsSnapshot: true);
     }
 

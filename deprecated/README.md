@@ -3684,3 +3684,13 @@ rimuove stringhe/interpolazioni managed (restano parsing JSON/host e
 `LibsResolutionException`). Originali già in `deprecated/commonlib/libs/LibsResolver.cs` e
 `LibsResolverNative.cs`. Verifica: `LibsResolverCBackedTests` 14/14 (nuovo test messaggi);
 dylib `libgmb_runtime_core` aggiornata; build standard verdi.
+
+## commonlib/ — messaggi errore wrapper gmb_gfx (EventDispatcher/ManagedWindow/PixelWindow) nel runtime C
+
+Esteso `gmb_clipmsg_error_text` in `gmb_screen_buffer.c` con kind 2 (`ManagedWindow`),
+3 (`PixelWindow`) e 4 (`EventDispatcher`); `TuiPrimitivesNative.ErrorText` li espone e
+`TuiWindowManager.cs`, `GfxWindowManager.cs`, `EventDispatcher.cs` rimuovono le ultime
+stringhe managed dei wrapper (helper in runtime_core/screen, senza rebuild gmb_gfx).
+Originali già in `deprecated/`. Verifica: test mirati `TuiPrimitives`/`TuiWindowManager`/
+`ConsoleRenderer` 46/46; dylib `libgmb_runtime_core` e `libgmb_screen` aggiornate; build
+standard verdi.

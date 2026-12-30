@@ -161,7 +161,7 @@ public class ManagedWindow : IDisposable
     {
         var p = ClipperWmNative.gmb_managed_window_snapshot_new(C);
         if (p == IntPtr.Zero)
-            throw new InvalidOperationException("ManagedWindow: snapshot C non allocato.");
+            throw new InvalidOperationException(TuiPrimitivesNative.ErrorText(2));
         return new ManagedWindow(p, ownsSnapshot: true);
     }
 

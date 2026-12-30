@@ -639,7 +639,14 @@ int gmb_clipmsg_prompt(gmb_clipmsg_t* m, gmb_screen_buffer_t* b, int row, int co
 
 char* gmb_clipmsg_error_text(int kind)
 {
-    const char* s = (kind == 1) ? "TuiClipperState: allocazione stato message C fallita." : "";
+    const char* s = NULL;
+    switch (kind) {
+        case 1: s = "TuiClipperState: allocazione stato message C fallita."; break;
+        case 2: s = "ManagedWindow: snapshot C non allocato."; break;
+        case 3: s = "PixelWindow: snapshot C non allocato."; break;
+        case 4: s = "EventDispatcher: dispatcher C (libgmb_gfx) non disponibile."; break;
+        default: s = ""; break;
+    }
     size_t n = strlen(s) + 1;
     char* out = (char*)malloc(n);
     if (out) memcpy(out, s, n);

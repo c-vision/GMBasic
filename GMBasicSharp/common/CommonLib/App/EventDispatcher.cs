@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using CommonLib.Keyboard;
+using CommonLib.Consoles.Tui;
 
 namespace CommonLib.App;
 
@@ -37,7 +38,7 @@ public sealed class EventDispatcher
             catch { _d = IntPtr.Zero; }
         }
         if (_d == IntPtr.Zero)
-            throw new NotSupportedException("EventDispatcher: dispatcher C (libgmb_gfx) non disponibile.");
+            throw new NotSupportedException(TuiPrimitivesNative.ErrorText(4));
         return _d;
     }
 
