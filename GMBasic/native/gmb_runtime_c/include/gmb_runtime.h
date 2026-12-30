@@ -3259,6 +3259,11 @@ int  gmb_lib_path_any(const char* name, char* out, size_t cap);   /* nome P/Invo
 int  gmb_lib_open(const char* name);
 /* 1 se il nome/path indica la dylib del motore 3D (gmb_3d / libgmb_3d, case-insensitive). */
 int  gmb_is_3d(const char* name);
+/* macOS: path del framework di sistema se esiste (name senza '/'/'.'), 1 se scritto. */
+int  gmb_darwin_framework_path(const char* name, char* out, size_t cap);
+/* Messaggi errore boot (heap, gmb_boot_free): kind 1..5, argomenti a/b/c. */
+char* gmb_boot_error_text(int kind, const char* a, const char* b, const char* c);
+void  gmb_boot_free(void* p);
 int  gmb_component(const char* name, char* out, size_t cap);
 int  gmb_bootstrap(int scope);
 /* Bootstrap di un RID ESPLICITO (primo uso con ambito "all": RID diversi dall'host). */

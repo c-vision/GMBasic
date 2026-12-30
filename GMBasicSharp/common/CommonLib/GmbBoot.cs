@@ -27,6 +27,11 @@ public static class GmbBoot
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int BufFn(byte[] buf, nuint cap);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int NameFn([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int NameIntFn([MarshalAs(UnmanagedType.LPUTF8Str)] string? name);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int FrameworkFn([MarshalAs(UnmanagedType.LPUTF8Str)] string name, byte[] buf, nuint cap);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate IntPtr ErrorTextFn(int kind,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? a, [MarshalAs(UnmanagedType.LPUTF8Str)] string? b,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? c);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void FreeFn(IntPtr p);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int NameBufFn([MarshalAs(UnmanagedType.LPUTF8Str)] string name, byte[] buf, nuint cap);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int ScopeFn(int scope);
 
@@ -37,6 +42,9 @@ public static class GmbBoot
     private static NameBufFn? _libPathAny;
     private static NameFn? _libOpen;
     private static NameIntFn? _is3d;
+    private static FrameworkFn? _framework;
+    private static ErrorTextFn? _errorText;
+    private static FreeFn? _bootFree;
     private static NameBufFn? _component;
     private static ScopeFn? _bootstrap;
 
@@ -84,6 +92,9 @@ public static class GmbBoot
             _libPathAny = Get<NameBufFn>("gmb_lib_path_any");
             _libOpen = Get<NameFn>("gmb_lib_open");
             _is3d = Get<NameIntFn>("gmb_is_3d");
+            _framework = Get<FrameworkFn>("gmb_darwin_framework_path");
+            _errorText = Get<ErrorTextFn>("gmb_boot_error_text");
+            _bootFree = Get<FreeFn>("gmb_boot_free");
             _component = Get<NameBufFn>("gmb_component");
             _bootstrap = Get<ScopeFn>("gmb_bootstrap");
             return true;
@@ -218,15 +229,14 @@ public static class GmbBoot
             if (_resolved.TryGetValue(name, out var h)) return h;
         }
         // macOS: i FRAMEWORK di sistema non sono dylib e non stanno nei nostri percorsi.
-        // `[DllImport("ApplicationServices")]` (COMPUTER/CUA gestito: CGEvent, AXUIElement)
-        // falliva con "Unable to load shared library 'ApplicationServices'": il probing .NET
-        // non cerca dentro /System/Library/Frameworks. Se il framework esiste, si carica lì.
-        // Su altre piattaforme il ramo è inerte (nessun path).
-        if (!name.Contains('/') && !name.Contains('.'))
+        // Il path candidato e l'esistenza sono decisi nel C (gmb_darwin_framework_path);
+        // su altre piattaforme il ramo è inerte.
+        if (_framework is not null)
         {
-            var fw = $"/System/Library/Frameworks/{name}.framework/{name}";
-            if (File.Exists(fw))
+            var fwBuf = new byte[1024];
+            if (_framework(name, fwBuf, (nuint)fwBuf.Length) == 1)
             {
+                var fw = Utf8(fwBuf);
                 try
                 {
                     var fh = NativeLibrary.Load(fw);
@@ -235,7 +245,7 @@ public static class GmbBoot
                 }
                 catch (Exception ex)
                 {
-                    LastError = $"framework '{name}' trovato in {fw} ma non caricabile: {ex.GetBaseException().Message}";
+                    LastError = CErrorText(3, name, fw, ex.GetBaseException().Message);
                     return IntPtr.Zero;
                 }
             }
@@ -256,9 +266,18 @@ public static class GmbBoot
         }
         catch (Exception ex)
         {
-            LastError = $"'{name}' trovata in {path} ma non caricabile: {ex.GetBaseException().Message}";
+            LastError = CErrorText(4, name, path, ex.GetBaseException().Message);
             return IntPtr.Zero;
         }
+    }
+
+    private static string CErrorText(int kind, string? a = null, string? b = null, string? c = null)
+    {
+        if (_errorText is null || _bootFree is null) return string.Empty;
+        var p = _errorText(kind, a, b, c);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { _bootFree(p); }
     }
 
     /// <summary>DIPENDENZA DICHIARATA di `libgmb_3d`, prima di caricarla da qualunque ingresso
@@ -298,7 +317,7 @@ public static class GmbBoot
     {
         if (!EnsureLoaded() || _bootstrap is null)
         {
-            LastError ??= "libgmb_boot non disponibile: impossibile scaricare le librerie";
+            LastError ??= CErrorText(5);
             return false;
         }
         try { return _bootstrap((int)scope) != 0; }

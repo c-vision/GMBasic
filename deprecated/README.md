@@ -3704,3 +3704,13 @@ lib e `Ensure3DRuntime` non duplica più `Is3D` (rimosso il metodo managed). In
 `ConsoleKeyboardService` usa `LineEditorNative.ErrorText(2)`. Originali già in
 `deprecated/commonlib/GmbBoot.cs` e `ConsoleKeyboardService.cs`. Verifica: test mirati 21/21;
 dylib `libgmb_boot` e `libgmb_runtime_core` aggiornate; build standard verdi.
+
+## commonlib/ — framework path e messaggi errore GmbBoot nel runtime C
+
+`gmb_darwin_framework_path` in `gmb_boot.c` verifica nome/framework macOS con `stat` e
+restituisce il path; `gmb_boot_error_text`/`gmb_boot_free` (kind 1..5) centralizzano i
+messaggi di boot; `GmbBoot` carica i delegate e usa `CErrorText` per framework/module/bootstrap,
+rimuovendo `File.Exists` e le interpolazioni managed relative. Restano in managed solo i
+messaggi chicken-and-egg di boot non trovata/utilizzabile (prima del caricamento). Originale
+già in `deprecated/commonlib/GmbBoot.cs`. Verifica: `LibsResolverCBackedTests` 15/15 (nuovo
+test helper boot); dylib `libgmb_boot` aggiornata; build standard verdi.

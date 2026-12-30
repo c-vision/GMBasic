@@ -72,6 +72,25 @@ public class LibsResolverCBackedTests
     }
 
     [Fact]
+    public void GmbBoot_Framework_E_ErrorText_Sul_C()
+    {
+        Assert.True(GmbBoot.EnsureLoaded());
+        var t = typeof(GmbBoot);
+        var framework = t.GetField("_framework", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        var invoke = framework.GetType().GetMethod("Invoke")!;
+        var buf = new byte[512];
+        Assert.Equal(0, (int)invoke.Invoke(framework,
+            new object?[] { "bad/name.dylib", buf, (nuint)buf.Length })!);
+        var cErr = t.GetMethod("CErrorText", BindingFlags.Static | BindingFlags.NonPublic)!;
+        Assert.Equal("framework 'X' trovato in /p ma non caricabile: boom",
+            (string)cErr.Invoke(null, new object?[] { 3, "X", "/p", "boom" })!);
+        Assert.Equal("'X' trovata in /p ma non caricabile: boom",
+            (string)cErr.Invoke(null, new object?[] { 4, "X", "/p", "boom" })!);
+        Assert.Equal("libgmb_boot non disponibile: impossibile scaricare le librerie",
+            (string)cErr.Invoke(null, new object?[] { 5, null, null, null })!);
+    }
+
+    [Fact]
     public void ImportLegacy_Copia_Dal_Checkout_Sul_C()
     {
         var root = Tmp();

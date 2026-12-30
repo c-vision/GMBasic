@@ -251,6 +251,44 @@ int gmb_is_3d(const char* name)
     return gmb_boot_eq_ci(buf, "gmb_3d") || gmb_boot_eq_ci(buf, "libgmb_3d");
 }
 
+int gmb_darwin_framework_path(const char* name, char* out, size_t cap)
+{
+    if (out && cap) out[0] = '\0';
+#if defined(__APPLE__)
+    if (!name || !*name || !out || cap == 0) return 0;
+    if (strchr(name, '/') || strchr(name, '.')) return 0;
+    snprintf(out, cap, "/System/Library/Frameworks/%s.framework/%s", name, name);
+    struct stat st;
+    if (stat(out, &st) != 0) { out[0] = '\0'; return 0; }
+    return 1;
+#else
+    (void)name;
+    return 0;
+#endif
+}
+
+char* gmb_boot_error_text(int kind, const char* a, const char* b, const char* c)
+{
+    const char* pa = a ? a : "";
+    const char* pb = b ? b : "";
+    const char* pc = c ? c : "";
+    const char* fmt = NULL;
+    switch (kind) {
+        case 1: fmt = "libgmb_boot non trovata; cercata in:\n  %s\n  (rimedio: `gmb install` oppure indica la cache con paths.libsCacheDir)"; break;
+        case 2: fmt = "libgmb_boot non utilizzabile (%s): %s"; break;
+        case 3: fmt = "framework '%s' trovato in %s ma non caricabile: %s"; break;
+        case 4: fmt = "'%s' trovata in %s ma non caricabile: %s"; break;
+        case 5: fmt = "libgmb_boot non disponibile: impossibile scaricare le librerie"; break;
+        default: fmt = ""; break;
+    }
+    size_t cap = strlen(fmt) + strlen(pa) + strlen(pb) + strlen(pc) + 16;
+    char* out = (char*)malloc(cap);
+    if (out) snprintf(out, cap, fmt, pa, pb, pc);
+    return out;
+}
+
+void gmb_boot_free(void* p) { free(p); }
+
 int gmb_lib_open(const char* name)
 {
     char path[2600];
