@@ -8,6 +8,7 @@
 #include "gmb_paths_host_abi.h"
 #include "gmb_runtime.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -748,4 +749,61 @@ char* gmb_libs_format_size(long long bytes, const char* decimal_sep)
     memcpy(out + prefix, sep, sl);
     memcpy(out + prefix + sl, dot + 1, rest + 1);
     return out;
+}
+
+static char* libs_msg_fmt(const char* fmt, ...)
+{
+    va_list ap, ap2;
+    va_start(ap, fmt);
+    va_copy(ap2, ap);
+    int need = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    if (need < 0) { va_end(ap2); return NULL; }
+    char* out = (char*)malloc((size_t)need + 1);
+    if (out) vsnprintf(out, (size_t)need + 1, fmt, ap2);
+    va_end(ap2);
+    return out;
+}
+
+char* gmb_libs_message_text(int kind, int n, int n2,
+                            const char* a, const char* b, const char* c, const char* d)
+{
+    const char* pa = a ? a : "";
+    const char* pb = b ? b : "";
+    const char* pc = c ? c : "";
+    const char* pd = d ? d : "";
+    (void)pd;
+    switch (kind) {
+        case 1: return libs_msg_fmt("indice non valido: %s", pa);
+        case 2: return libs_msg_fmt("Impossibile scrivere il manifest in cache: %s", pa);
+        case 3: return libs_msg_fmt("Stato cache non valido per '%s'", pa);
+        case 4: return libs_msg_fmt("il gruppo '%s' non ha file per il RID '%s' nell'indice (version %s)", pa, pb, pc);
+        case 5: return libs_msg_fmt("RID '%s' assente nell'indice (version %s)", pa, pb);
+        case 6: return libs_msg_fmt("gruppo '%s' senza URL per il RID '%s' nell'indice (version %s)", pa, pb, pc);
+        case 7: return libs_msg_fmt("Percorso cache libreria non calcolabile: %s/%s", pa, pb);
+        case 8: return libs_msg_fmt("Impossibile creare la directory: %s", pa);
+        case 9: return libs_msg_fmt("'%s': URL assente nell'indice", pa);
+        case 10: return libs_msg_fmt("sha256 di '%s' NON valido dopo il download (asset appena ripubblicato? la CDN può servire byte vecchi: riprova tra 1-2 minuti)", pa);
+        case 11: return libs_msg_fmt("Impossibile spostare '%s' in '%s'", pa, pb);
+        case 12: return libs_msg_fmt("'%s' non è stato installato correttamente in %s", pa, pb);
+        case 13: return libs_msg_fmt("Impossibile copiare '%s' in '%s'", pa, pb);
+        case 14: return libs_msg_fmt("Import legacy fallito per '%s'.", pa);
+        case 15: return libs_msg_fmt("'%s' non è nell'indice delle librerie (version %s) e non esiste in: %s. Aggiungerlo a un gruppo con tools/libs_publish_gh.sh.", pa, pb, pc);
+        case 16: return libs_msg_fmt("gruppo '%s': URL mancante per il RID '%s'", pa, pb);
+        case 17: return libs_msg_fmt("sha256 dell'archivio '%s' NON valido dopo %d tentativi (asset appena ripubblicato? la CDN può servire i byte vecchi: riprova tra 1-2 minuti)", pa, n);
+        case 18: return libs_msg_fmt("'%s' non è dentro il bundle '%s' (%s) — indice e asset divergono", pa, pb, pc);
+        case 19: return libs_msg_fmt("sha256 di '%s' NON valido dopo l'estrazione (bundle '%s')", pa, pb);
+        case 20: return libs_msg_fmt("[libs] manifest illeggibile (%s): %s", pa, pb);
+        case 21: return libs_msg_fmt("[libs] scarico l'indice: %s", pa);
+        case 22: return libs_msg_fmt("[libs] scarico %s (%s)", pa, pb);
+        case 23: return libs_msg_fmt("[libs]   ✓ %s", pa);
+        case 24: return libs_msg_fmt("[libs] '%s' importato dal checkout: %s", pa, pb);
+        case 25: return libs_msg_fmt("[libs] scarico il gruppo '%s' (%s) — %s", pa, pb, pc);
+        case 26: return libs_msg_fmt("[libs] scarico il gruppo '%s' (%s) — %s  (tentativo %d/%d)", pa, pb, pc, n, n2);
+        case 27: return libs_msg_fmt("[libs]   %d%% (%s/%s)", n, pa, pb);
+        case 28: return libs_msg_fmt("[libs]   sha non corrispondente (CDN in aggiornamento) — riprovo tra 5s…");
+        case 29: return libs_msg_fmt("[libs] archivio '%s' già scaricato e verificato: %s", pa, pb);
+        case 30: return libs_msg_fmt("[libs]   ✓ %s (%s)", pa, pb);
+        default: return strdup("");
+    }
 }

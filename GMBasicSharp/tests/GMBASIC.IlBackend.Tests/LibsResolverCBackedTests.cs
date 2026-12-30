@@ -199,6 +199,26 @@ public class LibsResolverCBackedTests
     }
 
     [Fact]
+    public void MessageText_Errori_Log_Sul_C()
+    {
+        var nativeType = typeof(LibsResolver).Assembly.GetType("CommonLib.LibsResolverNative")!;
+        var msg = nativeType.GetMethod("MessageText",
+            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+        string Call(int kind, int n = 0, int n2 = 0, string? a = null, string? b = null,
+            string? c = null, string? d = null)
+            => (string)msg.Invoke(null, new object?[] { kind, n, n2, a, b, c, d })!;
+        Assert.Equal("indice non valido: https://x", Call(1, a: "https://x"));
+        Assert.Equal("RID 'osx-arm64' assente nell'indice (version 3)",
+            Call(5, a: "osx-arm64", b: "3"));
+        Assert.Equal("sha256 dell'archivio 'lib.zip' NON valido dopo 3 tentativi " +
+            "(asset appena ripubblicato? la CDN può servire i byte vecchi: riprova tra 1-2 minuti)",
+            Call(17, n: 3, a: "lib.zip"));
+        Assert.Equal("[libs] scarico il gruppo 'runtime' (10 B) — https://u  (tentativo 2/3)",
+            Call(26, 2, 3, "runtime", "10 B", "https://u"));
+        Assert.Equal("[libs]   40% (4 B/10 B)", Call(27, 40, 0, "4 B", "10 B"));
+    }
+
+    [Fact]
     public void ManifestCandidates_Ordine_Sul_C()
     {
         var nativeType = typeof(LibsResolver).Assembly.GetType("CommonLib.LibsResolverNative")!;

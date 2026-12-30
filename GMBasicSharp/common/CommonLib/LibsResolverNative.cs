@@ -117,6 +117,13 @@ internal static class LibsResolverNative
     private static extern IntPtr FormatSizeRaw(long bytes,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? decimalSep);
 
+    [DllImport(Lib, EntryPoint = "gmb_libs_message_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr MessageTextRaw(int kind, int n, int n2,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? a,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? b,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? c,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? d);
+
     [DllImport(Lib, EntryPoint = "gmb_libs_missing_files", CallingConvention = CallingConvention.Cdecl)]
     private static extern int MissingFilesRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string rid,
         IntPtr names, IntPtr shas, int count, out IntPtr outItems, out int outCount);
@@ -132,6 +139,15 @@ internal static class LibsResolverNative
         var len = Array.IndexOf(buf, (byte)0);
         if (len < 0) len = buf.Length;
         return System.Text.Encoding.UTF8.GetString(buf, 0, len);
+    }
+
+    internal static string MessageText(int kind, int n = 0, int n2 = 0,
+        string? a = null, string? b = null, string? c = null, string? d = null)
+    {
+        var p = MessageTextRaw(kind, n, n2, a, b, c, d);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { Free(p); }
     }
 
     internal static string[] LegacyDirs(string rid, string appBase)

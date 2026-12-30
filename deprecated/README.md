@@ -3674,3 +3674,13 @@ Helper con free C in `gmb_line_edit_abi.c`, `gmb_screen_buffer.c`, `gmb_http_par
 `RequestParser.cs`, `PaletteManager.cs` rimuovono stringhe/interpolazioni managed.
 Originali già in `deprecated/`. Verifica: test mirati 54/54 (assert messaggi); dylib
 `libgmb_runtime_core` e `libgmb_screen` aggiornate; build standard verdi.
+
+## commonlib/libs/ — messaggi errore/log LibsResolver nel runtime C
+
+`gmb_libs_message_text` in `gmb_libs_abi.c` (kind 1..30, argomenti stringa/interi, free
+`gmb_libs_free`) centralizza in C tutti i messaggi di errore e le righe di log di
+scarico/import/archivio; `LibsResolverNative.MessageText` espone P/Invoke e `LibsResolver.cs`
+rimuove stringhe/interpolazioni managed (restano parsing JSON/host e
+`LibsResolutionException`). Originali già in `deprecated/commonlib/libs/LibsResolver.cs` e
+`LibsResolverNative.cs`. Verifica: `LibsResolverCBackedTests` 14/14 (nuovo test messaggi);
+dylib `libgmb_runtime_core` aggiornata; build standard verdi.

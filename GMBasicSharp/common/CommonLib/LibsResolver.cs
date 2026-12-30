@@ -179,11 +179,11 @@ public static class LibsResolver
                 var m = JsonSerializer.Deserialize<LibsManifest>(FileReadWriteUtils.CoreReadAllText(p));
                 if (m?.Rids is { Count: > 0 }) return m;
             }
-            catch (Exception ex) { log?.Invoke($"[libs] manifest illeggibile ({p}): {ex.Message}"); }
+            catch (Exception ex) { log?.Invoke(LibsResolverNative.MessageText(20, a: p, b: ex.Message)); }
         }
 
         http ??= new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
-        log?.Invoke($"[libs] scarico l'indice: {ManifestUrl}");
+        log?.Invoke(LibsResolverNative.MessageText(21, a: ManifestUrl));
         EnsureDir(CacheRoot);
         var tmp = cached + ".part";
         try
@@ -191,9 +191,9 @@ public static class LibsResolver
             await ArchiveFetcher.DownloadAsync(http, ManifestUrl, tmp, null, ct).ConfigureAwait(false);
             var json = FileReadWriteUtils.CoreReadAllText(tmp);
             var man = JsonSerializer.Deserialize<LibsManifest>(json)
-                      ?? throw new LibsResolutionException($"indice non valido: {ManifestUrl}");
+                      ?? throw new LibsResolutionException(LibsResolverNative.MessageText(1, a: ManifestUrl));
             if (FileSystemUtilsNative.WriteIfChanged(cached, System.Text.Encoding.UTF8.GetBytes(json)) < 0)
-                throw new IOException($"Impossibile scrivere il manifest in cache: {cached}");
+                throw new IOException(LibsResolverNative.MessageText(2, a: cached));
             return man;
         }
         finally
@@ -248,7 +248,7 @@ public static class LibsResolver
                 0 => LibsFileStatus.Cached,
                 1 => LibsFileStatus.Missing,
                 2 => LibsFileStatus.BadSha,
-                _ => throw new IOException($"Stato cache non valido per '{CachePath(rid, sortedNames[k])}'"),
+                _ => throw new IOException(LibsResolverNative.MessageText(3, a: CachePath(rid, sortedNames[k]))),
             };
             list.Add(new LibsFileState(sortedNames[k], f.Group, st, f.Size));
         }
@@ -265,7 +265,7 @@ public static class LibsResolver
         var names = GroupFiles(m, rid, group);
         if (names.Count == 0)
             throw new LibsResolutionException(
-                $"il gruppo '{group}' non ha file per il RID '{rid}' nell'indice (version {m.Version})");
+                LibsResolverNative.MessageText(4, a: group, b: rid, c: m.Version));
         var n = await EnsureAsync(names, rid, log, http, ct).ConfigureAwait(false);
         // alias da linker anche per i file già in cache (idempotente)
         foreach (var name in names)
@@ -288,7 +288,7 @@ public static class LibsResolver
         rid ??= Rid();
         var m = await LoadManifestAsync(http, log, ct).ConfigureAwait(false);
         if (m.Rids is null || !m.Rids.TryGetValue(rid, out var r) || r.Files is null)
-            throw new LibsResolutionException($"RID '{rid}' assente nell'indice (version {m.Version})");
+            throw new LibsResolutionException(LibsResolverNative.MessageText(5, a: rid, b: m.Version));
         http ??= new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
 
         var requested = fileNames as IList<string> ?? fileNames.ToList();
@@ -328,7 +328,7 @@ public static class LibsResolver
             if (r.Groups is null || !r.Groups.TryGetValue(gname, out var g) || g.Rids is null
                 || !g.Rids.TryGetValue(rid, out var gr) || string.IsNullOrEmpty(gr.Url))
                 throw new LibsResolutionException(
-                    $"gruppo '{gname}' senza URL per il RID '{rid}' nell'indice (version {m.Version})");
+                    LibsResolverNative.MessageText(6, a: gname, b: rid, c: m.Version));
             done += await InstallFromArchiveAsync(gname, gr, r.Files, archived, rid, log, http, ct)
                         .ConfigureAwait(false);
         }
@@ -337,12 +337,12 @@ public static class LibsResolver
 
     private static string CachePath(string rid, string name)
         => LibsResolverNative.CachePath(rid, name)
-           ?? throw new InvalidOperationException($"Percorso cache libreria non calcolabile: {rid}/{name}");
+           ?? throw new InvalidOperationException(LibsResolverNative.MessageText(7, a: rid, b: name));
 
     private static void EnsureDir(string dir)
     {
         if (!FileSystemUtilsNative.MkdirP(dir))
-            throw new IOException($"Impossibile creare la directory: {dir}");
+            throw new IOException(LibsResolverNative.MessageText(8, a: dir));
     }
 
     /// <summary>Scarica UN file dal suo URL (modello per-file), verifica lo sha256 e lo mette in
@@ -351,24 +351,23 @@ public static class LibsResolver
         Action<string>? log, HttpClient http, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(f.Url))
-            throw new LibsResolutionException($"'{name}': URL assente nell'indice");
+            throw new LibsResolutionException(LibsResolverNative.MessageText(9, a: name));
         var dest = CachePath(rid, name);
         EnsureDir(FileSystemUtilsNative.PathDirName(dest));
         var tmp = dest + ".part";
         try
         {
-            log?.Invoke($"[libs] scarico {name} ({Fmt(f.Size)})");
+            log?.Invoke(LibsResolverNative.MessageText(22, a: name, b: Fmt(f.Size)));
             await ArchiveFetcher.DownloadAsync(http, f.Url, tmp, null, ct).ConfigureAwait(false);
             if (LibsResolverNative.FileStatus(tmp, f.Sha256) != 0)
             {
                 FileSystemUtilsNative.DeleteFile(tmp);
-                throw new LibsResolutionException(
-                    $"sha256 di '{name}' NON valido dopo il download (asset appena ripubblicato? la CDN può servire byte vecchi: riprova tra 1-2 minuti)");
+                throw new LibsResolutionException(LibsResolverNative.MessageText(10, a: name));
             }
             if (FileSystemUtilsNative.MoveFile(tmp, dest) != 0)
-                throw new IOException($"Impossibile spostare '{tmp}' in '{dest}'");
+                throw new IOException(LibsResolverNative.MessageText(11, a: tmp, b: dest));
             EnsureLinkerAlias(dest);
-            log?.Invoke($"[libs]   ✓ {name}");
+            log?.Invoke(LibsResolverNative.MessageText(23, a: name));
             return 1;
         }
         catch
@@ -390,7 +389,7 @@ public static class LibsResolver
             if (LibsResolverNative.FileStatus(path, f.Sha256) == 0) return path;
             await EnsureAsync([fileName], rid, log, http, ct).ConfigureAwait(false);
             if (LibsResolverNative.FileStatus(path, f.Sha256) == 0) return path;
-            throw new LibsResolutionException($"'{fileName}' non è stato installato correttamente in {path}");
+            throw new LibsResolutionException(LibsResolverNative.MessageText(12, a: fileName, b: path));
         }
 
         // non indicizzato: importo dal checkout legacy (una volta), mai silenziosamente assente
@@ -399,16 +398,15 @@ public static class LibsResolver
         var legacy = LibsResolverNative.ImportLegacy(rid, fileName, path, FileSystemUtils.CoreAppPath());
         if (legacy.Status == 1)
         {
-            log?.Invoke($"[libs] '{fileName}' importato dal checkout: {legacy.Source}");
+            log?.Invoke(LibsResolverNative.MessageText(24, a: fileName, b: legacy.Source));
             return path;
         }
         if (legacy.Status == 2)
-            throw new IOException($"Impossibile copiare '{legacy.Source}' in '{path}'");
+            throw new IOException(LibsResolverNative.MessageText(13, a: legacy.Source, b: path));
         if (legacy.Status < 0)
-            throw new LibsResolutionException($"Import legacy fallito per '{fileName}'.");
+            throw new LibsResolutionException(LibsResolverNative.MessageText(14, a: fileName));
         throw new LibsResolutionException(
-            $"'{fileName}' non è nell'indice delle librerie (version {m.Version}) e non esiste in: " +
-            legacy.Tried + ". Aggiungerlo a un gruppo con tools/libs_publish_gh.sh.");
+            LibsResolverNative.MessageText(15, a: fileName, b: m.Version, c: legacy.Tried));
     }
 
     /// <summary>Scarica (una volta) il bundle e ne estrae SOLO i file richiesti, verificando lo sha.</summary>
@@ -417,7 +415,7 @@ public static class LibsResolver
         HttpClient http, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(gr.Url))
-            throw new LibsResolutionException($"gruppo '{group}': URL mancante per il RID '{rid}'");
+            throw new LibsResolutionException(LibsResolverNative.MessageText(16, a: group, b: rid));
 
         var downloads = LibsResolverNative.DownloadsDir();
         EnsureDir(downloads);
@@ -432,27 +430,27 @@ public static class LibsResolver
             var attempts = string.IsNullOrEmpty(gr.Sha256) ? 1 : 3;
             for (var attempt = 1; attempt <= attempts; attempt++)
             {
-                log?.Invoke($"[libs] scarico il gruppo '{group}' ({Fmt(gr.Size)}) — {gr.Url}" +
-                            (attempt > 1 ? $"  (tentativo {attempt}/{attempts})" : ""));
+                log?.Invoke(attempt > 1
+                    ? LibsResolverNative.MessageText(26, attempt, attempts, group, Fmt(gr.Size), gr.Url)
+                    : LibsResolverNative.MessageText(25, 0, 0, group, Fmt(gr.Size), gr.Url));
                 var lastPct = -1;
                 await ArchiveFetcher.DownloadAsync(http, gr.Url, archive, (done, total) =>
                 {
                     if (total <= 0) return;
                     var pct = (int)(done * 100 / total);
-                    if (pct >= lastPct + 20) { lastPct = pct; log?.Invoke($"[libs]   {pct}% ({Fmt(done)}/{Fmt(total)})"); }
+                    if (pct >= lastPct + 20) { lastPct = pct; log?.Invoke(LibsResolverNative.MessageText(27, pct, 0, Fmt(done), Fmt(total))); }
                 }, ct).ConfigureAwait(false);
                 if (string.IsNullOrEmpty(gr.Sha256) || LibsResolverNative.FileStatus(archive, gr.Sha256) == 0)
                     break;
                 if (attempt == attempts)
-                    throw new LibsResolutionException(
-                        $"sha256 dell'archivio '{FileSystemUtilsNative.PathFileName(archive)}' NON valido dopo {attempts} tentativi " +
-                        "(asset appena ripubblicato? la CDN può servire i byte vecchi: riprova tra 1-2 minuti)");
-                log?.Invoke($"[libs]   sha non corrispondente (CDN in aggiornamento) — riprovo tra 5s…");
+                    throw new LibsResolutionException(LibsResolverNative.MessageText(17, attempts, 0,
+                        FileSystemUtilsNative.PathFileName(archive)));
+                log?.Invoke(LibsResolverNative.MessageText(28));
                 FileSystemUtilsNative.DeleteFile(archive);
                 await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
             }
         }
-        else log?.Invoke($"[libs] archivio '{group}' già scaricato e verificato: {archive}");
+        else log?.Invoke(LibsResolverNative.MessageText(29, a: group, b: archive));
 
         var dir = CacheDir(rid);
         EnsureDir(dir);
@@ -464,18 +462,19 @@ public static class LibsResolver
             EnsureDir(FileSystemUtilsNative.PathDirName(dest));
             var tmp = dest + ".part";
             if (LibsResolverNative.ExtractEntry(archive, name, gr.ExtractRoot ?? "", tmp) == 0)
-                throw new LibsResolutionException(
-                    $"'{name}' non è dentro il bundle '{group}' ({FileSystemUtilsNative.PathFileName(archive)}) — indice e asset divergono");
+                throw new LibsResolutionException(LibsResolverNative.MessageText(18,
+                    a: name, b: group, c: FileSystemUtilsNative.PathFileName(archive)));
             if (files.TryGetValue(name, out var f) && LibsResolverNative.FileStatus(tmp, f.Sha256) != 0)
             {
                 FileSystemUtilsNative.DeleteFile(tmp);
-                throw new LibsResolutionException($"sha256 di '{name}' NON valido dopo l'estrazione (bundle '{group}')");
+                throw new LibsResolutionException(LibsResolverNative.MessageText(19, a: name, b: group));
             }
             if (FileSystemUtilsNative.MoveFile(tmp, dest) != 0)
-                throw new IOException($"Impossibile spostare '{tmp}' in '{dest}'");
+                throw new IOException(LibsResolverNative.MessageText(11, a: tmp, b: dest));
             EnsureLinkerAlias(dest);
             installed++;
-            log?.Invoke($"[libs]   ✓ {name} ({Fmt(files.TryGetValue(name, out var z) ? z.Size : 0)})");
+            log?.Invoke(LibsResolverNative.MessageText(30, a: name,
+                b: Fmt(files.TryGetValue(name, out var z) ? z.Size : 0)));
         }
 
         // l'archivio non serve più: la cache tiene i FILE (verificati), non i bundle
