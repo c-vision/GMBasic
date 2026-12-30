@@ -26,6 +26,7 @@ public static class GmbBoot
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate IntPtr RidFn();
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int BufFn(byte[] buf, nuint cap);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int NameFn([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int NameIntFn([MarshalAs(UnmanagedType.LPUTF8Str)] string? name);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int NameBufFn([MarshalAs(UnmanagedType.LPUTF8Str)] string name, byte[] buf, nuint cap);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int ScopeFn(int scope);
 
@@ -35,6 +36,7 @@ public static class GmbBoot
     private static NameBufFn? _libPath;
     private static NameBufFn? _libPathAny;
     private static NameFn? _libOpen;
+    private static NameIntFn? _is3d;
     private static NameBufFn? _component;
     private static ScopeFn? _bootstrap;
 
@@ -81,6 +83,7 @@ public static class GmbBoot
             _libPath = Get<NameBufFn>("gmb_lib_path");
             _libPathAny = Get<NameBufFn>("gmb_lib_path_any");
             _libOpen = Get<NameFn>("gmb_lib_open");
+            _is3d = Get<NameIntFn>("gmb_is_3d");
             _component = Get<NameBufFn>("gmb_component");
             _bootstrap = Get<ScopeFn>("gmb_bootstrap");
             return true;
@@ -258,15 +261,6 @@ public static class GmbBoot
         }
     }
 
-    /// <summary>True per la dylib del motore 3D: `gmb_3d`, `libgmb_3d` o un path che finisce lì.</summary>
-    private static bool Is3D(string? name)
-    {
-        if (string.IsNullOrEmpty(name)) return false;
-        var file = Path.GetFileNameWithoutExtension(name);
-        return file.Equals("gmb_3d", StringComparison.OrdinalIgnoreCase)
-            || file.Equals("libgmb_3d", StringComparison.OrdinalIgnoreCase);
-    }
-
     /// <summary>DIPENDENZA DICHIARATA di `libgmb_3d`, prima di caricarla da qualunque ingresso
     /// (`DllImport`, <c>FfiService</c>): la dylib 3D importa dal processo i simboli del runtime
     /// (`gmb_cur`, `gmb_c99gpm_*`, `gmb_gfx_present_argb_at`, …) e senza `libgmb_runtime_core`
@@ -278,7 +272,7 @@ public static class GmbBoot
     /// immagine, quindi chiamarla a ogni ingresso non costa nulla.</summary>
     public static void Ensure3DRuntime(string? name)
     {
-        if (!Is3D(name)) return;
+        if (string.IsNullOrEmpty(name) || !EnsureLoaded() || _is3d is null || _is3d(name) == 0) return;
         ResolveDllImport("gmb_runtime_core");
     }
 

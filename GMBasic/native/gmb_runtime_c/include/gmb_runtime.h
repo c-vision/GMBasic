@@ -3257,6 +3257,8 @@ int  gmb_cache(char* out, size_t cap);
 int  gmb_lib_path(const char* name, char* out, size_t cap);
 int  gmb_lib_path_any(const char* name, char* out, size_t cap);   /* nome P/Invoke → file */
 int  gmb_lib_open(const char* name);
+/* 1 se il nome/path indica la dylib del motore 3D (gmb_3d / libgmb_3d, case-insensitive). */
+int  gmb_is_3d(const char* name);
 int  gmb_component(const char* name, char* out, size_t cap);
 int  gmb_bootstrap(int scope);
 /* Bootstrap di un RID ESPLICITO (primo uso con ambito "all": RID diversi dall'host). */

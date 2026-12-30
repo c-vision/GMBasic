@@ -283,7 +283,12 @@ void gmb_kbd_abi_free_split(unsigned short* keys, unsigned short* lines, size_t*
 
 char* gmb_line_edit_abi_error_text(int kind)
 {
-    const char* s = (kind == 1) ? "LineEditor: allocazione C fallita." : "";
+    const char* s = NULL;
+    switch (kind) {
+        case 1: s = "LineEditor: allocazione C fallita."; break;
+        case 2: s = "KeyboardService has been stopped."; break;
+        default: s = ""; break;
+    }
     size_t n = strlen(s) + 1;
     char* out = (char*)malloc(n);
     if (out) memcpy(out, s, n);

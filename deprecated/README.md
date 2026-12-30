@@ -3694,3 +3694,13 @@ stringhe managed dei wrapper (helper in runtime_core/screen, senza rebuild gmb_g
 Originali già in `deprecated/`. Verifica: test mirati `TuiPrimitives`/`TuiWindowManager`/
 `ConsoleRenderer` 46/46; dylib `libgmb_runtime_core` e `libgmb_screen` aggiornate; build
 standard verdi.
+
+## commonlib/ — policy nome 3D GmbBoot (`gmb_is_3d`) e stato KeyboardService nel runtime C
+
+`gmb_is_3d` in `gmb_boot.c` (basename senza estensione, case-insensitive,
+`gmb_3d`/`libgmb_3d`) dichiarato in `gmb_runtime.h`; `GmbBoot` carica il delegate dalla boot
+lib e `Ensure3DRuntime` non duplica più `Is3D` (rimosso il metodo managed). In
+`gmb_line_edit_abi.c` kind 2 `KeyboardService has been stopped.` e
+`ConsoleKeyboardService` usa `LineEditorNative.ErrorText(2)`. Originali già in
+`deprecated/commonlib/GmbBoot.cs` e `ConsoleKeyboardService.cs`. Verifica: test mirati 21/21;
+dylib `libgmb_boot` e `libgmb_runtime_core` aggiornate; build standard verdi.

@@ -170,7 +170,7 @@ namespace CommonLib.Keyboard;
             }
             catch (ChannelClosedException ex)
             {
-                throw new OperationCanceledException("KeyboardService has been stopped.", ex, linkedCts.Token);
+                throw new OperationCanceledException(LineEditorNative.ErrorText(2), ex, linkedCts.Token);
             }
         }
 

@@ -223,6 +223,34 @@ int gmb_lib_path_any(const char* name, char* out, size_t cap)
 }
 
 /* ── open: path + download on-demand + dlopen ───────────────────────────────────────────── */
+static int gmb_boot_eq_ci(const char* a, const char* b)
+{
+    while (*a && *b) {
+        unsigned char ca = (unsigned char)*a, cb = (unsigned char)*b;
+        if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca + 32);
+        if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb + 32);
+        if (ca != cb) return 0;
+        a++; b++;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
+int gmb_is_3d(const char* name)
+{
+    if (!name || !*name) return 0;
+    const char* base = name;
+    for (const char* p = name; *p; p++)
+        if (*p == '/' || *p == '\\') base = p + 1;
+    size_t len = strlen(base);
+    const char* dot = strrchr(base, '.');
+    size_t stem = dot ? (size_t)(dot - base) : len;
+    char buf[64];
+    if (stem >= sizeof(buf)) return 0;
+    memcpy(buf, base, stem);
+    buf[stem] = '\0';
+    return gmb_boot_eq_ci(buf, "gmb_3d") || gmb_boot_eq_ci(buf, "libgmb_3d");
+}
+
 int gmb_lib_open(const char* name)
 {
     char path[2600];
