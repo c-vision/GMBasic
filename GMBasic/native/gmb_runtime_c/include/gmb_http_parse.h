@@ -95,6 +95,9 @@ int  gmb_http_extract_set_cookies(const char* raw, char*** vals_out, int* n_out)
 void gmb_http_strings_free(char** vals, int n);
 /* Messaggio errore HTTP (heap, gmb_http_free): kind 1 = "<a> (<b>)" se b non vuoto, altrimenti a. */
 char* gmb_http_error_text(int kind, const char* a, const char* b);
+/* Messaggi errore ABI HTTP/BSP core (heap, gmb_http_abi_error_free): kind 1..7. */
+char* gmb_http_abi_error_text(int kind);
+void  gmb_http_abi_error_free(void* p);
 
 #ifdef __cplusplus
 }

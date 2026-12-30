@@ -5,6 +5,7 @@
 #include "gmb_color_palette.h"
 #include "gmb_screen_config.h"
 #include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -146,3 +147,28 @@ void gmb_color_palette_flatten_rows(const unsigned char* const* rows, const int*
         if (len > 2) out[off + 2] = c[2];
     }
 }
+
+char* gmb_color_palette_error_text(int kind, const char* name)
+{
+    if (kind == 2 || kind == 3) {
+        const char* pn = name ? name : "";
+        const char* fmt = kind == 2 ? "Registrazione palette fallita: '%s'"
+                                    : "Nessuna palette con nome '%s' è stata trovata nel registro.";
+        size_t cap = strlen(fmt) + strlen(pn) + 8;
+        char* out = (char*)malloc(cap);
+        if (out) snprintf(out, cap, fmt, pn);
+        return out;
+    }
+    const char* s = NULL;
+    switch (kind) {
+        case 1: s = "Il nome della palette non può essere vuoto."; break;
+        case 4: s = "PaletteConverter: risoluzione palette C fallita."; break;
+        default: s = ""; break;
+    }
+    size_t n = strlen(s) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, s, n);
+    return out;
+}
+
+void gmb_color_palette_error_free(void* p) { free(p); }

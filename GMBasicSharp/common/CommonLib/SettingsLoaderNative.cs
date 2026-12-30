@@ -63,6 +63,10 @@ internal static class SettingsLoaderNative
 
     [DllImport(Lib, EntryPoint = "gmb_settingsabi_free", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Free(IntPtr p);
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_error_text(int kind);
+
+    internal static string ErrorText(int kind) => Take(p_error_text(kind)) ?? string.Empty;
 
     private static string? Take(IntPtr p)
     {
@@ -122,7 +126,7 @@ internal static class SettingsLoaderNative
         if (p_compiler_apply(baseCc, baseCflags, baseLdflags, baseDefines, baseSearch, hasOverride,
                 overCc, overCflags, overLdflags, overDefines, overSearch,
                 out var cc, out var cf, out var lf, out var df, out var sf) != 0)
-            throw new InvalidOperationException("CompilerSettings.Apply: merge C fallito.");
+            throw new InvalidOperationException(ErrorText(1));
         try
         {
             static string Take(IntPtr p) => p == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(p) ?? "";

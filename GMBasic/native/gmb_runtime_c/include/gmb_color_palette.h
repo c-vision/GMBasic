@@ -21,6 +21,10 @@ int gmb_color_palette_get(const char* name, unsigned char* out, int cap_colors);
  * riga null/vuota → nero (0,0,0), canali mancanti → 0. */
 void gmb_color_palette_flatten_rows(const unsigned char* const* rows, const int* lens,
                                     int count, unsigned char* out);
+/* Messaggi errore palette (heap, gmb_color_palette_error_free):
+ * kind 1 vuoto, 2 registrazione fallita (name), 3 palette non trovata (name), 4 resolve fallita. */
+char* gmb_color_palette_error_text(int kind, const char* name);
+void  gmb_color_palette_error_free(void* p);
 
 #ifdef __cplusplus
 }

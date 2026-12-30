@@ -48,6 +48,8 @@ int   gmb_arr_minmax_index(void* ctx, int n, int want_max, gmb_arr_compare_pair_
  * 0 valore, 1 min, 2 max, -2 se min > max, -1 argomenti invalidi. */
 int   gmb_arr_clamp_index(void* ctx, gmb_arr_compare_pair_fn cmp);
 void  gmb_arr_free(void* p);
+char* gmb_arr_error_text(int kind);
+void  gmb_arr_error_free(void* p);
 
 #ifdef __cplusplus
 }

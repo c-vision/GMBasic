@@ -153,7 +153,7 @@ public sealed class CookieJar : IDisposable
     {
         _handle = HttpJarNative.New();
         if (_handle == IntPtr.Zero)
-            throw new InvalidOperationException("CookieJar: allocazione del jar C fallita.");
+            throw new InvalidOperationException(HttpProtocolNative.AbiErrorText(5));
     }
 
     ~CookieJar() => Release();

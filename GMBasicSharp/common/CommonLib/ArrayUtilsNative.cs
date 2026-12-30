@@ -67,6 +67,18 @@ internal static class ArrayUtilsNative
     private static extern int ClampIndexNative(IntPtr ctx, ComparePairCb cmp);
     [DllImport(Lib, EntryPoint = "gmb_arr_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void Free(IntPtr p);
+    [DllImport(Lib, EntryPoint = "gmb_arr_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_error_text(int kind);
+    [DllImport(Lib, EntryPoint = "gmb_arr_error_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_error_free(IntPtr p);
+
+    internal static string ErrorText(int kind)
+    {
+        var p = p_error_text(kind);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { p_error_free(p); }
+    }
 
     private sealed class SwapState { public Array Array = null!; }
     private sealed class CmpState { public Array Array = null!; public object? Value; }
@@ -283,7 +295,7 @@ internal static class ArrayUtilsNative
         var st = new ZipState { Arrays = arrays ?? Array.Empty<Array>() };
         var rc = -1;
         WithCtx(st, ctx => rc = ZipNative(ctx, arrays?.Length ?? 0, ArrLenFn, ZipBeginAllFn, ZipBeginRowFn, ZipSetCellFn, ZipEndRowFn));
-        if (rc < 0) throw new ArgumentException("Devi fornire almeno un array a Zip.");
+        if (rc < 0) throw new ArgumentException(ErrorText(1));
         return st.Result ?? new object?[0];
     }
 }

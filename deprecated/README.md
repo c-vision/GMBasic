@@ -3663,3 +3663,14 @@ rimuovono stringhe/interpolazioni managed. Originali già in `deprecated/commonl
 più `HypothesisNative.cs` e `SignalFiltersNative.cs` (da HEAD). Verifica: test mirati
 Numerics/SciPy Integrate+FFT+Signal 64/64 verdi (assert messaggi); dylib
 `gmb_analysis_flat`, `gmb_stats_flat`, `gmb_filter_flat` aggiornate; build standard verdi.
+
+## commonlib/ — messaggi errore wrapper core (LineEditor/TUI/HTTP-BSP/Palette/Settings/ArrayUtils) nel runtime C
+
+Helper con free C in `gmb_line_edit_abi.c`, `gmb_screen_buffer.c`, `gmb_http_parse.c`,
+`gmb_color_palette.c`, `gmb_settings_abi.c`, `gmb_arrayutils_abi.c`;
+`LineEditorNative`, `TuiPrimitivesNative`, `HttpProtocolNative`, `PaletteNative`,
+`SettingsLoaderNative`, `ArrayUtilsNative` espongono `ErrorText`; `LineEditor.cs`,
+`TuiClipperState.cs`, `BspSessionManager.cs`, `BspCompiler.cs`, `HttpOptions.cs`,
+`RequestParser.cs`, `PaletteManager.cs` rimuovono stringhe/interpolazioni managed.
+Originali già in `deprecated/`. Verifica: test mirati 54/54 (assert messaggi); dylib
+`libgmb_runtime_core` e `libgmb_screen` aggiornate; build standard verdi.

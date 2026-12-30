@@ -147,4 +147,17 @@ internal static class HttpProtocolNative
         try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
         finally { WireFree(p); }
     }
+
+    [DllImport(Lib, EntryPoint = "gmb_http_abi_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_abi_error_text(int kind);
+    [DllImport(Lib, EntryPoint = "gmb_http_abi_error_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_abi_error_free(IntPtr p);
+
+    internal static string AbiErrorText(int kind)
+    {
+        var p = p_abi_error_text(kind);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { p_abi_error_free(p); }
+    }
 }

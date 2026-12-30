@@ -107,7 +107,7 @@ public sealed class TuiClipperState
         Buffer = new ScreenBuffer(width, height);
         _msg = TuiPrimitivesNative.ClipMsgNew();
         if (_msg == IntPtr.Zero)
-            throw new InvalidOperationException("TuiClipperState: allocazione stato message C fallita.");
+            throw new InvalidOperationException(TuiPrimitivesNative.ErrorText(1));
     }
 
     ~TuiClipperState()

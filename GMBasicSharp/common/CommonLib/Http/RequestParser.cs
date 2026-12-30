@@ -36,7 +36,7 @@ public sealed class HttpRequestParser : IDisposable
     {
         _handle = HttpProtocolNative.ParserNew();
         if (_handle == IntPtr.Zero)
-            throw new InvalidOperationException("HTTP parser: allocazione del parser C fallita");
+            throw new InvalidOperationException(HttpProtocolNative.AbiErrorText(6));
     }
 
     ~HttpRequestParser() => Dispose(false);
@@ -57,7 +57,7 @@ public sealed class HttpRequestParser : IDisposable
         if (_handle == IntPtr.Zero) return false;
         var lenLong = buffer.Length;
         if (lenLong <= 0) return State == ParsingState.Complete;
-        if (lenLong > int.MaxValue) throw new InvalidOperationException("HTTP parser: buffer troppo grande");
+        if (lenLong > int.MaxValue) throw new InvalidOperationException(HttpProtocolNative.AbiErrorText(7));
         var len = (int)lenLong;
         var data = new byte[len];
         buffer.CopyTo(data);

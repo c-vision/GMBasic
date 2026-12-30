@@ -13,6 +13,8 @@ extern "C" {
 
 void* gmb_line_edit_abi_new(void);
 void  gmb_line_edit_abi_free(void* h);
+char* gmb_line_edit_abi_error_text(int kind);
+void  gmb_line_edit_abi_error_free(void* p);
 char* gmb_line_edit_abi_text(void* h);
 void  gmb_line_edit_abi_free_str(char* s);
 int   gmb_line_edit_abi_cursor(void* h);

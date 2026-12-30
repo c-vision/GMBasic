@@ -47,7 +47,7 @@ public sealed class BspSessionManager : IDisposable
             timeout.HasValue ? (long)timeout.Value.TotalMilliseconds : 0,
             timeout.HasValue ? 1 : 0);
         if (_store == IntPtr.Zero)
-            throw new InvalidOperationException("Session store: allocazione C fallita");
+            throw new InvalidOperationException(HttpProtocolNative.AbiErrorText(1));
         _cleanupTimer = new Timer(CleanupExpired, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
         if (_persistence != null)
         {
@@ -131,7 +131,7 @@ public sealed class BspSessionManager : IDisposable
         var idBuf = new byte[33];
         var cookieBuf = new byte[128];
         if (SessionStoreNative.Create(h, idBuf, cookieBuf) == 0)
-            throw new InvalidOperationException("Session store: creazione sessione C fallita");
+            throw new InvalidOperationException(HttpProtocolNative.AbiErrorText(2));
         var id = DecodeCString(idBuf, 33);
         var cookie = DecodeCString(cookieBuf, 128);
         _sessions[id] = new SessionEntry(new JsonObject());
@@ -163,7 +163,7 @@ public sealed class BspSessionManager : IDisposable
         var idBuf = new byte[33];
         var cookieBuf = new byte[128];
         if (SessionStoreNative.GetOrCreate(h, cookieHeader, idBuf, cookieBuf, out var created) == 0)
-            throw new InvalidOperationException("Session store: get_or_create C fallito");
+            throw new InvalidOperationException(HttpProtocolNative.AbiErrorText(3));
         var id = DecodeCString(idBuf, 33);
         if (created != 0)
             _sessions[id] = new SessionEntry(new JsonObject());

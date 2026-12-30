@@ -46,7 +46,8 @@ public class PaletteManagerCBackedTests
         Assert.Equal(16, console!.Length);
         Assert.False(PaletteManager.TryGetPalette("NoSuchPalette", out var missing));
         Assert.Null(missing);
-        Assert.Throws<KeyNotFoundException>(() => PaletteManager.GetPalette("NoSuchPalette"));
+        var missingErr = Assert.Throws<KeyNotFoundException>(() => PaletteManager.GetPalette("NoSuchPalette"));
+        Assert.Equal("Nessuna palette con nome 'NoSuchPalette' è stata trovata nel registro.", missingErr.Message);
 
         byte[][] custom = [[1, 2, 3], [4, 5, 6]];
         PaletteManager.RegisterPalette("MyPal", custom);
@@ -70,7 +71,8 @@ public class PaletteManagerCBackedTests
         Assert.Single(overwritten);
         Assert.Equal(new byte[] { 9, 8, 7 }, overwritten[0]);
         Assert.Throws<ArgumentNullException>(() => PaletteManager.RegisterPalette(null!, custom));
-        Assert.Throws<ArgumentException>(() => PaletteManager.RegisterPalette("   ", custom));
+        var emptyName = Assert.Throws<ArgumentException>(() => PaletteManager.RegisterPalette("   ", custom));
+        Assert.StartsWith("Il nome della palette non può essere vuoto.", emptyName.Message);
         Assert.Throws<ArgumentNullException>(() => PaletteManager.RegisterPalette("X", null!));
         Assert.Throws<ArgumentNullException>(() => PaletteManager.GetPalette(null!));
         Assert.Throws<KeyNotFoundException>(() => PaletteManager.GetPalette("   "));

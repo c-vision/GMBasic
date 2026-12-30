@@ -205,6 +205,8 @@ void gmb_screen_prompt_message(gmb_screen_buffer_t* b, int has_message_row, int 
 typedef struct gmb_clipmsg gmb_clipmsg_t;
 gmb_clipmsg_t* gmb_clipmsg_new(void);
 void gmb_clipmsg_free(gmb_clipmsg_t* m);
+char* gmb_clipmsg_error_text(int kind);
+void  gmb_clipmsg_error_free(void* p);
 void gmb_clipmsg_set_row(gmb_clipmsg_t* m, int row);
 int  gmb_clipmsg_has_row(const gmb_clipmsg_t* m);
 int  gmb_clipmsg_row(const gmb_clipmsg_t* m);

@@ -109,4 +109,16 @@ internal static class TuiPrimitivesNative
     [DllImport(Lib, EntryPoint = "gmb_clipmsg_prompt", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int ClipMsgPrompt(IntPtr m, IntPtr buffer, int row, int col,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? text);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_error_text(int kind);
+    [DllImport(Lib, EntryPoint = "gmb_clipmsg_error_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_error_free(IntPtr p);
+
+    internal static string ErrorText(int kind)
+    {
+        var p = p_error_text(kind);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { p_error_free(p); }
+    }
 }

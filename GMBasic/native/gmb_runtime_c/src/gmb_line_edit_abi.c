@@ -280,3 +280,14 @@ void gmb_kbd_abi_free_split(unsigned short* keys, unsigned short* lines, size_t*
     free(lines);
     free(line_lens);
 }
+
+char* gmb_line_edit_abi_error_text(int kind)
+{
+    const char* s = (kind == 1) ? "LineEditor: allocazione C fallita." : "";
+    size_t n = strlen(s) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, s, n);
+    return out;
+}
+
+void gmb_line_edit_abi_error_free(void* p) { free(p); }

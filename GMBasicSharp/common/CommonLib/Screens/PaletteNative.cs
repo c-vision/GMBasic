@@ -39,6 +39,19 @@ internal static class PaletteNative
     private static extern void FlattenRowsRaw([In] IntPtr[]? rows, [In] int[]? lens, int count,
         [Out] byte[] outFlat);
 
+    [DllImport(Lib, EntryPoint = "gmb_color_palette_error_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_error_text(int kind, [MarshalAs(UnmanagedType.LPUTF8Str)] string? name);
+    [DllImport(Lib, EntryPoint = "gmb_color_palette_error_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_error_free(IntPtr p);
+
+    internal static string ErrorText(int kind, string? name = null)
+    {
+        var p = p_error_text(kind, name);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { p_error_free(p); }
+    }
+
     internal static byte[] FlattenRows(byte[][]? rows)
     {
         var count = rows?.Length ?? 0;

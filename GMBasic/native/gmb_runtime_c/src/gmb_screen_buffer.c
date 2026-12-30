@@ -637,6 +637,17 @@ int gmb_clipmsg_prompt(gmb_clipmsg_t* m, gmb_screen_buffer_t* b, int row, int co
     return 1;
 }
 
+char* gmb_clipmsg_error_text(int kind)
+{
+    const char* s = (kind == 1) ? "TuiClipperState: allocazione stato message C fallita." : "";
+    size_t n = strlen(s) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, s, n);
+    return out;
+}
+
+void gmb_clipmsg_error_free(void* p) { free(p); }
+
 /* ============================================================================
  * GridLayout — suddivisione rettangolare (specchio GridLayout.cs, puro).
  * ============================================================================ */

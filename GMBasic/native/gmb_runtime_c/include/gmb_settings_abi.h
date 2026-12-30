@@ -90,6 +90,8 @@ int gmb_settingsabi_compiler_apply(const char* base_cc,
  * ritorna JSON heap (liberare con gmb_settingsabi_free) o NULL se mancano entrambi i file. */
 char* gmb_settingsabi_build_runtime_settings(const char* system_path, const char* app_path);
 void  gmb_settingsabi_free(void* p);
+/* Messaggi errore ABI settings (heap, gmb_settingsabi_free): kind 1 merge fallito. */
+char* gmb_settingsabi_error_text(int kind);
 
 /* Bundle ProgramBundle: copia i config dichiarati (`providers.json` + app `config`) e le
  * voci skills/plugins dichiarate dall'app (copiando l'albero dalla cartella sorgente).

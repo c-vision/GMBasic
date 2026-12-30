@@ -197,3 +197,14 @@ int gmb_arr_clamp_index(void* ctx, gmb_arr_compare_pair_fn cmp)
 }
 
 void gmb_arr_free(void* p) { free(p); }
+
+char* gmb_arr_error_text(int kind)
+{
+    const char* s = (kind == 1) ? "Devi fornire almeno un array a Zip." : "";
+    size_t n = strlen(s) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, s, n);
+    return out;
+}
+
+void gmb_arr_error_free(void* p) { free(p); }

@@ -968,3 +968,24 @@ char* gmb_http_error_text(int kind, const char* a, const char* b)
     if (out) memcpy(out, pa, n);
     return out;
 }
+
+char* gmb_http_abi_error_text(int kind)
+{
+    const char* s = NULL;
+    switch (kind) {
+        case 1: s = "Session store: allocazione C fallita"; break;
+        case 2: s = "Session store: creazione sessione C fallita"; break;
+        case 3: s = "Session store: get_or_create C fallito"; break;
+        case 4: s = "BSP: compilazione fallita"; break;
+        case 5: s = "CookieJar: allocazione del jar C fallita."; break;
+        case 6: s = "HTTP parser: allocazione del parser C fallita"; break;
+        case 7: s = "HTTP parser: buffer troppo grande"; break;
+        default: s = ""; break;
+    }
+    size_t n = strlen(s) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, s, n);
+    return out;
+}
+
+void gmb_http_abi_error_free(void* p) { free(p); }

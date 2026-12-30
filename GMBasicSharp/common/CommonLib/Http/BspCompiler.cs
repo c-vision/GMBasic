@@ -17,7 +17,7 @@ public static class BspCompiler
     {
         var rc = BspNative.CompilePage(bspSource ?? "", pagePath ?? "", emitPreamble ? 1 : 0, out var ptr);
         if (rc != 0 || ptr == IntPtr.Zero)
-            throw new InvalidOperationException("BSP: compilazione fallita");
+            throw new InvalidOperationException(HttpProtocolNative.AbiErrorText(4));
         try { return Marshal.PtrToStringUTF8(ptr) ?? string.Empty; }
         finally { HttpProtocolNative.WireFree(ptr); }
     }

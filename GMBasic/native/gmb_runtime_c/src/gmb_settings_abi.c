@@ -954,3 +954,12 @@ int gmb_settingsabi_distinct_list(const char* const* items, int count,
     *out_count = n;
     return 1;
 }
+
+char* gmb_settingsabi_error_text(int kind)
+{
+    const char* s = (kind == 1) ? "CompilerSettings.Apply: merge C fallito." : "";
+    size_t n = strlen(s) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, s, n);
+    return out;
+}

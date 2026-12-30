@@ -20,9 +20,9 @@ public static class PaletteManager
                     data?.Length ?? 0, data is not null ? 1 : 0))
         {
             case 1: throw new ArgumentNullException(nameof(name));
-            case 2: throw new ArgumentException("Il nome della palette non può essere vuoto.", nameof(name));
+            case 2: throw new ArgumentException(PaletteNative.ErrorText(1), nameof(name));
             case 3: throw new ArgumentNullException(nameof(data));
-            case 4: throw new InvalidOperationException($"Registrazione palette fallita: '{name}'");
+            case 4: throw new InvalidOperationException(PaletteNative.ErrorText(2, name));
         }
     }
 
@@ -31,7 +31,7 @@ public static class PaletteManager
     {
         if (PaletteNative.NameStatus(name) == 1) throw new ArgumentNullException(nameof(name));
         if (TryRead(name, out var palette)) return palette!;
-        throw new KeyNotFoundException($"Nessuna palette con nome '{name}' è stata trovata nel registro.");
+        throw new KeyNotFoundException(PaletteNative.ErrorText(3, name));
     }
 
     /// <summary>Tentativo di recupero palette senza eccezioni.</summary>
@@ -67,7 +67,7 @@ public sealed class PaletteConverter : JsonConverter<byte[][]>
     {
         status = CommonLib.SettingsLoaderNative.ResolvePalette(paletteName, 0, null, 0,
             out var ptr, out var count);
-        if (status < 0) throw new InvalidOperationException("PaletteConverter: risoluzione palette C fallita.");
+        if (status < 0) throw new InvalidOperationException(PaletteNative.ErrorText(4));
         try
         {
             if (ptr == IntPtr.Zero || count <= 0) return [];
