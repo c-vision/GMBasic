@@ -142,6 +142,10 @@ gmb_read_field_t* gmb_read_add_textfield_typed(gmb_read_ctx_t* ctx, int row, int
             /* Campo della riga filtro del TBrowse: testo normale, INVIO conferma
              * subito il READ (applica i filtri) invece di passare al campo dopo. */
             f->kind = 11;
+        } else if (type_is(type, "button")) {
+            /* Pulsante TUI: etichetta in initial (es. SALVA/ANNULLA); click o
+             * INVIO/SPAZIO lo attiva e conferma il READ (valore "1"). */
+            f->kind = 12;
         }
         f->ctrl = NULL; f->handle = -1;
     }
@@ -505,6 +509,21 @@ void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
         ctx->state = GMB_READ_CONFIRMED;
         return;
     }
+    /* Pulsante TUI (kind 12): INVIO/SPAZIO lo attiva e conferma il READ con
+     * valore "1"; TAB/SU/GIU' continuano la navigazione tra i campi. */
+    if (f && f->kind == 12) {
+        if (key == GMB_KEY_ESC) { ctx->state = GMB_READ_CANCELLED; return; }
+        if (key == GMB_KEY_ENTER || key == GMB_K_ENTER || key == ' ') {
+            snprintf(f->edit, sizeof(f->edit), "1");
+            f->edit_cur = 1;
+            f->visited = 1;
+            ctx->state = GMB_READ_CONFIRMED;
+            return;
+        }
+        if (key != GMB_KEY_TAB && key != GMB_KEY_UP && key != GMB_K_UP &&
+            key != GMB_KEY_DOWN && key != GMB_K_DOWN)
+            return;
+    }
     /* TBrowse TUI (ListBox a righe, kind 8): tasti funzione di testata.
      *   F3 / S / '/'  -> mostra/nascondi la riga filtro sotto l'header
      *   SPAZIO / F5 / O -> ordina per la colonna selezionata (asc/desc)
@@ -652,6 +671,7 @@ static void rt_field_show(const gmb_read_field_t* f, char* out, int cap)
     if (!f) { out[0] = 0; return; }
     if (f->kind == 4) snprintf(out, cap, "[%c] %s", f->num != 0.0 ? 'X' : ' ', f->caption);
     else if (f->kind == 2 || f->kind == 5) snprintf(out, cap, "< %s >", gmb_read_field_text((gmb_read_field_t*)f));
+    else if (f->kind == 12) snprintf(out, cap, "[ %s ]", gmb_read_field_text((gmb_read_field_t*)f));
     else snprintf(out, cap, "%s", gmb_read_field_text((gmb_read_field_t*)f));
 }
 static int g_tui_text_started = 0;
@@ -851,7 +871,7 @@ static void read_text_draw(gmb_read_ctx_t* ctx, int first)
         }
         if (off < 0) off = 0;
         if (off >= w) off = w - 1;
-        if (cr >= 0 && cr < rows && cc >= 0 && cc < cols) {
+        if (cf->kind != 12 && cr >= 0 && cr < rows && cc >= 0 && cc < cols) {
             char cseq[48];
             snprintf(cseq, sizeof(cseq), "\x1b[%d;%dH\x1b[?25h", cr + 1, cc + 1 + off);
             rt_append(b, &n, (int)sizeof(b), cseq);
@@ -889,6 +909,14 @@ static int read_text_mouse(gmb_read_ctx_t* ctx, int type, int x, int y, int butt
         int w = f->width > 0 ? f->width : 20;
         if (y == f->row && x >= f->col && x < f->col + w) {
             ctx->active = i;
+            if (f->kind == 12) {
+                /* Pulsante TUI: il click lo attiva e conferma il READ. */
+                snprintf(f->edit, sizeof(f->edit), "1");
+                f->edit_cur = 1;
+                f->visited = 1;
+                ctx->state = GMB_READ_CONFIRMED;
+                return 1;
+            }
             if (f->kind == 0 || f->kind == 3 || f->kind == 6 || f->kind == 7 || f->kind == 11) {
                 int cur = x - f->col;
                 int len = (int)strlen(f->edit);

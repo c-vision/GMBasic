@@ -243,6 +243,8 @@ SUB Main()
     DIM attivo AS INTEGER
     DIM newsletter AS INTEGER
     DIM nota AS STRING
+    DIM btnSalva AS STRING
+    DIM btnAnnulla AS STRING
 
     filtroCod = ""
     filtroNom = ""
@@ -576,7 +578,11 @@ SUB Main()
             @ 13, 4 SAY "Newsletter.........:"
             @ 13, 31 SAY "Iscritto newsletter"
             @ 14, 4 SAY "Note...............:"
-            @ 16, 4 SAY "TAB/SU/GIU'=campi   F10=SALVA record   ESC=annulla"
+            @ 16, 4 SAY "TAB/SU/GIU'=campi   [SALVA]/[ANNULLA]: clic o INVIO   ESC=annulla"
+            @ 18, 4 SAY "Azioni:"
+
+            btnSalva = "SALVA"
+            btnAnnulla = "ANNULLA"
 
             @ 5, 26 GET nome PICTURE "@!" SIZE 32
             @ 6, 26 GET codice TYPE "masked" PICTURE "AA-9999/99" SIZE 14
@@ -588,9 +594,11 @@ SUB Main()
             @ 12, 26 GET attivo TYPE "CheckBox" SIZE 3
             @ 13, 26 GET newsletter TYPE "CheckBox" SIZE 3
             @ 14, 26 GET nota TYPE "Memo" SIZE 48
+            @ 18, 14 GET btnSalva TYPE "Button" SIZE 9
+            @ 18, 25 GET btnAnnulla TYPE "Button" SIZE 11
             READ
 
-            IF gmb_read_last_state() = 2 THEN
+            IF gmb_read_last_state() = 2 OR TRIM(btnAnnulla) = "1" THEN
                 messaggio = "Modifica annullata"
                 modo = ""
                 rigaSel = ""
