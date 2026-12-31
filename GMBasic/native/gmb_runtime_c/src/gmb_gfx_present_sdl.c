@@ -334,7 +334,7 @@ static void ensure_window(int w, int h)
         { const char* ov = gmb_opt_env("GMB_GFX_SCALE"); if (ov && *ov) sc = (float)atof(ov); }   /* override test */
         if (sc < 1.0f) sc = 1.0f;
         gmb_gfx_set_render_scale(sc);
-        { const char* fp = gmb_gfx_font_path(); int fsz = gmb_gfx_font_logical_size(); if (fsz <= 0) fsz = 14; { const char* e = gmb_opt_env("GMB_UI_FONT_SIZE"); if (e && *e) fsz = atoi(e); if (fsz < 6) fsz = 6; if (fsz > 48) fsz = 48; } if (fp && *fp) gmb_gfx_font(fp, fsz); }   /* LOGICO: gmb_gfx_font applica la render-scale */
+        { const char* fp = gmb_gfx_font_path(); int fsz = 16; { const char* e = gmb_opt_env("GMB_UI_FONT_SIZE"); if (e && *e) fsz = atoi(e); if (fsz < 6) fsz = 6; if (fsz > 48) fsz = 48; } if (fp && *fp) gmb_gfx_font(fp, fsz); }   /* LOGICO: gmb_gfx_font applica la render-scale */
         fprintf(stderr, "[gmb_gfx] window %dx%d (logical) renderScale=%.2f drawable=%dx%d\n",
                 logW, logH, sc, ow, oh);
         { SDL_RendererInfo ri; if (SDL_GetRendererInfo(g_renderer, &ri) == 0 && ri.name)
