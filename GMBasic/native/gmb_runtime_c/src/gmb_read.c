@@ -249,6 +249,7 @@ int gmb_read_wait_key(int timeout_ms)
         if (b == 0x0F) return GMB_K_BTAB;
         if (b == 0x0E) return GMB_K_F3;
         if (b == 0x0B) return GMB_K_F5;
+        if (b == 0x02) return GMB_K_F10;
         if (b == 0x08 || b == 0x7F) return GMB_K_BS;
     }
     /* Tasti speciali (multi-byte, vedi GMB_KEY_*): 0x1B + lettera. */
@@ -297,6 +298,7 @@ static int read_scripted_key(void)
         case GMB_K_RIGHT: return GMB_K_RIGHT;
         case GMB_K_PGUP:  return GMB_K_PGUP;
         case GMB_K_PGDN:  return GMB_K_PGDN;
+        case GMB_K_F10:   return GMB_K_F10;
         case 5:           return GMB_KEY_UP;     /* SU  (codice clipper) */
         case 24:          return GMB_KEY_DOWN;   /* GIU' (codice clipper) */
         case GMB_K_HOME:  return GMB_K_HOME;
@@ -323,6 +325,7 @@ int gmb_read_wait_key_text(int timeout_ms)
             if (b == 0x0F) return GMB_K_BTAB;
             if (b == 0x0E) return GMB_K_F3;
             if (b == 0x0B) return GMB_K_F5;
+            if (b == 0x02) return GMB_K_F10;
             if (b == 0x08 || b == 0x7F) return GMB_K_BS;
         }
     }
@@ -494,6 +497,12 @@ void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
         if (ctx->focus_only) { ctx->state = GMB_READ_NAV_PREV; return; }
         if (ctx->n_fields > 0)
             ctx->active = (ctx->active + ctx->n_fields - 1) % ctx->n_fields;
+        return;
+    }
+    /* F10 = SALVA/CONFERMA esplicito della form (da qualsiasi campo, anche
+     * controlli a valore); sulla ListBox non ha effetto (resta per la TBROWSE). */
+    if (key == GMB_K_F10 && (!f || f->kind != 8)) {
+        ctx->state = GMB_READ_CONFIRMED;
         return;
     }
     /* TBrowse TUI (ListBox a righe, kind 8): tasti funzione di testata.
@@ -897,7 +906,14 @@ static int read_text_mouse(gmb_read_ctx_t* ctx, int type, int x, int y, int butt
         if (x < f->col || x >= f->col + w) continue;
         int n = read_items_count(f->items);
         if (y >= f->row && y < f->row + n) {
-            f->num = y - f->row;
+            /* Click valido solo sul testo della voce: il resto della riga (sfondo
+             * vuoto a destra di [ESCI]/[NUOVO]) NON deve attivare la voce. */
+            char item[512];
+            int rowIdx = y - f->row;
+            if (!rt_item_at(f->items, rowIdx, item, (int)sizeof(item))) continue;
+            int ilen = (int)strlen(item);
+            if (x < f->col || x >= f->col + ilen) continue;
+            f->num = rowIdx;
             f->visited = 1;
             ctx->active = i;
             ctx->state = GMB_READ_CONFIRMED;

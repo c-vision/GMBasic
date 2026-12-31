@@ -421,15 +421,15 @@ SUB Main()
             ' Click del mouse su una colonna dell'header: ordina quella colonna.
             clickX = VAL(MID$(scelta, 10, 5))
             newCol = -1
-            IF clickX >= 5 AND clickX <= 16 THEN
+            IF clickX >= 2 AND clickX <= 16 THEN
                 newCol = 0
-            ELSEIF clickX >= 18 AND clickX <= 35 THEN
+            ELSEIF clickX >= 17 AND clickX <= 35 THEN
                 newCol = 1
-            ELSEIF clickX >= 37 AND clickX <= 46 THEN
+            ELSEIF clickX >= 36 AND clickX <= 46 THEN
                 newCol = 2
-            ELSEIF clickX >= 48 AND clickX <= 53 THEN
+            ELSEIF clickX >= 47 AND clickX <= 53 THEN
                 newCol = 3
-            ELSEIF clickX >= 55 AND clickX <= 62 THEN
+            ELSEIF clickX >= 54 AND clickX <= 62 THEN
                 newCol = 4
             END IF
             IF newCol >= 0 THEN
@@ -576,7 +576,7 @@ SUB Main()
             @ 13, 4 SAY "Newsletter.........:"
             @ 13, 31 SAY "Iscritto newsletter"
             @ 14, 4 SAY "Note...............:"
-            @ 16, 4 SAY "TAB/SU/GIU'=naviga   INVIO=conferma e salva   ESC=annulla"
+            @ 16, 4 SAY "TAB/SU/GIU'=campi   F10=SALVA record   ESC=annulla"
 
             @ 5, 26 GET nome PICTURE "@!" SIZE 32
             @ 6, 26 GET codice TYPE "masked" PICTURE "AA-9999/99" SIZE 14
