@@ -3790,3 +3790,15 @@ rimuove i due `Math.Min` managed usando le dimensioni C. Originali in
 `deprecated/commonlib/numerics/MatrixValue.cs` e nuovo archivio `MatrixValueNative.cs` (da
 HEAD). Verifica: `MatrixValueDescriptorTests` + `NumericsCBackedTests` 51/51 (nuovo caso
 copia intersezione); dylib `libgmb_matrix_flat` aggiornata; build standard verdi.
+
+## commonlib/screens+tui+collections/ — clamp coordinate/conteggi e capienza OrderedSet
+
+`gmb_screen_palette_rgb_count` in `gmb_screen_config.c` calcola il clamp colori RGB
+(`0..min(count, flat_len/3)`), `NativeScreenConfig.Rgb` lo usa e `NamedList` non applica più
+`Math.Max`; `gmb_screen_clamp_cursor_pos` in `gmb_screen_buffer.c` clampa x/y >= 0 e
+`ConsoleRenderer.PositionCursor` lo usa via P/Invoke; `OrderedSet.ToList` usa direttamente
+il `Count` non negativo del kernel C. Originali già in
+`deprecated/commonlib/screens/NativeScreenConfig.cs`, `tui/ConsoleRenderer.cs`,
+`collections/OrderedSet.cs`. Verifica: `ScreenConfigCBackedTests` +
+`ConsoleRendererCBackedTests` + `CollectionsCBackedTests` 18/18; dylib
+`libgmb_runtime_core` e `libgmb_screen` aggiornate; build standard verdi.

@@ -40,13 +40,14 @@ public static class NativeScreenConfig
     [DllImport(Lib, CharSet = CharSet.Ansi)]
     public static extern int gmb_screen_palette_named([MarshalAs(UnmanagedType.LPStr)] string name, [Out] byte[] out48);
     [DllImport(Lib)] public static extern int gmb_screen_palette_named_list([Out] byte[] names, int cap);
+    [DllImport(Lib)] public static extern int gmb_screen_palette_rgb_count(int count, int flatLen);
     [DllImport(Lib)] public static extern int gmb_screen_font_is_legacy_mono([MarshalAs(UnmanagedType.LPUTF8Str)] string fontFamily);
     [DllImport(Lib)] public static extern int gmb_screen_config_optimal_mono_flags([MarshalAs(UnmanagedType.LPUTF8Str)] string fontFamily);
     [DllImport(Lib)] public static extern int gmb_screen_c64_petscii_pairs([Out] uint[] from, [Out] uint[] to, int cap);
 
     public static byte[][] Rgb(byte[] flat, int count)
     {
-        var n = Math.Max(0, Math.Min(count, flat.Length / 3));
+        var n = gmb_screen_palette_rgb_count(count, flat.Length);
         var outv = new byte[n][];
         for (int i = 0; i < n; i++) outv[i] = [flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]];
         return outv;
@@ -60,7 +61,7 @@ public static class NativeScreenConfig
         const int cap = 64, stride = 32;
         var buf = new byte[cap * stride];
         var n = gmb_screen_palette_named_list(buf, cap);
-        var names = new string[Math.Max(0, n)];
+        var names = new string[n];
         for (int i = 0; i < n; i++)
         {
             var s = 0; while (s < stride && buf[i * stride + s] != 0) s++;

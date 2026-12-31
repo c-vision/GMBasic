@@ -49,6 +49,8 @@ void gmb_screen_palette_c64_classic(unsigned char p[16][3]);
 int gmb_screen_palette_named(const char* name, unsigned char out[16][3]);
 /* Elenca i nomi delle 21 palette named (per CONSOLE.PALETTE.USE) */
 int gmb_screen_palette_named_list(char out[][32], int cap);
+/* Conteggio colori RGB piatto: clamp 0..min(count, flat_len/3). */
+int gmb_screen_palette_rgb_count(int count, int flat_len);
 
 /* Applica la config allo stato console+grafica corrente (dimensioni/palette/fg/bg/font). */
 void gmb_screen_config_apply(const gmb_screen_config_t* cfg);

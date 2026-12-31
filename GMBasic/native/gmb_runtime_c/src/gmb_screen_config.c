@@ -169,6 +169,14 @@ int gmb_screen_palette_named_list(char out[][32], int cap)
     return n;
 }
 
+int gmb_screen_palette_rgb_count(int count, int flat_len)
+{
+    if (count < 0) count = 0;
+    if (flat_len < 0) flat_len = 0;
+    int max_by_flat = flat_len / 3;
+    return count < max_by_flat ? count : max_by_flat;
+}
+
 /* ---- GetDefault(ScreenMode) (ScreenConfig.cs:374-455) ---- */
 
 gmb_screen_config_t gmb_screen_config_get_default(gmb_screen_mode_t mode)

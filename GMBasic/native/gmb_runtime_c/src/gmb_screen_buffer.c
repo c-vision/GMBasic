@@ -637,6 +637,12 @@ int gmb_clipmsg_prompt(gmb_clipmsg_t* m, gmb_screen_buffer_t* b, int row, int co
     return 1;
 }
 
+void gmb_screen_clamp_cursor_pos(int x, int y, int* out_x, int* out_y)
+{
+    if (out_x) *out_x = x < 0 ? 0 : x;
+    if (out_y) *out_y = y < 0 ? 0 : y;
+}
+
 char* gmb_clipmsg_error_text(int kind)
 {
     const char* s = NULL;

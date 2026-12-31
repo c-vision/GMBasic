@@ -203,6 +203,8 @@ void gmb_screen_prompt_message(gmb_screen_buffer_t* b, int has_message_row, int 
 /* Stato message/prompt del Clipper TUI (TuiClipperState): riga messaggio (0 disabilita),
  * colonna e testo corrente; il prompt usa gmb_screen_prompt_message e aggiorna lo stato. */
 typedef struct gmb_clipmsg gmb_clipmsg_t;
+/* Clamp coordinate cursore a >= 0 (ConsoleRenderer.PositionCursor). */
+void gmb_screen_clamp_cursor_pos(int x, int y, int* out_x, int* out_y);
 gmb_clipmsg_t* gmb_clipmsg_new(void);
 void gmb_clipmsg_free(gmb_clipmsg_t* m);
 char* gmb_clipmsg_error_text(int kind);

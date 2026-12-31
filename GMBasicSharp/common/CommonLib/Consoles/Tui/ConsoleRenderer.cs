@@ -27,6 +27,8 @@ public static class ConsoleRenderer
 
     [DllImport(Lib, EntryPoint = "gmb_screen_ansi_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void AnsiFreeNative(IntPtr p);
+    [DllImport(Lib, EntryPoint = "gmb_screen_clamp_cursor_pos", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void ClampCursorPosNative(int x, int y, out int outX, out int outY);
 
     /// <summary>Frame ANSI completo per la Console diretta (home, righe, SGR, padding, reset).</summary>
     public static string RenderAnsiFrame(ScreenBuffer buf, int termW, int termH)
@@ -75,7 +77,11 @@ public static class ConsoleRenderer
         if (ActiveConsoleIO.HasConsole)
         {
             ActiveConsoleIO.CursorVisible = visible;
-            if (visible) ActiveConsoleIO.SetCursorPosition(Math.Max(0, x), Math.Max(0, y));
+            if (visible)
+            {
+                ClampCursorPosNative(x, y, out var cx, out var cy);
+                ActiveConsoleIO.SetCursorPosition(cx, cy);
+            }
             ActiveConsoleIO.Present();
             return;
         }
@@ -87,7 +93,8 @@ public static class ConsoleRenderer
                 return;
             }
             Console.Write(Ansi.CursorShow);
-            Console.SetCursorPosition(Math.Max(0, x), Math.Max(0, y));
+            ClampCursorPosNative(x, y, out var cx, out var cy);
+            Console.SetCursorPosition(cx, cy);
         }
         catch { }
     }

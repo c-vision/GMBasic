@@ -71,7 +71,7 @@ public sealed class OrderedSet : IEnumerable<object?>
     public List<object?> ToList()
     {
         var n = Count;
-        var result = new List<object?>(Math.Max(0, n));
+        var result = new List<object?>(n);
         if (n <= 0) return result;
         var tokens = new double[n];
         var got = CollectionsNative.SetTokens(_handle, tokens, tokens.Length);
