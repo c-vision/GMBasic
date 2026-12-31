@@ -54,7 +54,9 @@ typedef struct gmb_read_field {
 typedef enum {
     GMB_READ_RUNNING = 0,
     GMB_READ_CONFIRMED = 1,
-    GMB_READ_CANCELLED = 2
+    GMB_READ_CANCELLED = 2,
+    GMB_READ_NAV_PREV = 3,  /* freccia SU su campo testo: torna al campo precedente */
+    GMB_READ_NAV_FIRST = 4  /* TAB/GIU' sull'ultimo campo: torna al primo (wrap) */
 } gmb_read_state_t;
 
 /* Predicato WHEN/VALID (indirizzo subroutine) — fornito dal backend (VM-C/C99).
@@ -63,6 +65,7 @@ typedef int (*gmb_read_pred_fn)(void* user, int addr);
 
 typedef struct gmb_read_ctx {
     int id, n_fields, active, last_key, state;
+    int focus_only;                     /* 1: run sequenziale di un solo campo (VALID loop) */
     gmb_read_field_t fields[GMB_READ_MAX_FIELDS];
     void (*render_hook)(void* self);   /* disegno sul main thread */
     gmb_read_pred_fn pred;

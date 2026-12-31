@@ -36950,7 +36950,8 @@ static void st_read(ctx_t* c, gmb_stmt_t* s) {
                  * il loop nativo mostra solo il campo _gmb_i; se il suo VALID è falso si
                  * ripropone SOLO quello, senza rimostrare i campi già confermati. */
                 ind(c); sb_printf(&c->out, "int _gmb_ok = 1;\n");
-                ind(c); sb_printf(&c->out, "for (int _gmb_i = 0; _gmb_i < %d; ++_gmb_i) {\n", c->n_read_vars);
+                ind(c); sb_printf(&c->out, "int _gmb_i = 0;\n");
+                ind(c); sb_printf(&c->out, "while (_gmb_i < %d) {\n", c->n_read_vars);
                 ind(c); sb_put(&c->out, "int _gmb_rst = 0;\n");
                 ind(c); sb_put(&c->out, "for (;;) {\n");
                 ind(c); sb_put(&c->out, "gmb_read_native_focus_only(_gmb_i);\n");
@@ -36992,7 +36993,10 @@ static void st_read(ctx_t* c, gmb_stmt_t* s) {
                 }
                 ind(c); sb_put(&c->out, "if (_gmb_ok) break;\n");
                 ind(c); sb_put(&c->out, "}\n");
+                ind(c); sb_printf(&c->out, "if (_gmb_rst == 3) { _gmb_i = (_gmb_i > 0) ? _gmb_i - 1 : %d; continue; }\n", c->n_read_vars - 1);
+                ind(c); sb_put(&c->out, "if (_gmb_rst == 4) { _gmb_i = 0; continue; }\n");
                 ind(c); sb_put(&c->out, "if (_gmb_rst != 1) break;\n");
+                ind(c); sb_put(&c->out, "++_gmb_i;\n");
                 ind(c); sb_put(&c->out, "}\n");
             }
             ind(c); sb_put(&c->out, "gmb_read_reset(gmb_read_active());\n");

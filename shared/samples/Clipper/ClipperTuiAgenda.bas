@@ -45,7 +45,7 @@ SUB Main()
 
     ' ── Cornice TUI (24 righe x 80 colonne, resa ANSI nel terminale) ────────
     @ 1, 2 SAY "╔══════════════════════════════════════════════════════════════╗"
-    @ 2, 2 SAY "║     AGENDA TUI — CONTROLLI CLIPPER + FILE ISAM + RICERCA    ║"
+    @ 2, 2 SAY "║     AGENDA TUI — CONTROLLI CLIPPER + FILE ISAM + RICERCA     ║"
     @ 3, 2 SAY "╚══════════════════════════════════════════════════════════════╝"
 
     ' ── Valori iniziali del form (modificabili dall'utente o da script) ─────

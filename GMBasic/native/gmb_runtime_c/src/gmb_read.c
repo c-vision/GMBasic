@@ -16,6 +16,7 @@ gmb_read_field_t* gmb_read_add_textfield_typed(gmb_read_ctx_t* ctx, int row, int
                                               double vmin, double vmax, double step);
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "gmb_input_field.h"   /* P7 blocco 9: regole dei campi (maschera/valuta) alla conferma */
 #include "gmb_form_read.h"     /* SAY registrati: resa nel READ TUI testuale */
 extern FILE* gmb_tui_console_out(void);
@@ -499,11 +500,18 @@ void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
         case GMB_KEY_DOWN:
         case GMB_K_DOWN:
         {
-            /* TAB cicla fra i campi (wrap): non termina piu' la form. */
+            /* TAB/giù cicla fra i campi (wrap): non termina la form. Nel run
+             * sequenziale di un solo campo (VALID loop) lo stato dice al chiamante
+             * di passare al campo successivo, o al primo dopo l'ultimo. */
             int okv = read_field_rules(f) && gmb_read_valid_ok(ctx, f);
             if (f) f->err_active = okv ? 0 : 1;
-            if (okv && ctx->n_fields > 0)
+            if (okv && ctx->n_fields > 0) {
+                if (ctx->focus_only && ctx->active >= ctx->n_fields - 1) {
+                    ctx->state = GMB_READ_NAV_FIRST;
+                    return;
+                }
                 ctx->active = (ctx->active + 1) % ctx->n_fields;
+            }
             return;
         }
         case GMB_KEY_ENTER:
@@ -518,6 +526,7 @@ void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
         }
         case GMB_KEY_UP:
         case GMB_K_UP:
+            if (ctx->focus_only) { ctx->state = GMB_READ_NAV_PREV; return; }
             if (ctx->n_fields > 0) ctx->active = (ctx->active + ctx->n_fields - 1) % ctx->n_fields; return;
         default:
             /* Normalizza i codici frecce "speciali" (gfx/script) in GMB_K_* per
@@ -577,6 +586,33 @@ static void rt_field_show(const gmb_read_field_t* f, char* out, int cap)
     else if (f->kind == 2 || f->kind == 5) snprintf(out, cap, "< %s >", gmb_read_field_text((gmb_read_field_t*)f));
     else snprintf(out, cap, "%s", gmb_read_field_text((gmb_read_field_t*)f));
 }
+static int g_tui_text_started = 0;
+static int g_tui_text_atexit = 0;
+
+static void read_text_atexit_restore(void)
+{
+    FILE* co = gmb_tui_console_out();
+    if (!co) return;
+    if (g_tui_text_started) {
+        g_tui_text_started = 0;
+        fputs("\x1b[0m\x1b[2J\x1b[H\x1b[?25h", co);
+    } else {
+        fputs("\x1b[0m\x1b[?25h", co);
+    }
+    fflush(co);
+}
+
+/* Fine del form (gmb_read_reset): pulisce lo schermo per lasciare l'output
+ * normale all'inizio e riattiva il cursore per lo stdout normale. */
+static void read_text_form_end(void)
+{
+    if (!g_tui_text_started) return;
+    g_tui_text_started = 0;
+    FILE* co = gmb_tui_console_out();
+    if (co) { fputs("\x1b[0m\x1b[2J\x1b[H\x1b[?25h", co); fflush(co); }
+    { extern void gmb_raw_input_reader_shutdown(void); gmb_raw_input_reader_shutdown(); }
+}
+
 static void read_text_draw(gmb_read_ctx_t* ctx, int first)
 {
     FILE* co = gmb_tui_console_out();
@@ -586,7 +622,7 @@ static void read_text_draw(gmb_read_ctx_t* ctx, int first)
     if (cols < 40) cols = 80;
     if (rows < 10) rows = 24;
     char b[32768]; int n = 0; b[0] = 0;
-    rt_append(b, &n, (int)sizeof(b), first ? "\x1b[0m\x1b[2J\x1b[?25l" : "\x1b[0m");
+    rt_append(b, &n, (int)sizeof(b), first ? "\x1b[0m\x1b[2J\x1b[?25l" : "\x1b[0m\x1b[?25l");
     if (first) {
         int ns = gmb_form_say_count();
         for (int i = 0; i < ns; i++) {
@@ -636,16 +672,34 @@ static void read_text_draw(gmb_read_ctx_t* ctx, int first)
         rt_append(b, &n, (int)sizeof(b), line);
         rt_append(b, &n, (int)sizeof(b), "\x1b[0m");
     }
+    /* Cursore VISIBILE nel campo attivo, alla posizione di editing. */
+    if (ctx->active >= 0 && ctx->active < ctx->n_fields) {
+        gmb_read_field_t* cf = &ctx->fields[ctx->active];
+        int cr = cf->row, cc = cf->col;
+        if (cr >= 0 && cr < rows && cc >= 0 && cc < cols) {
+            int w = cf->width > 0 ? cf->width : 20;
+            int avail = cols - cc - 1;
+            if (avail < 1) avail = 1;
+            if (w > avail) w = avail;
+            if (w < 1) w = 1;
+            int off = 0;
+            if (cf->kind == 4) off = 1;                 /* dentro [X] */
+            else if (cf->kind == 2 || cf->kind == 5) off = 2;   /* dopo "< " */
+            else {
+                off = cf->edit_cur;
+                if (off < 0) off = 0;
+                if (off > w - 1) off = w - 1;
+            }
+            if (off < 0) off = 0;
+            if (off >= w) off = w - 1;
+            char cseq[48];
+            snprintf(cseq, sizeof(cseq), "\x1b[%d;%dH\x1b[?25h", cr + 1, cc + 1 + off);
+            rt_append(b, &n, (int)sizeof(b), cseq);
+        }
+    }
     fwrite(b, 1, (size_t)n, co);
     fflush(co);
 }
-static void read_text_leave(void)
-{
-    FILE* co = gmb_tui_console_out();
-    if (co) { fputs("\x1b[0m\x1b[2J\x1b[H\x1b[?25h", co); fflush(co); }
-    { extern void gmb_raw_input_reader_shutdown(void); gmb_raw_input_reader_shutdown(); }
-}
-
 /* Loop READ (park-based): mostra i campi, attende un tasto per volta, applica i valori. */
 int gmb_read_run(gmb_read_ctx_t* ctx)
 {
@@ -656,7 +710,16 @@ int gmb_read_run(gmb_read_ctx_t* ctx)
     int gfx = gmb_gfx_screen_on();
     int tui_text = 0;
     if (!gfx) { FILE* co = gmb_tui_console_out(); if (co) tui_text = 1; }
-    int tui_first = tui_text, tui_dirty = tui_text, tui_last_active = -1;
+    /* Sessione TUI testuale: il form con VALID viene eseguito un campo per volta
+     * (gmb_read_run ripetuto). Il primo run pulisce e disegna i SAY; i successivi
+     * ridisegnano solo i campi (senza cancellare: il cursore resta nel campo attivo). */
+    int tui_first = 0;
+    if (tui_text && !g_tui_text_started) {
+        tui_first = 1;
+        g_tui_text_started = 1;
+        if (!g_tui_text_atexit) { g_tui_text_atexit = 1; atexit(read_text_atexit_restore); }
+    }
+    int tui_dirty = tui_text, tui_last_active = -1;
     char tui_last_msg[160]; tui_last_msg[0] = 0;
     if (gfx) { extern void gmb_form_set_read_mode(int); gmb_form_set_read_mode(1); }
     /* int64_t, NON `long long`: su Linux aarch64 int64_t è `long`, e la dichiarazione
@@ -775,8 +838,9 @@ int gmb_read_run(gmb_read_ctx_t* ctx)
         }
     }
 
-    if (tui_text) read_text_leave();
-    if (ctx->state == GMB_READ_CONFIRMED) gmb_read_apply_all(ctx);
+    if (ctx->state == GMB_READ_CONFIRMED || ctx->state == GMB_READ_NAV_PREV ||
+        ctx->state == GMB_READ_NAV_FIRST)
+        gmb_read_apply_all(ctx);
     else {
         /* ESC/annullato: i campi tornano al valore iniziale (l'emissione legge
          * gmb_read_value_at() comunque, quindi va ripristinato qui). */
@@ -856,11 +920,12 @@ int         gmb_read_native_run(void)   { return gmb_read_run(gmb_read_active())
 void        gmb_read_native_focus_only(int idx)
 {
     gmb_read_ctx_t* c = gmb_read_active();
+    c->focus_only = 1;
     for (int i = 0; i < c->n_fields; i++) c->fields[i].skip = (i != idx);
 }
 const char* gmb_read_native_value(int i){ return gmb_read_value_at(i); }
 void        gmb_read_native_reset(void) { gmb_read_reset(gmb_read_active()); }
-void        gmb_read_native_clear(void) { gmb_read_ctx_t* c = gmb_read_active(); c->n_fields = 0; c->active = 0; c->state = GMB_READ_RUNNING; }
+void        gmb_read_native_clear(void) { gmb_read_ctx_t* c = gmb_read_active(); c->n_fields = 0; c->active = 0; c->state = GMB_READ_RUNNING; c->focus_only = 0; }
 
 gmb_string_t gmb_read_items_join_arr(const gmb_string_t* items, int n)
 {
@@ -891,7 +956,9 @@ void gmb_read_resume(gmb_read_ctx_t* ctx, int active)
 void gmb_read_reset(gmb_read_ctx_t* ctx)
 {
     if (!ctx) return;
+    read_text_form_end();
     ctx->n_fields = 0;
     ctx->active = 0;
     ctx->state = GMB_READ_RUNNING;
+    ctx->focus_only = 0;
 }
