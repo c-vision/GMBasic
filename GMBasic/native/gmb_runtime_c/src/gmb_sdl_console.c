@@ -102,11 +102,11 @@ static void sc_scroll_up(gmb_sdl_console_t* c, int lines)
     c->dirty = 1;
 }
 
-void gmb_sdl_console_print(gmb_sdl_console_t* c, char character)
+static void sdlcon_print_cp(gmb_sdl_console_t* c, uint32_t cp)
 {
     if (!c || !c->buffer) return;
     int w = sc_w(c), h = sc_h(c);
-    switch (character) {
+    switch (cp) {
         case '\n':
             c->cursor_col = 0; /* C# ITerminalBuffer.Print('\n'): col=0 + AdvanceLine */
             c->cursor_row++;
@@ -131,23 +131,28 @@ void gmb_sdl_console_print(gmb_sdl_console_t* c, char character)
         default: {
             if (c->cursor_col >= w) { /* wrap PRIMA di scrivere (C#:111-115) */
                 c->cursor_col = 0;
-                gmb_sdl_console_print(c, '\n');
+                sdlcon_print_cp(c, '\n');
             }
             if (c->cursor_row < 0 || c->cursor_row >= h) break;
             if (c->cursor_col < 0 || c->cursor_col >= w) break;
             gmb_screen_cell_t cell;
             memset(&cell, 0, sizeof(cell));
-            cell.character = (unsigned char)character;
+            cell.character = cp;
             cell.fg_palette = c->current_fg;
             cell.bg_palette = c->current_bg;
             cell.attrs = (uint8_t)c->attributes;
             gmb_screen_cells(c->buffer)[c->cursor_row * w + c->cursor_col] = cell;
             c->cursor_col++;
-            if (c->cursor_col >= w) { c->cursor_col = 0; gmb_sdl_console_print(c, '\n'); }
+            if (c->cursor_col >= w) { c->cursor_col = 0; sdlcon_print_cp(c, '\n'); }
             break;
         }
     }
     c->dirty = 1;
+}
+
+void gmb_sdl_console_print(gmb_sdl_console_t* c, char character)
+{
+    sdlcon_print_cp(c, (unsigned char)character);
 }
 
 void gmb_sdl_console_clear_screen(gmb_sdl_console_t* c)
@@ -244,13 +249,34 @@ void gmb_sdl_console_process_char(gmb_sdl_console_t* c, char ch)
         }
         case 'K': gmb_sdl_console_erase_to_eol(c); break;
         case 'm': {
-            /* SGR: 0 reset, 30-37/90-97 fg, 40-47/100-107 bg */
-            if (n == 0) { c->current_fg = c->config.default_fg_color >= 0 ? c->config.default_fg_color : 15; c->current_bg = c->config.default_bg_color >= 0 ? c->config.default_bg_color : 0; c->attributes = 0; }
-            else if (n >= 30 && n <= 37) c->current_fg = n - 30;
-            else if (n >= 90 && n <= 97) c->current_fg = n - 90 + 8;
-            else if (n >= 40 && n <= 47) c->current_bg = n - 40;
-            else if (n >= 100 && n <= 107) c->current_bg = n - 100 + 8;
-            else if (n == 1) c->attributes |= 1;
+            /* SGR con parametri separati da ';': 0 reset, 1 bold, 7 reverse,
+             * 30-37/90-97 fg, 40-47/100-107 bg (usati dai frame TUI del READ). */
+            const char* p = c->esc_param;
+            if (!*p) {
+                c->current_fg = c->config.default_fg_color >= 0 ? c->config.default_fg_color : 15;
+                c->current_bg = c->config.default_bg_color >= 0 ? c->config.default_bg_color : 0;
+                c->attributes = 0;
+            }
+            while (*p) {
+                int v = 0;
+                while (*p >= '0' && *p <= '9') { v = v * 10 + (*p - '0'); p++; }
+                if (v == 0) {
+                    c->current_fg = c->config.default_fg_color >= 0 ? c->config.default_fg_color : 15;
+                    c->current_bg = c->config.default_bg_color >= 0 ? c->config.default_bg_color : 0;
+                    c->attributes = 0;
+                } else if (v == 1) c->attributes |= GMB_ATTR_BOLD;
+                else if (v == 7) c->attributes |= GMB_ATTR_REVERSE;
+                else if (v == 22) c->attributes &= ~GMB_ATTR_BOLD;
+                else if (v == 27) c->attributes &= ~GMB_ATTR_REVERSE;
+                else if (v >= 30 && v <= 37) c->current_fg = v - 30;
+                else if (v == 39) c->current_fg = c->config.default_fg_color >= 0 ? c->config.default_fg_color : 15;
+                else if (v >= 40 && v <= 47) c->current_bg = v - 40;
+                else if (v == 49) c->current_bg = c->config.default_bg_color >= 0 ? c->config.default_bg_color : 0;
+                else if (v >= 90 && v <= 97) c->current_fg = v - 90 + 8;
+                else if (v >= 100 && v <= 107) c->current_bg = v - 100 + 8;
+                while (*p && *p != ';') p++;
+                if (*p == ';') p++;
+            }
             break;
         }
         case 'l': case 'h': {
@@ -278,7 +304,27 @@ void gmb_sdl_console_write(gmb_sdl_console_t* c, const char* s)
         gmb_console_out_write(s);
         return;
     }
-    for (const char* p = s; *p; p++) gmb_sdl_console_process_char(c, *p);
+    for (const char* p = s; *p; ) {
+        unsigned char b = (unsigned char)*p;
+        if (b < 0x80) { gmb_sdl_console_process_char(c, (char)b); p++; continue; }
+        if (c->esc_state != 0) { gmb_sdl_console_process_char(c, (char)b); p++; continue; }
+        /* UTF-8 multibyte: un carattere Unicode = una cella (box-drawing, ▲▼, accenti). */
+        uint32_t cp = 0; int n = 1;
+        if ((b & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80) {
+            cp = ((uint32_t)(b & 0x1F) << 6) | (uint32_t)((unsigned char)p[1] & 0x3F); n = 2;
+        } else if ((b & 0xF0) == 0xE0 && p[1] && p[2] &&
+                   ((unsigned char)p[1] & 0xC0) == 0x80 && ((unsigned char)p[2] & 0xC0) == 0x80) {
+            cp = ((uint32_t)(b & 0x0F) << 12) | ((uint32_t)((unsigned char)p[1] & 0x3F) << 6) |
+                 (uint32_t)((unsigned char)p[2] & 0x3F); n = 3;
+        } else if ((b & 0xF8) == 0xF0 && p[1] && p[2] && p[3] &&
+                   ((unsigned char)p[1] & 0xC0) == 0x80 && ((unsigned char)p[2] & 0xC0) == 0x80 &&
+                   ((unsigned char)p[3] & 0xC0) == 0x80) {
+            cp = ((uint32_t)(b & 0x07) << 18) | ((uint32_t)((unsigned char)p[1] & 0x3F) << 12) |
+                 ((uint32_t)((unsigned char)p[2] & 0x3F) << 6) | (uint32_t)((unsigned char)p[3] & 0x3F); n = 4;
+        } else cp = '?';
+        sdlcon_print_cp(c, cp);
+        p += n;
+    }
 }
 void gmb_sdl_console_write_line(gmb_sdl_console_t* c, const char* s)
 {
@@ -846,25 +892,34 @@ int gmb_sdl_console_pump(gmb_sdl_console_t* c)
         }
         if (e.type == SDL_TEXTINPUT) continue;   /* ignorato: i char arrivano da KEYDOWN */
         if (c->char_width <= 0 || c->char_height <= 0) continue;
+        /* Cella esatta dal punto finestra: rapporto griglia/window (non char_width/sc
+         * troncato, che derivava di 2-3 celle e faceva mancare parte dei click). */
+        int gcols = gmb_screen_width(c->buffer), grows = gmb_screen_height(c->buffer);
+        if (gcols < 1) gcols = 1;
+        if (grows < 1) grows = 1;
+        #define SDL_CON_CELL_X(px) (winW > 0 ? (int)((long long)(px) * gcols / winW) : (px) / cwp)
+        #define SDL_CON_CELL_Y(py) (winH > 0 ? (int)((long long)(py) * grows / winH) : (py) / chp)
         /* Touch nella finestra TUI: stesso percorso del mouse (coordinate
          * NORMALIZZATE 0..1 sul framebuffer -> punti della griglia). */
         if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP || e.type == SDL_FINGERMOTION) {
             if (e.tfinger.windowID != wid) continue;
             int tx = (int)(e.tfinger.x * (float)winW);
             int ty = (int)(e.tfinger.y * (float)winH);
+            int ftcx = SDL_CON_CELL_X(tx), ftcy = SDL_CON_CELL_Y(ty);
             if (e.type == SDL_FINGERMOTION) gmb_winstmt_handle_mouse_px(tx, ty, GMB_GFX_MOUSE_MOVE, 0, cwp, chp, gw, gh);
             else {
                 int td = (e.type == SDL_FINGERDOWN);
                 gmb_winstmt_handle_mouse_px(tx, ty, td ? GMB_GFX_MOUSE_DOWN : GMB_GFX_MOUSE_UP, 1, cwp, chp, gw, gh);
                 { extern void gmb_tui_handle_mouse_cell(int, int, int);
-                  gmb_tui_handle_mouse_cell(tx / cwp, ty / chp, td ? 1 : 2); }
+                  gmb_tui_handle_mouse_cell(ftcx, ftcy, td ? 1 : 2); }
+                gmb_gfx_input_push_mouse(td ? GMB_GFX_MOUSE_DOWN : GMB_GFX_MOUSE_UP, ftcx, ftcy, 1, 0);
             }
             continue;
         }
         int lx = (e.type == SDL_MOUSEMOTION) ? e.motion.x : e.button.x;   /* PUNTI */
         int ly = (e.type == SDL_MOUSEMOTION) ? e.motion.y : e.button.y;
         if (e.type == SDL_MOUSEBUTTONDOWN && e.button.windowID == wid) {
-            if (gmb_console_statusbar_click(c, lx / cwp, ly / chp)) continue;
+            if (gmb_console_statusbar_click(c, SDL_CON_CELL_X(lx), SDL_CON_CELL_Y(ly))) continue;
         }
         if (e.type == SDL_MOUSEMOTION && e.motion.windowID == wid) {
             /* Nessun bottone premuto -> nessun drag/resize pendente: azzera eventuali stati
@@ -879,14 +934,31 @@ int gmb_sdl_console_pump(gmb_sdl_console_t* c)
             gmb_winstmt_handle_mouse_px(lx, ly, down ? GMB_GFX_MOUSE_DOWN : GMB_GFX_MOUSE_UP, e.button.button, cwp, chp, gw, gh);
         }
         /* Oltre al sistema WINDOW, porta ai controlli TUI a celle SOLO i click (down/up):
-         * il motion continuo riempirebbe la coda eventi e terrebbe l'app in un drain perenne. */
+         * il motion continuo riempirebbe la coda eventi e terrebbe l'app in un drain perenne.
+         * Gli stessi eventi vanno anche alla coda mouse (READ testuale/SGR): coordinate in CELLE. */
+        if (e.type == SDL_MOUSEWHEEL && e.wheel.windowID == wid) {
+            int mx = lx, my = ly;
+#if SDL_VERSION_ATLEAST(2, 26, 0)
+            mx = e.wheel.mouseX;
+            my = e.wheel.mouseY;
+#endif
+            gmb_gfx_input_push_mouse(GMB_GFX_MOUSE_WHEEL, SDL_CON_CELL_X(mx), SDL_CON_CELL_Y(my), 0, e.wheel.y);
+        }
         { extern void gmb_tui_handle_mouse_cell(int, int, int);
           extern int gmb_tui_menu_any_open(void);
-          int tcx = lx / cwp;
-          int tcy = ly / chp;
-          if (e.type == SDL_MOUSEBUTTONDOWN && e.button.windowID == wid) gmb_tui_handle_mouse_cell(tcx, tcy, 1);
-          else if (e.type == SDL_MOUSEBUTTONUP && e.button.windowID == wid) gmb_tui_handle_mouse_cell(tcx, tcy, 2);
+          int tcx = SDL_CON_CELL_X(lx);
+          int tcy = SDL_CON_CELL_Y(ly);
+          if (e.type == SDL_MOUSEBUTTONDOWN && e.button.windowID == wid) {
+              gmb_tui_handle_mouse_cell(tcx, tcy, 1);
+              gmb_gfx_input_push_mouse(GMB_GFX_MOUSE_DOWN, tcx, tcy, e.button.button, 0);
+          }
+          else if (e.type == SDL_MOUSEBUTTONUP && e.button.windowID == wid) {
+              gmb_tui_handle_mouse_cell(tcx, tcy, 2);
+              gmb_gfx_input_push_mouse(GMB_GFX_MOUSE_UP, tcx, tcy, e.button.button, 0);
+          }
           else if (e.type == SDL_MOUSEMOTION && e.motion.windowID == wid && gmb_tui_menu_any_open()) gmb_tui_handle_mouse_cell(tcx, tcy, 0); }
+        #undef SDL_CON_CELL_X
+        #undef SDL_CON_CELL_Y
     }
     if (gmb_winstmt_count() > 0) {
         /* ripulisci il desktop prima di ridisegnare (niente scie nel drag/move).

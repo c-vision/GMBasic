@@ -18,6 +18,8 @@
 '
 ' Esecuzione interattiva (dalla radice del monaco, in un terminale VERO):
 '   bash tools/sh/gmb_c99native_run.sh ../shared/samples/Clipper/ClipperTuiAgenda.bas
+' Stesso programma nella finestra SDLConsole (celle SDL):
+'   ./ClipperTuiAgenda --sdl
 '
 ' Domini: Clipper CONTROLS/ISAM/IO/STRINGS. Lo script compila ed esegue su C99Native.
 
@@ -25,6 +27,10 @@ IMPORT CONTROLS
 IMPORT ISAM
 IMPORT IO
 IMPORT STRINGS
+
+DECLARE SUB      gmb_tui_sdl_start    LIB "gmb_runtime_core" (w AS LONG, h AS LONG)
+DECLARE SUB      gmb_tui_sdl_stop     LIB "gmb_runtime_core" ()
+DECLARE FUNCTION gmb_read_last_state  LIB "gmb_runtime_core" () AS LONG
 
 TYPE TAgenda
     Codice AS STRING * 12
@@ -40,6 +46,14 @@ TYPE TAgenda
 END TYPE
 
 SUB Main()
+    sdlMode = 0
+    IF COMMANDCOUNT() >= 1 THEN
+        IF COMMAND$(1) = "--sdl" THEN
+            gmb_tui_sdl_start(100, 40)
+            sdlMode = 1
+        END IF
+    END IF
+
     MKDIR "work"
     ON ERROR RESUME NEXT
     KILL "work/agenda_tui.isdb"
@@ -217,6 +231,7 @@ SUB Main()
     DIM hdr AS STRING
     DIM clickX AS INTEGER
     DIM newCol AS INTEGER
+    DIM sdlMode AS INTEGER
 
     DIM nome AS STRING
     DIM codice AS STRING
@@ -397,7 +412,12 @@ SUB Main()
         READ
 
         scelta = TRIM(rigaSel)
-        IF LEFT$(scelta, 9) = "__TB_HDR_" THEN
+        IF sdlMode = 1 AND gmb_read_last_state() = 2 THEN
+            ' ESC nella SDLConsole: esce dal programma (sulla browse).
+            uscita = 1
+            scelta = ""
+        END IF
+        IF uscita = 0 AND LEFT$(scelta, 9) = "__TB_HDR_" THEN
             ' Click del mouse su una colonna dell'header: ordina quella colonna.
             clickX = VAL(MID$(scelta, 10, 5))
             newCol = -1
@@ -570,33 +590,39 @@ SUB Main()
             @ 14, 26 GET nota TYPE "Memo" SIZE 48
             READ
 
-            nuovo.Codice = TRIM(codice)
-            nuovo.Nome = TRIM(nome)
-            nuovo.Reparto = TRIM(reparto)
-            nuovo.Priorita = TRIM(priorita)
-            nuovo.DataAssunzione = TRIM(dataAssunzione)
-            nuovo.Eta = eta
-            nuovo.Attivo = attivo
-            nuovo.Newsletter = newsletter
-            nuovo.Saldo = VAL(saldo)
-            nuovo.Note = TRIM(nota)
-
-            IF modo = "N" THEN
-                ISAM APPEND AG, nuovo
-                messaggio = "Nuovo record salvato: " + TRIM(nuovo.Codice)
+            IF gmb_read_last_state() = 2 THEN
+                messaggio = "Modifica annullata"
+                modo = ""
+                rigaSel = ""
             ELSE
-                ISAM SEEK AG, codiceOriginale
-                IF ISAM.FOUND() THEN
-                    ISAM PUT AG, nuovo
-                    messaggio = "Record modificato: " + TRIM(nuovo.Codice)
-                ELSE
-                    messaggio = "Record originale non trovato: " + codiceOriginale
-                END IF
-            END IF
+                nuovo.Codice = TRIM(codice)
+                nuovo.Nome = TRIM(nome)
+                nuovo.Reparto = TRIM(reparto)
+                nuovo.Priorita = TRIM(priorita)
+                nuovo.DataAssunzione = TRIM(dataAssunzione)
+                nuovo.Eta = eta
+                nuovo.Attivo = attivo
+                nuovo.Newsletter = newsletter
+                nuovo.Saldo = VAL(saldo)
+                nuovo.Note = TRIM(nota)
 
-            esporta = 1
-            modo = ""
-            rigaSel = ""
+                IF modo = "N" THEN
+                    ISAM APPEND AG, nuovo
+                    messaggio = "Nuovo record salvato: " + TRIM(nuovo.Codice)
+                ELSE
+                    ISAM SEEK AG, codiceOriginale
+                    IF ISAM.FOUND() THEN
+                        ISAM PUT AG, nuovo
+                        messaggio = "Record modificato: " + TRIM(nuovo.Codice)
+                    ELSE
+                        messaggio = "Record originale non trovato: " + codiceOriginale
+                    END IF
+                END IF
+
+                esporta = 1
+                modo = ""
+                rigaSel = ""
+            END IF
         END IF
     LOOP
 
@@ -604,4 +630,5 @@ SUB Main()
     PRINT "RISULTATO: TUI_AGENDA_OK"
     PRINT "FILE ISAM: work/agenda_tui.isdb"
     PRINT "REPORT CSV: work/agenda_tui.csv"
+    IF sdlMode = 1 THEN gmb_tui_sdl_stop()
 END SUB

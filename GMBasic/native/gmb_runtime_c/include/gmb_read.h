@@ -109,6 +109,8 @@ void gmb_read_set_valid(int idx, int addr);
 void gmb_read_set_caption(int idx, const char* caption);
 /* Loop READ (park-based): WHEN→skip, VALID→re-focus, ENTER/TAB/ESC; poi ApplyAll. */
 int  gmb_read_run(gmb_read_ctx_t* ctx);
+/* Esito dell'ultimo READ (enum gmb_read_state_t) — utilizzabile via FFI dall'host BASIC. */
+int  gmb_read_last_state(void);
 /* Processa un key event per il campo attivo (edit + navigazione + VALID). */
 void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key);
 int  gmb_read_when_ok(gmb_read_ctx_t* ctx, gmb_read_field_t* f);

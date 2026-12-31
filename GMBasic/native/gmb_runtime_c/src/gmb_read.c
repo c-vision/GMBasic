@@ -17,6 +17,7 @@ gmb_read_field_t* gmb_read_add_textfield_typed(gmb_read_ctx_t* ctx, int row, int
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdlib.h>
 #include "gmb_input_field.h"   /* P7 blocco 9: regole dei campi (maschera/valuta) alla conferma */
 #include "gmb_form_read.h"     /* SAY registrati: resa nel READ TUI testuale */
 extern FILE* gmb_tui_console_out(void);
@@ -646,10 +647,35 @@ static void rt_field_show(const gmb_read_field_t* f, char* out, int cap)
 }
 static int g_tui_text_started = 0;
 static int g_tui_text_atexit = 0;
+static int g_tui_text_sdl = 0;   /* sessione READ su SDLConsole: niente ANSI sul terminale */
+static int g_last_read_state = 0;
 static int g_tb_hdr_x = 0;   /* x del click su header TBrowse (sentinella __TB_HDR_x__) */
+
+static int read_tui_sdl_active(void)
+{
+    extern int gmb_tui_sdl_active(void);
+    return gmb_tui_sdl_active();
+}
+
+/* Emissione del frame TUI: sul terminale (ANSI) oppure nel modello a celle
+ * della SDLConsole attiva (stessa stringa ANSI interpretata da SdlConsole). */
+static void read_text_emit(const char* s)
+{
+    if (!s) return;
+    if (read_tui_sdl_active()) {
+        extern void gmb_tui_sdl_write_ansi(const char*);
+        extern void gmb_tui_sdl_render(void);
+        gmb_tui_sdl_write_ansi(s);
+        gmb_tui_sdl_render();
+        return;
+    }
+    FILE* co = gmb_tui_console_out();
+    if (co) { fputs(s, co); fflush(co); }
+}
 
 static void read_text_atexit_restore(void)
 {
+    if (read_tui_sdl_active() || g_tui_text_sdl) return;
     FILE* co = gmb_tui_console_out();
     if (!co) return;
     if (g_tui_text_started) {
@@ -667,8 +693,12 @@ static void read_text_form_end(void)
 {
     if (!g_tui_text_started) return;
     g_tui_text_started = 0;
-    FILE* co = gmb_tui_console_out();
-    if (co) { fputs("\x1b[?1006l\x1b[?1000l\x1b[0m\x1b[2J\x1b[H\x1b[?25h", co); fflush(co); }
+    if (!read_tui_sdl_active()) {
+        FILE* co = gmb_tui_console_out();
+        if (co) { fputs("\x1b[?1006l\x1b[?1000l\x1b[0m\x1b[2J\x1b[H\x1b[?25h", co); fflush(co); }
+    }
+    /* SDLConsole: nessun frame vuoto/intermedio qui (niente flash al cambio
+     * schermata); il prossimo READ ridisegna e presenta in un colpo solo. */
     gmb_form_clear();   /* i SAY del form concluso non restano nel successivo */
     { extern void gmb_raw_input_reader_shutdown(void); gmb_raw_input_reader_shutdown(); }
 }
@@ -694,10 +724,15 @@ static int rt_item_at(const char* items, int idx, char* out, int cap)
 
 static void read_text_draw(gmb_read_ctx_t* ctx, int first)
 {
-    FILE* co = gmb_tui_console_out();
-    if (!co) return;
+    int sdl = read_tui_sdl_active();
+    if (sdl) g_tui_text_sdl = 1;
+    if (!sdl) {
+        FILE* co = gmb_tui_console_out();
+        if (!co) return;
+    }
     int cols = 80, rows = 24;
-    gmb_terminal_size(&cols, &rows);
+    if (sdl) { extern void gmb_tui_sdl_grid_size(int*, int*); gmb_tui_sdl_grid_size(&cols, &rows); }
+    else gmb_terminal_size(&cols, &rows);
     if (cols < 40) cols = 80;
     if (rows < 10) rows = 24;
     char b[32768]; int n = 0; b[0] = 0;
@@ -813,8 +848,7 @@ static void read_text_draw(gmb_read_ctx_t* ctx, int first)
             rt_append(b, &n, (int)sizeof(b), cseq);
         }
     }
-    fwrite(b, 1, (size_t)n, co);
-    fflush(co);
+    read_text_emit(b);
 }
 /* Mouse nel terminale (SGR): click su campo = fuoco; click su riga TBrowse =
  * selezione + conferma (apre la voce); click su header TBrowse = sentinella
@@ -905,7 +939,10 @@ int gmb_read_run(gmb_read_ctx_t* ctx)
 
     int gfx = gmb_gfx_screen_on();
     int tui_text = 0;
-    if (!gfx) { FILE* co = gmb_tui_console_out(); if (co) tui_text = 1; }
+    if (!gfx) {
+        if (read_tui_sdl_active()) tui_text = 1;
+        else { FILE* co = gmb_tui_console_out(); if (co) tui_text = 1; }
+    }
     /* Sessione TUI testuale: il form con VALID viene eseguito un campo per volta
      * (gmb_read_run ripetuto). Il primo run pulisce e disegna i SAY; i successivi
      * ridisegnano solo i campi (senza cancellare: il cursore resta nel campo attivo). */
@@ -932,6 +969,15 @@ int gmb_read_run(gmb_read_ctx_t* ctx)
 
     while (ctx->state == GMB_READ_RUNNING)
     {
+        if (!gfx && tui_text && read_tui_sdl_active()) {
+            extern int gmb_tui_sdl_pump(void);
+            if (gmb_tui_sdl_pump()) {
+                /* Chiusura finestra SDLConsole: termina il programma (interrompibile). */
+                extern void gmb_tui_sdl_stop(void);
+                gmb_tui_sdl_stop();
+                exit(0);
+            }
+        }
         if (gfx) { extern int gmb_form_closed(void);
           if (gmb_form_closed()) { ctx->state = GMB_READ_CANCELLED; break; } }
         if (ctx->active < 0 || ctx->active >= ctx->n_fields)
@@ -1028,6 +1074,13 @@ int gmb_read_run(gmb_read_ctx_t* ctx)
             /* Canale scriptato DOPO form_poll (che ha gia' drenato l'input vero della
              * finestra): rende il READ pilotabile headless anche con --gfx. */
             if (!key) key = read_scripted_key();
+        } else if (read_tui_sdl_active()) {
+            /* SDLConsole: i tasti funzione (F1-F12) arrivano dalla coda host;
+             * gli altri da gmb_tui_sdl_pump -> typeahead globale. */
+            int hk = 0; extern int gmb_tui_host_key_pop(void);
+            hk = gmb_tui_host_key_pop();
+            if (hk) key = hk;
+            else key = gmb_read_wait_key_text(16);
         } else key = gmb_read_wait_key_text(50);
         /* PARK; 0 = timeout → ridisegna */
         if (key == 0) continue;
@@ -1063,10 +1116,14 @@ int gmb_read_run(gmb_read_ctx_t* ctx)
     }
     if (gfx) { extern void gmb_form_set_read_mode(int); gmb_form_set_read_mode(0); }
     int st = ctx->state;
+    g_last_read_state = st;
     /* NON si azzera qui: l emissione legge i valori con gmb_read_value_at() e poi
      * chiama gmb_read_reset() esplicitamente. */
     return st;
 }
+
+/* Esito dell'ultimo READ (GMB_READ_CONFIRMED/CANCELLED) per l'host BASIC. */
+int gmb_read_last_state(void) { return g_last_read_state; }
 
 void gmb_read_apply_all(gmb_read_ctx_t* ctx)
 {

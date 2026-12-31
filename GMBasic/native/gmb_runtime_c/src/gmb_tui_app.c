@@ -1825,6 +1825,29 @@ void gmb_tui_sdl_stop(void) { if (g_app_sdl) { gmb_sdl_console_free(g_app_sdl); 
 
 int gmb_tui_sdl_active(void) { return g_app_sdl ? 1 : 0; }
 
+/* TUI testuale su SDLConsole: il READ scrive i frame ANSI nel modello a celle
+ * della finestra attiva e la presenta (senza toccare stdout/terminale). */
+void gmb_tui_sdl_write_ansi(const char* s)
+{
+    if (g_app_sdl && s) gmb_sdl_console_write(g_app_sdl, s);
+}
+
+void gmb_tui_sdl_grid_size(int* w, int* h)
+{
+    if (w) *w = 80;
+    if (h) *h = 24;
+    if (!g_app_sdl) return;
+    gmb_screen_buffer_t* b = gmb_sdl_console_screen(g_app_sdl);
+    if (!b) return;
+    if (w) *w = gmb_screen_width(b);
+    if (h) *h = gmb_screen_height(b);
+}
+
+void gmb_tui_sdl_render(void)
+{
+    if (g_app_sdl) gmb_sdl_console_render(g_app_sdl);
+}
+
 /* Screenshot PNG della SDLConsole dell'app (verifica visiva/demo). 0 = scritto. */
 int gmb_tui_sdl_snapshot(const char* path)
 {
