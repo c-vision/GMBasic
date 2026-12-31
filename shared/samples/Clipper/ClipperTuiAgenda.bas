@@ -2,24 +2,24 @@
 ' TAG: interattivo — READ attende input (in CI: GMB_TUI_SCRIPT; esempio sotto).
 '
 ' App TUI Clipper completa (interfaccia a caratteri nel terminale, NIENTE finestra SDL):
-'   - schermata TBROWSE / elenco record ISAM in tabella, con ListBox di selezione:
-'     frecce SU/GIU' scelgono la riga, INVIO la apre direttamente in modifica;
-'   - voce [CERCA...] nella ListBox per filtrare per codice o nome (INVIO applica,
-'     campo vuoto = tutti); voci [PAGINA SUCCESSIVA]/[PAGINA PRECEDENTE],
-'     [NUOVO RECORD] e [ESCI] selezionabili con SU/GIU' + INVIO;
+'   - schermata TBROWSE: la tabella stessa è una ListBox a più righe; frecce SU/GIU'
+'     spostano direttamente l'evidenziazione sulla riga e INVIO apre quel record in
+'     modifica; al salvataggio (ISAM PUT) si torna alla TBROWSE aggiornata;
+'   - ricerca (voce [CERCA...] nella lista) per codice o nome;
+'   - paginazione (6 righe per pagina) e voci [NUOVO RECORD] / [ESCI];
 '   - form Clipper con molti controlli (@SAY/@GET/READ): TextBox, masked, currency,
-'     DatePicker, ComboBox, ListBox, Spinner, CheckBox (x2) e Memo;
+'     DatePicker, ComboBox, Spinner, CheckBox (x2) e Memo;
 '   - scrittura su file: tabella ISAM indicizzata su Codice + report CSV aggiornato;
 '   - modifica record con ISAM PUT (e inserimento nuovo con ISAM APPEND);
-'   - tutta la navigazione (TAB, Shift+TAB, frecce, conferma) è automatica nel READ.
+'   - tutta la navigazione (frecce, TAB, Shift+TAB, conferma) è automatica nel READ.
 '
 ' Esecuzione interattiva (dalla radice del monaco, in un terminale VERO):
 '   bash tools/sh/gmb_c99native_run.sh ../shared/samples/Clipper/ClipperTuiAgenda.bas
 '
-' Nella schermata elenco (unico campo = ListBox):
-'   - SU/GIU' cambiare la riga selezionata; INVIO apre la riga in modifica e
-'     alla fine del form si torna alla TBROWSE aggiornata;
-'   - seleziona [CERCA...] e premi INVIO per aprire il form di ricerca;
+' Nella schermata TBROWSE (unico campo = ListBox):
+'   - SU/GIU' muovono la selezione direttamente sulla riga della tabella;
+'   - INVIO apre la riga selezionata in modifica;
+'   - [CERCA...] apre il form di ricerca (INVIO applica il filtro);
 '   - [NUOVO RECORD] apre il form vuoto; [ESCI] termina il programma.
 '
 ' Domini: Clipper CONTROLS/ISAM/IO/STRINGS. Lo script compila ed esegue su C99Native.
@@ -112,13 +112,12 @@ SUB Main()
     DIM codiceOriginale AS STRING
     DIM curr AS TAgenda
     DIM nuovo AS TAgenda
-    DIM ridEtichette(7) AS STRING
+    DIM ridEtichette(5) AS STRING
     DIM pagina AS INTEGER
     DIM pagine AS INTEGER
     DIM totale AS INTEGER
     DIM visibili AS INTEGER
     DIM indice AS INTEGER
-    DIM riga AS INTEGER
     DIM matchOk AS INTEGER
     DIM target AS INTEGER
     DIM visto AS INTEGER
@@ -144,7 +143,7 @@ SUB Main()
     filtro = ""
     ricerca = ""
     rigaSel = ""
-    messaggio = "Seleziona una riga con SU/GIU' e premi INVIO per aprirla in modifica."
+    messaggio = "SU/GIU' muove la selezione sulla riga; INVIO apre il record in modifica."
     modo = ""
     pagina = 1
     uscita = 0
@@ -188,13 +187,13 @@ SUB Main()
             ISAM SKIP AG, 1
         LOOP
 
-        pagine = INT((totale + 7) / 8)
+        pagine = INT((totale + 5) / 6)
         IF pagine < 1 THEN pagine = 1
         IF pagina > pagine THEN pagina = pagine
         IF pagina < 1 THEN pagina = 1
 
-        ' Secondo giro: disegna la pagina corrente (fino a 8 righe) e prepara
-        ' le voci della ListBox di selezione.
+        ' Secondo giro: prepara le righe della pagina corrente (fino a 6):
+        ' saranno le voci della ListBox disegnata direttamente nella tabella.
         visibili = 0
         indice = 0
         ISAM GO AG, TOP
@@ -208,19 +207,13 @@ SUB Main()
             END IF
             IF matchOk = 1 THEN
                 indice = indice + 1
-                IF indice > (pagina - 1) * 8 AND indice <= pagina * 8 THEN
-                    riga = 6 + (indice - (pagina - 1) * 8)
-                    @ riga, 2 SAY PADL(TRIM$(STR$(indice)), 2) + "  " + PADR(TRIM(curr.Codice), 12) + "  " + PADR(TRIM(curr.Nome), 24) + "  " + PADR(TRIM(curr.Reparto), 11) + "  " + PADL(TRIM$(STR$(curr.Eta)), 4) + "  " + PADL(TRIM$(STR$(curr.Saldo)), 9)
-                    ridEtichette(visibili) = PADL(TRIM$(STR$(indice)), 2) + "  " + PADR(TRIM(curr.Codice), 12) + "  " + PADR(TRIM(curr.Nome), 24)
+                IF indice > (pagina - 1) * 6 AND indice <= pagina * 6 THEN
+                    ridEtichette(visibili) = PADL(TRIM$(STR$(indice)), 2) + "  " + PADR(TRIM(curr.Codice), 12) + "  " + PADR(TRIM(curr.Nome), 24) + "  " + PADR(TRIM(curr.Reparto), 11) + "  " + PADL(TRIM$(STR$(curr.Eta)), 4) + "  " + PADL(TRIM$(STR$(curr.Saldo)), 9)
                     visibili = visibili + 1
                 END IF
             END IF
             ISAM SKIP AG, 1
         LOOP
-
-        IF visibili = 0 THEN
-            @ 8, 4 SAY "(nessun record corrispondente al filtro)"
-        END IF
 
         ' Voci selezionabili nella ListBox: righe della pagina + azioni.
         nItems = visibili + 1
@@ -246,13 +239,13 @@ SUB Main()
         idxEt = idxEt + 1
         etichette(idxEt) = "[ESCI]"
 
-        @ 15, 2 SAY "Record " + TRIM$(STR$(totale)) + " - pagina " + TRIM$(STR$(pagina)) + "/" + TRIM$(STR$(pagine)) + " (8 per pagina)"
-        @ 16, 2 SAY LEFT$(messaggio, 76)
+        @ 19, 2 SAY "Record " + TRIM$(STR$(totale)) + " - pagina " + TRIM$(STR$(pagina)) + "/" + TRIM$(STR$(pagine)) + " (6 per pagina)"
+        @ 20, 2 SAY LEFT$(messaggio, 76)
 
-        @ 18, 2 SAY "Seleziona record (SU/GIU' per scorrere, INVIO per aprire):"
-        @ 19, 2 GET rigaSel TYPE "ListBox" ITEMS etichette SIZE 76
+        ' La ListBox È la tabella: righe a partire da (7, 2), selezione in evidenza.
+        @ 7, 2 GET rigaSel TYPE "ListBox" ITEMS etichette SIZE 76
 
-        @ 21, 2 SAY "SU/GIU'=riga  INVIO=apri in modifica  [CERCA...]=filtro  [ESCI]=esci"
+        @ 22, 2 SAY "SU/GIU'=riga  INVIO=apri in modifica  [CERCA...]=filtro  [ESCI]=esci"
         READ
 
         scelta = TRIM(rigaSel)
@@ -288,7 +281,7 @@ SUB Main()
                 IF TRIM(ridEtichette(k)) = scelta THEN sceltaIdx = k
             NEXT k
             IF sceltaIdx >= 0 THEN
-                target = (pagina - 1) * 8 + sceltaIdx + 1
+                target = (pagina - 1) * 6 + sceltaIdx + 1
                 trovato = 0
                 visto = 0
                 ISAM GO AG, TOP
@@ -367,7 +360,7 @@ SUB Main()
             @ 9, 26 GET reparto TYPE "ComboBox" ITEMS reparti SIZE 18
 
             @ 10, 4 SAY "Priorita'..........:"
-            @ 10, 26 GET priorita TYPE "ListBox" ITEMS prioritaList SIZE 14
+            @ 10, 26 GET priorita TYPE "ComboBox" ITEMS prioritaList SIZE 14
 
             @ 11, 4 SAY "Eta'...............:"
             @ 11, 26 GET eta TYPE "Spinner" RANGE 18, 99 STEP 1 SIZE 8

@@ -115,7 +115,17 @@ gmb_read_field_t* gmb_read_add_textfield_typed(gmb_read_ctx_t* ctx, int row, int
             f->num = (initial && *initial) ? atof(initial) : vmin;
         } else if (type_is(type, "datepicker")) {
             f->kind = 3;
-        } else if (type_is(type, "listbox") || type_is(type, "combobox")) {
+        } else if (type_is(type, "listbox")) {
+            /* TUI testuale: ListBox = lista a più righe nel punto del campo
+             * (righe selezionabili con SU/GIU', INVIO conferma). kind 8. */
+            f->kind = 8; f->num = 0;
+            if (initial && *initial && items && *items) {
+                char tmp[512]; snprintf(tmp, sizeof(tmp), "%s", items);
+                char* sv = NULL; int idx = 0;
+                for (char* it = strtok_r(tmp, "|", &sv); it; it = strtok_r(NULL, "|", &sv), idx++)
+                    if (strcasecmp(it, initial) == 0) { f->num = idx; break; }
+            }
+        } else if (type_is(type, "combobox")) {
             f->kind = 5; f->num = 0;
             /* Preseleziona l'item uguale al valore iniziale (es. "IT"). */
             if (initial && *initial && items && *items) {
@@ -471,7 +481,7 @@ void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
     }
     /* Controlli a valore (spinner/checkbox/list): frecce e spazio cambiano il valore
      * senza spostare il fuoco; TAB/INVIO restano navigazione/conferma. */
-    if (f && (f->kind == 2 || f->kind == 4 || f->kind == 5) &&
+    if (f && (f->kind == 2 || f->kind == 4 || f->kind == 5 || f->kind == 8) &&
         !(key == GMB_KEY_ESC || key == GMB_KEY_TAB || key == GMB_KEY_ENTER)) {
         if (f->kind == 2) {
             double step = f->vstep > 0 ? f->vstep : 1.0;
@@ -493,7 +503,7 @@ void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
                 f->num = f->num != 0 ? 0.0 : 1.0;
             return;
         }
-        if (f->kind == 5) {
+        if (f->kind == 5 || f->kind == 8) {
             int n = read_items_count(f->items);
             if (n <= 0) return;
             int idx = (int)(f->num + 0.5);
@@ -625,6 +635,25 @@ static void read_text_form_end(void)
     { extern void gmb_raw_input_reader_shutdown(void); gmb_raw_input_reader_shutdown(); }
 }
 
+static int rt_item_at(const char* items, int idx, char* out, int cap)
+{
+    if (!items || !*items || idx < 0 || cap <= 0) return 0;
+    const char* p = items;
+    int i = 0;
+    while (p && *p) {
+        const char* e = strchr(p, '|');
+        size_t len = e ? (size_t)(e - p) : strlen(p);
+        if (i == idx) {
+            if (len > (size_t)(cap - 1)) len = (size_t)(cap - 1);
+            memcpy(out, p, len); out[len] = 0;
+            return 1;
+        }
+        if (!e) break;
+        p = e + 1; i++;
+    }
+    return 0;
+}
+
 static void read_text_draw(gmb_read_ctx_t* ctx, int first)
 {
     FILE* co = gmb_tui_console_out();
@@ -654,6 +683,35 @@ static void read_text_draw(gmb_read_ctx_t* ctx, int first)
         gmb_read_field_t* f = &ctx->fields[i];
         int r = f->row, c = f->col;
         if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
+        if (f->kind == 8) {
+            /* ListBox TUI testuale: tutte le voci in colonna, selezione evidenziata. */
+            int nIt = read_items_count(f->items);
+            int sel = (int)(f->num + 0.5);
+            int w = f->width > 0 ? f->width : 76;
+            int avail = cols - c - 1;
+            if (avail < 1) avail = 1;
+            if (w > avail) w = avail;
+            if (w < 1) w = 1;
+            for (int it = 0; it < nIt; it++) {
+                int rr = r + it;
+                if (rr < 0 || rr >= rows) continue;
+                char item[512];
+                if (!rt_item_at(f->items, it, item, (int)sizeof(item))) item[0] = 0;
+                char line[600]; int dl = (int)strlen(item), o = 0;
+                for (int k = 0; k < w && o < (int)sizeof(line) - 1; k++)
+                    line[o++] = (k < dl) ? item[k] : ' ';
+                line[o] = 0;
+                int active = (i == ctx->active && it == sel);
+                int err = active && f->err_active && f->error[0];
+                char seq[64];
+                snprintf(seq, sizeof(seq), "\x1b[%d;%dH%s", rr + 1, c + 1,
+                         err ? "\x1b[1;37;41m" : active ? "\x1b[1;30;46m" : "\x1b[0;37;40m");
+                rt_append(b, &n, (int)sizeof(b), seq);
+                rt_append(b, &n, (int)sizeof(b), line);
+                rt_append(b, &n, (int)sizeof(b), "\x1b[0m");
+            }
+            continue;
+        }
         char disp[512]; rt_field_show(f, disp, (int)sizeof(disp));
         int w = f->width > 0 ? f->width : 20;
         int avail = cols - c - 1;
@@ -688,22 +746,29 @@ static void read_text_draw(gmb_read_ctx_t* ctx, int first)
     if (ctx->active >= 0 && ctx->active < ctx->n_fields) {
         gmb_read_field_t* cf = &ctx->fields[ctx->active];
         int cr = cf->row, cc = cf->col;
-        if (cr >= 0 && cr < rows && cc >= 0 && cc < cols) {
-            int w = cf->width > 0 ? cf->width : 20;
-            int avail = cols - cc - 1;
-            if (avail < 1) avail = 1;
-            if (w > avail) w = avail;
-            if (w < 1) w = 1;
-            int off = 0;
-            if (cf->kind == 4) off = 1;                 /* dentro [X] */
-            else if (cf->kind == 2 || cf->kind == 5) off = 2;   /* dopo "< " */
-            else {
-                off = cf->edit_cur;
-                if (off < 0) off = 0;
-                if (off > w - 1) off = w - 1;
-            }
+        int w = cf->width > 0 ? cf->width : 20;
+        int avail = cols - cc - 1;
+        if (avail < 1) avail = 1;
+        if (w > avail) w = avail;
+        if (w < 1) w = 1;
+        int off = 0;
+        if (cf->kind == 8) {
+            int sel = (int)(cf->num + 0.5);
+            int ni = read_items_count(cf->items);
+            if (sel < 0) sel = 0;
+            if (sel >= ni) sel = ni > 0 ? ni - 1 : 0;
+            cr = cf->row + sel;
+            off = 0;
+        } else if (cf->kind == 4) off = 1;                 /* dentro [X] */
+        else if (cf->kind == 2 || cf->kind == 5) off = 2;   /* dopo "< " */
+        else {
+            off = cf->edit_cur;
             if (off < 0) off = 0;
-            if (off >= w) off = w - 1;
+            if (off > w - 1) off = w - 1;
+        }
+        if (off < 0) off = 0;
+        if (off >= w) off = w - 1;
+        if (cr >= 0 && cr < rows && cc >= 0 && cc < cols) {
             char cseq[48];
             snprintf(cseq, sizeof(cseq), "\x1b[%d;%dH\x1b[?25h", cr + 1, cc + 1 + off);
             rt_append(b, &n, (int)sizeof(b), cseq);
@@ -890,7 +955,7 @@ const char* gmb_read_field_text(gmb_read_field_t* f)
         snprintf(f->valbuf, sizeof(f->valbuf), "%.15g", f->num);
         return f->valbuf;
     }
-    if (f && f->kind == 5) {                           /* list/combobox: indice 1-based -> label */
+    if (f && (f->kind == 5 || f->kind == 8)) {       /* list/combobox: indice 1-based -> label */
         int idx = (int)(f->num + 0.5) + 1;   /* 0-based widget -> 1-based Clipper */
         if (idx > 0 && idx <= 64 && f->items[0]) {
             int i = 1; const char* p = f->items;

@@ -13,12 +13,12 @@
 typedef struct gmb_read_field {
     gmb_control_t* ctrl;        /* text-input CONTROLS (nel registry) */
     int   form_wid;             /* >=0: campo reso come WIDGET form (grafica) */
-    int   kind;                 /* 0=text,1=num,2=spinner,3=date,4=check,5=list */
+    int   kind;                 /* 0=text,1=num,2=spinner,3=date,4=check,5=combo,8=listbox TUI */
     double num;                 /* valore per spinner/check/list */
     double vmin, vmax, vstep;   /* spinner: limiti e passo */
     char  caption[96];          /* CAPTION (checkbox e altri: resa TUI testuale) */
-    char  items[512];           /* items per list/combobox ("a|b|c") */
-    char  valbuf[64];           /* valore corrente come testo (spinner/check/list) */
+    char  items[1024];          /* items per list/combobox ("a|b|c") */
+    char  valbuf[256];          /* valore corrente come testo (spinner/check/list) */
     char  type[24];
     gmb_string_t val;           /* valore (widget form: strptr su questo) */
     int   handle;               /* handle del controllo */
