@@ -240,6 +240,8 @@ int gmb_read_wait_key(int timeout_ms)
         if (b == 0x1E) return GMB_K_UP;
         if (b == 0x1F) return GMB_K_DOWN;
         if (b == 0x0F) return GMB_K_BTAB;
+        if (b == 0x0E) return GMB_K_F3;
+        if (b == 0x0B) return GMB_K_F5;
         if (b == 0x08 || b == 0x7F) return GMB_K_BS;
     }
     /* Tasti speciali (multi-byte, vedi GMB_KEY_*): 0x1B + lettera. */
@@ -308,6 +310,8 @@ int gmb_read_wait_key_text(int timeout_ms)
             if (b == 0x1E) return GMB_K_UP;
             if (b == 0x1F) return GMB_K_DOWN;
             if (b == 0x0F) return GMB_K_BTAB;
+            if (b == 0x0E) return GMB_K_F3;
+            if (b == 0x0B) return GMB_K_F5;
             if (b == 0x08 || b == 0x7F) return GMB_K_BS;
         }
     }
@@ -478,6 +482,21 @@ void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
         if (ctx->n_fields > 0)
             ctx->active = (ctx->active + ctx->n_fields - 1) % ctx->n_fields;
         return;
+    }
+    /* TBrowse TUI (ListBox a righe, kind 8): tasti funzione di testata.
+     *   F3 / S / '/'  -> mostra/nascondi la riga filtro sotto l'header
+     *   SPAZIO / F5 / O -> ordina per la colonna selezionata (asc/desc)
+     *   SINISTRA/DESTRA -> colonna precedente/successiva
+     * Il READ termina con un valore sentinella che il chiamante interpreta. */
+    if (f && f->kind == 8) {
+        if (read_key_is_left(key))  { f->num = -3; ctx->state = GMB_READ_CONFIRMED; return; }
+        if (read_key_is_right(key)) { f->num = -4; ctx->state = GMB_READ_CONFIRMED; return; }
+        if (key == GMB_K_F3 || key == 's' || key == 'S' || key == '/') {
+            f->num = -1; ctx->state = GMB_READ_CONFIRMED; return;
+        }
+        if (key == ' ' || key == 'o' || key == 'O' || key == GMB_K_F5) {
+            f->num = -2; ctx->state = GMB_READ_CONFIRMED; return;
+        }
     }
     /* Controlli a valore (spinner/checkbox/list): frecce e spazio cambiano il valore
      * senza spostare il fuoco; TAB/INVIO restano navigazione/conferma. */
@@ -959,6 +978,13 @@ const char* gmb_read_field_text(gmb_read_field_t* f)
         return f->valbuf;
     }
     if (f && (f->kind == 5 || f->kind == 8)) {       /* list/combobox: indice 1-based -> label */
+        if (f->kind == 8 && f->num < 0) {
+            int c = (int)(-f->num + 0.5);
+            if (c == 1) return "__TB_FILTER__";
+            if (c == 2) return "__TB_SORT__";
+            if (c == 3) return "__TB_LEFT__";
+            if (c == 4) return "__TB_RIGHT__";
+        }
         int idx = (int)(f->num + 0.5) + 1;   /* 0-based widget -> 1-based Clipper */
         if (idx > 0 && idx <= 64 && f->items[0]) {
             int i = 1; const char* p = f->items;

@@ -2,12 +2,12 @@
 ' TAG: interattivo — READ attende input (in CI: GMB_TUI_SCRIPT; esempio sotto).
 '
 ' App TUI Clipper completa (interfaccia a caratteri nel terminale, NIENTE finestra SDL):
-'   - TBROWSE: la tabella È la lista selezionabile (SU/GIU' spostano l'evidenziazione
-'     sulla riga; INVIO apre subito il record in modifica e al salvataggio si torna
-'     alla TBROWSE aggiornata);
-'   - riga integrata nel TBROWSE per FILTRO (testo su codice/nome/reparto) e ORDINE
-'     (Codice/Nome/Reparto/Eta'/Saldo, crescente o decrescente): nessun form separato;
-'   - paginazione (6 righe per pagina) e voci [NUOVO RECORD] / [ESCI] nella lista;
+'   - TBROWSE: ogni colonna dell'header mostra ▲▼ per l'ordinamento; SU/GIU' spostano
+'     la selezione sulla riga e INVIO apre subito il record in modifica;
+'   - SINISTRA/DESTRA scelgono la colonna, SPAZIO (o F5) ordina asc/desc su quella colonna;
+'   - S (o F3, /) apre/chiude la RIGA FILTRO sotto l'header: un campo editabile per
+'     colonna (Codice, Nome, Reparto, Eta', Saldo), INVIO conferma e filtra (AND);
+'   - paginazione (5 righe per pagina) e voci [NUOVO RECORD] / [ESCI] nella lista;
 '   - form Clipper con molti controlli (@SAY/@GET/READ): TextBox, masked, currency,
 '     DatePicker, ComboBox, Spinner, CheckBox (x2) e Memo;
 '   - scrittura su file: tabella ISAM indicizzata su Codice + report CSV aggiornato;
@@ -16,13 +16,6 @@
 '
 ' Esecuzione interattiva (dalla radice del monaco, in un terminale VERO):
 '   bash tools/sh/gmb_c99native_run.sh ../shared/samples/Clipper/ClipperTuiAgenda.bas
-'
-' Nella schermata TBROWSE:
-'   - SU/GIU' muovono la selezione direttamente sulle righe della tabella;
-'   - INVIO sulla riga apre il record in modifica;
-'   - TAB porta alla riga integrata Ordina/Filtro: frecce su Ordina cambiano
-'     l'ordinamento, in Filtro si scrive il testo (vuoto = tutti) e INVIO applica;
-'   - [NUOVO RECORD] apre il form vuoto; [ESCI] termina il programma.
 '
 ' Domini: Clipper CONTROLS/ISAM/IO/STRINGS. Lo script compila ed esegue su C99Native.
 
@@ -104,23 +97,23 @@ SUB Main()
     prioritaList(1) = "Media"
     prioritaList(2) = "Bassa"
 
-    DIM sortItems(9) AS STRING
-    sortItems(0) = "Codice A-Z"
-    sortItems(1) = "Codice Z-A"
-    sortItems(2) = "Nome A-Z"
-    sortItems(3) = "Nome Z-A"
-    sortItems(4) = "Reparto A-Z"
-    sortItems(5) = "Reparto Z-A"
-    sortItems(6) = "Eta' crescente"
-    sortItems(7) = "Eta' decrescente"
-    sortItems(8) = "Saldo crescente"
-    sortItems(9) = "Saldo decrescente"
+    DIM colNames(4) AS STRING
+    colNames(0) = "Codice"
+    colNames(1) = "Nome"
+    colNames(2) = "Reparto"
+    colNames(3) = "Eta'"
+    colNames(4) = "Saldo"
 
     ' ── Stato dell'applicazione ─────────────────────────────────────────────
-    DIM filtro AS STRING
-    DIM filtroEdit AS STRING
-    DIM sortCorrente AS STRING
-    DIM sortSel AS STRING
+    DIM filtroCod AS STRING
+    DIM filtroNom AS STRING
+    DIM filtroRep AS STRING
+    DIM filtroEta AS STRING
+    DIM filtroSal AS STRING
+    DIM mostraFiltro AS INTEGER
+    DIM colSel AS INTEGER
+    DIM sortCol AS INTEGER
+    DIM sortAsc AS INTEGER
     DIM rigaSel AS STRING
     DIM scelta AS STRING
     DIM codiceScelto AS STRING
@@ -129,7 +122,7 @@ SUB Main()
     DIM codiceOriginale AS STRING
     DIM curr AS TAgenda
     DIM nuovo AS TAgenda
-    DIM ridEtichette(5) AS STRING
+    DIM ridEtichette(4) AS STRING
     DIM vCod(63) AS STRING
     DIM vNom(63) AS STRING
     DIM vRep(63) AS STRING
@@ -142,11 +135,11 @@ SUB Main()
     DIM indice AS INTEGER
     DIM idx AS INTEGER
     DIM idxSel AS INTEGER
-    DIM sortMode AS INTEGER
     DIM s AS INTEGER
     DIM i AS INTEGER
     DIM fatto AS INTEGER
     DIM scambia AS INTEGER
+    DIM cmp AS INTEGER
     DIM matchOk AS INTEGER
     DIM uscita AS INTEGER
     DIM esporta AS INTEGER
@@ -157,8 +150,9 @@ SUB Main()
     DIM tmpS AS STRING
     DIM tmpN AS INTEGER
     DIM tmpD AS DOUBLE
-    DIM nuovoFiltro AS STRING
-    DIM nuovoSort AS STRING
+    DIM rigaLista AS INTEGER
+    DIM rigaSep AS INTEGER
+    DIM hdr AS STRING
 
     DIM nome AS STRING
     DIM codice AS STRING
@@ -171,12 +165,17 @@ SUB Main()
     DIM newsletter AS INTEGER
     DIM nota AS STRING
 
-    filtro = ""
-    filtroEdit = ""
-    sortCorrente = "Codice A-Z"
-    sortSel = sortCorrente
+    filtroCod = ""
+    filtroNom = ""
+    filtroRep = ""
+    filtroEta = ""
+    filtroSal = ""
+    mostraFiltro = 0
+    colSel = 0
+    sortCol = 0
+    sortAsc = 1
     rigaSel = ""
-    messaggio = "SU/GIU' seleziona la riga; INVIO apre in modifica. TAB: Ordina/Filtro."
+    messaggio = "Elenco record: SU/GIU' seleziona, INVIO apre in modifica."
     modo = ""
     pagina = 1
     uscita = 0
@@ -197,17 +196,26 @@ SUB Main()
             esporta = 0
         END IF
 
-        ' ── TBROWSE: carica in memoria i record filtrati, poi ordina ───────
+        ' ── TBROWSE: carica in memoria i record filtrati per colonna ────────
         totale = 0
         ISAM GO AG, TOP
         DO WHILE NOT ISAM.EOF()
             ISAM GET AG, curr
             matchOk = 1
-            IF LEN(filtro) > 0 THEN
-                matchOk = 0
-                IF INSTR(UPPER(TRIM(curr.Codice)), filtro) > 0 THEN matchOk = 1
-                IF INSTR(UPPER(TRIM(curr.Nome)), filtro) > 0 THEN matchOk = 1
-                IF INSTR(UPPER(TRIM(curr.Reparto)), filtro) > 0 THEN matchOk = 1
+            IF LEN(TRIM(filtroCod)) > 0 THEN
+                IF INSTR(UPPER(TRIM(curr.Codice)), UPPER(TRIM(filtroCod))) = 0 THEN matchOk = 0
+            END IF
+            IF LEN(TRIM(filtroNom)) > 0 THEN
+                IF INSTR(UPPER(TRIM(curr.Nome)), UPPER(TRIM(filtroNom))) = 0 THEN matchOk = 0
+            END IF
+            IF LEN(TRIM(filtroRep)) > 0 THEN
+                IF INSTR(UPPER(TRIM(curr.Reparto)), UPPER(TRIM(filtroRep))) = 0 THEN matchOk = 0
+            END IF
+            IF LEN(TRIM(filtroEta)) > 0 THEN
+                IF INSTR(TRIM$(STR$(curr.Eta)), TRIM(filtroEta)) = 0 THEN matchOk = 0
+            END IF
+            IF LEN(TRIM(filtroSal)) > 0 THEN
+                IF INSTR(TRIM$(STR$(curr.Saldo)), TRIM(filtroSal)) = 0 THEN matchOk = 0
             END IF
             IF matchOk = 1 AND totale < 64 THEN
                 vCod(totale) = TRIM(curr.Codice)
@@ -220,39 +228,30 @@ SUB Main()
             ISAM SKIP AG, 1
         LOOP
 
-        sortMode = 0
-        FOR s = 0 TO 9
-            IF sortItems(s) = sortCorrente THEN sortMode = s
-        NEXT s
-
         IF totale > 1 THEN
             fatto = 0
             DO WHILE fatto = 0
                 fatto = 1
                 FOR i = 0 TO totale - 2
-                    scambia = 0
-                    IF sortMode = 0 THEN
-                        IF vCod(i) > vCod(i + 1) THEN scambia = 1
-                    ELSEIF sortMode = 1 THEN
-                        IF vCod(i) < vCod(i + 1) THEN scambia = 1
-                    ELSEIF sortMode = 2 THEN
-                        IF UPPER(vNom(i)) > UPPER(vNom(i + 1)) THEN scambia = 1
-                    ELSEIF sortMode = 3 THEN
-                        IF UPPER(vNom(i)) < UPPER(vNom(i + 1)) THEN scambia = 1
-                    ELSEIF sortMode = 4 THEN
-                        IF UPPER(vRep(i)) > UPPER(vRep(i + 1)) THEN scambia = 1
-                    ELSEIF sortMode = 5 THEN
-                        IF UPPER(vRep(i)) < UPPER(vRep(i + 1)) THEN scambia = 1
-                    ELSEIF sortMode = 6 THEN
-                        IF vEta(i) > vEta(i + 1) THEN scambia = 1
-                    ELSEIF sortMode = 7 THEN
-                        IF vEta(i) < vEta(i + 1) THEN scambia = 1
-                    ELSEIF sortMode = 8 THEN
-                        IF vSal(i) > vSal(i + 1) THEN scambia = 1
-                    ELSEIF sortMode = 9 THEN
-                        IF vSal(i) < vSal(i + 1) THEN scambia = 1
+                    cmp = 0
+                    IF sortCol = 0 THEN
+                        IF vCod(i) > vCod(i + 1) THEN cmp = 1
+                        IF vCod(i) < vCod(i + 1) THEN cmp = -1
+                    ELSEIF sortCol = 1 THEN
+                        IF UPPER(vNom(i)) > UPPER(vNom(i + 1)) THEN cmp = 1
+                        IF UPPER(vNom(i)) < UPPER(vNom(i + 1)) THEN cmp = -1
+                    ELSEIF sortCol = 2 THEN
+                        IF UPPER(vRep(i)) > UPPER(vRep(i + 1)) THEN cmp = 1
+                        IF UPPER(vRep(i)) < UPPER(vRep(i + 1)) THEN cmp = -1
+                    ELSEIF sortCol = 3 THEN
+                        IF vEta(i) > vEta(i + 1) THEN cmp = 1
+                        IF vEta(i) < vEta(i + 1) THEN cmp = -1
+                    ELSE
+                        IF vSal(i) > vSal(i + 1) THEN cmp = 1
+                        IF vSal(i) < vSal(i + 1) THEN cmp = -1
                     END IF
-                    IF scambia = 1 THEN
+                    IF sortAsc = 0 THEN cmp = -cmp
+                    IF cmp > 0 THEN
                         tmpS = vCod(i): vCod(i) = vCod(i + 1): vCod(i + 1) = tmpS
                         tmpS = vNom(i): vNom(i) = vNom(i + 1): vNom(i + 1) = tmpS
                         tmpS = vRep(i): vRep(i) = vRep(i + 1): vRep(i + 1) = tmpS
@@ -264,17 +263,17 @@ SUB Main()
             LOOP
         END IF
 
-        pagine = INT((totale + 5) / 6)
+        pagine = INT((totale + 4) / 5)
         IF pagine < 1 THEN pagine = 1
         IF pagina > pagine THEN pagina = pagine
         IF pagina < 1 THEN pagina = 1
 
-        ' Righe visibili della pagina corrente.
+        ' Righe visibili della pagina corrente (5 per pagina).
         visibili = 0
-        FOR indice = (pagina - 1) * 6 + 1 TO pagina * 6
+        FOR indice = (pagina - 1) * 5 + 1 TO pagina * 5
             IF indice <= totale THEN
                 idx = indice - 1
-                ridEtichette(visibili) = PADL(TRIM$(STR$(indice)), 2) + " " + PADR(vCod(idx), 12) + " " + PADR(vNom(idx), 18) + " " + PADR(vRep(idx), 8) + " " + PADL(TRIM$(STR$(vEta(idx))), 3) + " " + PADL(TRIM$(STR$(vSal(idx))), 8)
+                ridEtichette(visibili) = PADL(TRIM$(STR$(indice)), 2) + " " + PADR(vCod(idx), 12) + " " + PADR(vNom(idx), 18) + " " + PADR(vRep(idx), 10) + " " + PADL(TRIM$(STR$(vEta(idx))), 6) + " " + PADL(TRIM$(STR$(vSal(idx))), 8)
                 visibili = visibili + 1
             END IF
         NEXT indice
@@ -306,33 +305,73 @@ SUB Main()
         @ 2, 2 SAY "║" + PADC(" AGENDA TUI - TBROWSE / RICERCA / MODIFICA RECORD ", 62) + "║"
         @ 3, 2 SAY "╚══════════════════════════════════════════════════════════════╝"
 
-        @ 5, 2 SAY " # " + PADR("CODICE", 12) + " " + PADR("NOME", 18) + " " + PADR("REPARTO", 8) + " " + PADL("ETA", 3) + " " + PADL("SALDO", 8)
-        @ 6, 2 SAY "------------------------------------------------------------"
+        hdr = " # " + "CODICE▲▼    " + " " + "NOME▲▼            " + " " + "REPARTO▲▼ " + " " + "ETA'▲▼" + " " + "SALDO▲▼ "
+        @ 5, 2 SAY hdr
 
-        @ 17, 2 SAY "Record " + TRIM$(STR$(totale)) + " - pagina " + TRIM$(STR$(pagina)) + "/" + TRIM$(STR$(pagine)) + " (6 per pagina)"
-        @ 18, 2 SAY "Ordina:"
-        @ 18, 41 SAY "Filtro:"
-        @ 19, 2 SAY LEFT$(messaggio, 76)
-        @ 21, 2 SAY "SU/GIU'=riga  INVIO=apri  TAB=Ordina/Filtro  INVIO su Filtro=applica"
+        IF mostraFiltro = 1 THEN
+            rigaSep = 7
+            rigaLista = 8
+        ELSE
+            rigaSep = 6
+            rigaLista = 7
+        END IF
+        @ rigaSep, 2 SAY "-------------------------------------------------------------"
 
-        ' Campi: ListBox righe (primo), Ordina, Filtro (ultimo -> INVIO applica).
-        filtroEdit = filtro
-        sortSel = sortCorrente
-        @ 7, 2 GET rigaSel TYPE "ListBox" ITEMS etichette SIZE 60
-        @ 18, 10 GET sortSel TYPE "ComboBox" ITEMS sortItems SIZE 28
-        @ 18, 48 GET filtroEdit SIZE 24
+        @ 17, 2 SAY "Record " + TRIM$(STR$(totale)) + " - pagina " + TRIM$(STR$(pagina)) + "/" + TRIM$(STR$(pagine)) + " (5 per pagina)"
+        @ 18, 2 SAY LEFT$(messaggio, 76)
+        @ 20, 2 SAY "SU/GIU'=riga INVIO=apri <-/->=colonna SPAZIO=ordina S/F3=filtro"
+
+        ' ListBox = tabella; eventuale riga filtro per colonna sotto l'header.
+        @ rigaLista, 2 GET rigaSel TYPE "ListBox" ITEMS etichette SIZE 61
+        IF mostraFiltro = 1 THEN
+            @ 6, 5 GET filtroCod SIZE 12
+            @ 6, 18 GET filtroNom SIZE 18
+            @ 6, 37 GET filtroRep SIZE 10
+            @ 6, 48 GET filtroEta SIZE 6
+            @ 6, 55 GET filtroSal SIZE 8
+        END IF
         READ
 
-        nuovoFiltro = UPPER(TRIM(filtroEdit))
-        nuovoSort = TRIM(sortSel)
-        IF nuovoFiltro <> filtro OR nuovoSort <> sortCorrente THEN
-            filtro = nuovoFiltro
-            sortCorrente = nuovoSort
+        scelta = TRIM(rigaSel)
+        IF scelta = "__TB_FILTER__" THEN
+            IF mostraFiltro = 1 THEN
+                mostraFiltro = 0
+                messaggio = "Riga filtro chiusa"
+            ELSE
+                mostraFiltro = 1
+                messaggio = "Riga filtro: TAB sui campi, INVIO su Saldo per applicare"
+            END IF
+            rigaSel = ""
+        ELSEIF scelta = "__TB_LEFT__" THEN
+            colSel = colSel - 1
+            IF colSel < 0 THEN colSel = 4
+            messaggio = "Colonna: " + colNames(colSel) + " (SPAZIO per ordinare)"
+            rigaSel = ""
+        ELSEIF scelta = "__TB_RIGHT__" THEN
+            colSel = colSel + 1
+            IF colSel > 4 THEN colSel = 0
+            messaggio = "Colonna: " + colNames(colSel) + " (SPAZIO per ordinare)"
+            rigaSel = ""
+        ELSEIF scelta = "__TB_SORT__" THEN
+            IF sortCol = colSel THEN
+                sortAsc = 1 - sortAsc
+            ELSE
+                sortCol = colSel
+                sortAsc = 1
+            END IF
+            IF sortAsc = 1 THEN
+                messaggio = "Ordina: " + colNames(sortCol) + " crescente"
+            ELSE
+                messaggio = "Ordina: " + colNames(sortCol) + " decrescente"
+            END IF
             pagina = 1
             rigaSel = ""
-            messaggio = "Filtro/ordine applicati: scegli la riga e premi INVIO."
+        ELSEIF mostraFiltro = 1 THEN
+            mostraFiltro = 0
+            pagina = 1
+            rigaSel = ""
+            messaggio = "Filtri applicati"
         ELSE
-            scelta = TRIM(rigaSel)
             IF scelta = "[ESCI]" THEN
                 uscita = 1
             ELSEIF scelta = "[NUOVO RECORD]" THEN
@@ -352,7 +391,7 @@ SUB Main()
                     IF TRIM(ridEtichette(k)) = scelta THEN sceltaIdx = k
                 NEXT k
                 IF sceltaIdx >= 0 THEN
-                    idxSel = (pagina - 1) * 6 + sceltaIdx
+                    idxSel = (pagina - 1) * 5 + sceltaIdx
                     codiceScelto = vCod(idxSel)
                     ISAM SEEK AG, codiceScelto
                     IF ISAM.FOUND() THEN

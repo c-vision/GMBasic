@@ -271,7 +271,7 @@ static int read_event_impl(gmb_clipper_state_t* st, gmb_ui_event_t* out)
         out->mouse = ma;
         return 1;
     }
-    if (sl >= 2 && seq[1] == '[')
+    if (sl >= 2 && (seq[1] == '[' || seq[1] == 'O'))
     {
         int key = gmb_terminal_reader_decode_csi_key_len(seq, sl);
         if (key > 0)
@@ -422,7 +422,7 @@ int gmb_raw_input_reader_read_event_core(gmb_clipper_state_t* st, gmb_ui_event_t
         out->mouse = ma;
         return 1;
     }
-    if (sl >= 3 && seq[0] == 0x1B && seq[1] == '[')
+    if (sl >= 3 && seq[0] == 0x1B && (seq[1] == '[' || seq[1] == 'O'))
     {
         int key = gmb_terminal_reader_decode_csi_key_len(seq, sl);
         if (key > 0)
