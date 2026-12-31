@@ -16,7 +16,7 @@ public static class RandomRecordCodec
 
     /// <summary>Errore BASIC 59 "Bad record length": il layout dell'UDT supera LEN.</summary>
     public const int BadRecordLengthError = 59;
-    public const string BadRecordLengthMessage = "Bad record length";
+    public static string BadRecordLengthMessage => RandomRecordNative.ErrorText(1);
 
     private static readonly ConditionalWeakTable<Stream, StrongBox<int>> RecordLengths = new();
 

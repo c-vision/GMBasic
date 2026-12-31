@@ -3728,3 +3728,14 @@ fallback bootstrap (chicken-and-egg quando boot non è caricabile). Originali gi
 `deprecated/commonlib/bundle/` e `GmbBoot.cs`. Verifica: `ProgramBundleCBackedTests` +
 `LibsResolverCBackedTests` 23/23; dylib `libgmb_runtime_core` aggiornata; build standard
 verdi.
+
+## commonlib/io/ — messaggio errore RECORD nel runtime C
+
+`gmb_record_error_text`/`gmb_record_free_str` in `gmb_record.c` (kind 1
+`"Bad record length"`); `RandomRecordNative.ErrorText` espone la P/Invoke e
+`RandomRecordCodec.BadRecordLengthMessage` diventa proprietà che legge il messaggio C.
+Rimossa anche la P/Invoke inutilizzata `ProgramBundleNative.IsManifest`. Originali già in
+`deprecated/commonlib/io/RandomRecordCodec.cs`/`RandomRecordNative.cs` e
+`deprecated/commonlib/bundle/ProgramBundleNative.cs`. Verifica: `RandomRecordCodecCBackedTests`
++ `ProgramBundleCBackedTests` 11/11; dylib `libgmb_runtime_core` aggiornata; build standard
+verdi.

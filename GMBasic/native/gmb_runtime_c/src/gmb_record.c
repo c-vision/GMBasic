@@ -238,6 +238,17 @@ void gmb_record_free_descriptor(char** names, int count, char* tokens) {
 
 double gmb_record_bool_to_double(int value) { return value ? -1.0 : 0.0; }
 
+char* gmb_record_error_text(int kind)
+{
+    const char* s = (kind == 1) ? "Bad record length" : "";
+    size_t n = strlen(s) + 1;
+    char* out = (char*)malloc(n);
+    if (out) memcpy(out, s, n);
+    return out;
+}
+
+void gmb_record_free_str(void* p) { free(p); }
+
 double gmb_record_string_to_double(const char* text) {
     if (!text) return 0.0;
     const char* s = text;

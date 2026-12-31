@@ -10,6 +10,7 @@ public class RandomRecordCodecCBackedTests
     [Fact]
     public void Descriptor_And_RecordSize()
     {
+        Assert.Equal("Bad record length", RandomRecordCodec.BadRecordLengthMessage);
         var (names, tokens) = RandomRecordCodec.ParseDescriptor("ID:l;Nome:s5;Attivo:t;");
         Assert.Equal(new[] { "ID", "Nome", "Attivo" }, names);
         Assert.Equal("ls5t", tokens);

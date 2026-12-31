@@ -86,8 +86,6 @@ internal static class ProgramBundleNative
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? b,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? c);
 
-    [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_is_manifest", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int p_bundle_is_manifest([MarshalAs(UnmanagedType.LPUTF8Str)] string? path);
     [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_path_logs", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr p_bundle_path_logs(IntPtr lines);
     [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_manifest_logs", CallingConvention = CallingConvention.Cdecl)]
@@ -118,8 +116,6 @@ internal static class ProgramBundleNative
         try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
         finally { Free(p); }
     }
-
-    internal static bool IsManifest(string? path) => p_bundle_is_manifest(path) != 0;
 
     internal static string BundleAppPath(string? basFile)
     {

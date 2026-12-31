@@ -57,6 +57,9 @@ void gmb_record_free_descriptor(char** names, int count, char* tokens);
  * vuoto o non numerico → 0). */
 double gmb_record_bool_to_double(int value);
 double gmb_record_string_to_double(const char* text);
+/* Messaggi errore RECORD (heap, gmb_record_free_str): kind 1 = Bad record length. */
+char* gmb_record_error_text(int kind);
+void  gmb_record_free_str(void* p);
 
 #ifdef __cplusplus
 }
