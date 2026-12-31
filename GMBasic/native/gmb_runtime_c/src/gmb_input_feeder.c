@@ -90,6 +90,19 @@ int gmb_input_pump(void)
         gmb_ui_event_t ev;
         memset(&ev, 0, sizeof(ev));
         if (gmb_raw_input_reader_read_event_core(NULL, &ev) != 1) break;
+        if (ev.type == GMB_UIEVENT_MOUSE) {
+            int kind = ev.mouse.kind;
+            if (kind == GMB_MA_CLICK || kind == GMB_MA_DOUBLECLICK)
+                gmb_gfx_input_push_mouse(GMB_GFX_MOUSE_DOWN, ev.mouse.x, ev.mouse.y, 1, 0);
+            else if (kind == GMB_MA_RELEASE)
+                gmb_gfx_input_push_mouse(GMB_GFX_MOUSE_UP, ev.mouse.x, ev.mouse.y, 1, 0);
+            else if (kind == GMB_MA_SCROLLUP)
+                gmb_gfx_input_push_mouse(GMB_GFX_MOUSE_WHEEL, ev.mouse.x, ev.mouse.y, 0, 1);
+            else if (kind == GMB_MA_SCROLLDOWN)
+                gmb_gfx_input_push_mouse(GMB_GFX_MOUSE_WHEEL, ev.mouse.x, ev.mouse.y, 0, -1);
+            n++;
+            continue;
+        }
         if (ev.type != GMB_UIEVENT_KEY) continue;
         char k[8];
         if (gmb_feeder_key_to_utf8(ev.key, k, (int)sizeof(k)))

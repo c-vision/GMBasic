@@ -85,6 +85,66 @@ SUB Main()
     seed.Note = "Seed magazzino"
     ISAM APPEND AG, seed
 
+    seed.Codice = "CL-4004/26"
+    seed.Nome = "Giulia Neri"
+    seed.Reparto = "Amministrazione"
+    seed.Priorita = "Media"
+    seed.DataAssunzione = "12/03/2024"
+    seed.Eta = 31
+    seed.Attivo = 1
+    seed.Newsletter = 0
+    seed.Saldo = 2350.00
+    seed.Note = "Seed amministrazione"
+    ISAM APPEND AG, seed
+
+    seed.Codice = "CL-5005/26"
+    seed.Nome = "Paolo Blu"
+    seed.Reparto = "IT"
+    seed.Priorita = "Alta"
+    seed.DataAssunzione = "05/11/2022"
+    seed.Eta = 45
+    seed.Attivo = 1
+    seed.Newsletter = 1
+    seed.Saldo = 3100.25
+    seed.Note = "Seed sviluppo"
+    ISAM APPEND AG, seed
+
+    seed.Codice = "CL-6006/26"
+    seed.Nome = "Elena Rosa"
+    seed.Reparto = "Vendite"
+    seed.Priorita = "Bassa"
+    seed.DataAssunzione = "18/07/2025"
+    seed.Eta = 27
+    seed.Attivo = 1
+    seed.Newsletter = 1
+    seed.Saldo = 1650.80
+    seed.Note = "Seed vendite"
+    ISAM APPEND AG, seed
+
+    seed.Codice = "CL-7007/26"
+    seed.Nome = "Luca Gialli"
+    seed.Reparto = "Logistica"
+    seed.Priorita = "Media"
+    seed.DataAssunzione = "22/02/2021"
+    seed.Eta = 38
+    seed.Attivo = 0
+    seed.Newsletter = 0
+    seed.Saldo = 2750.40
+    seed.Note = "Seed logistica"
+    ISAM APPEND AG, seed
+
+    seed.Codice = "CL-8008/26"
+    seed.Nome = "Sara Viola"
+    seed.Reparto = "Amministrazione"
+    seed.Priorita = "Alta"
+    seed.DataAssunzione = "09/09/2020"
+    seed.Eta = 52
+    seed.Attivo = 1
+    seed.Newsletter = 0
+    seed.Saldo = 3900.00
+    seed.Note = "Seed direzione"
+    ISAM APPEND AG, seed
+
     ' ── Liste per i controlli del form di modifica/nuovo ────────────────────
     DIM reparti(3) AS STRING
     reparti(0) = "Vendite"
@@ -153,6 +213,8 @@ SUB Main()
     DIM rigaLista AS INTEGER
     DIM rigaSep AS INTEGER
     DIM hdr AS STRING
+    DIM clickX AS INTEGER
+    DIM newCol AS INTEGER
 
     DIM nome AS STRING
     DIM codice AS STRING
@@ -321,19 +383,50 @@ SUB Main()
         @ 18, 2 SAY LEFT$(messaggio, 76)
         @ 20, 2 SAY "SU/GIU'=riga INVIO=apri <-/->=colonna SPAZIO=ordina S/F3=filtro"
 
-        ' ListBox = tabella; eventuale riga filtro per colonna sotto l'header.
+        ' ListBox = tabella (indice fisso 0); riga filtro per colonna con WHEN
+        ' (quando mostraFiltro=0 i campi sono saltati e non disegnati). Quando la
+        ' riga filtro è visibile il READ parte dal primo campo filtro (TYPE "Filter").
         @ rigaLista, 2 GET rigaSel TYPE "ListBox" ITEMS etichette SIZE 61
-        IF mostraFiltro = 1 THEN
-            @ 6, 5 GET filtroCod SIZE 12
-            @ 6, 18 GET filtroNom SIZE 18
-            @ 6, 37 GET filtroRep SIZE 10
-            @ 6, 48 GET filtroEta SIZE 6
-            @ 6, 55 GET filtroSal SIZE 8
-        END IF
+        @ 6, 5 GET filtroCod TYPE "Filter" WHEN mostraFiltro SIZE 12
+        @ 6, 18 GET filtroNom TYPE "Filter" WHEN mostraFiltro SIZE 18
+        @ 6, 37 GET filtroRep TYPE "Filter" WHEN mostraFiltro SIZE 10
+        @ 6, 48 GET filtroEta TYPE "Filter" WHEN mostraFiltro SIZE 6
+        @ 6, 55 GET filtroSal TYPE "Filter" WHEN mostraFiltro SIZE 8
         READ
 
         scelta = TRIM(rigaSel)
-        IF scelta = "__TB_FILTER__" THEN
+        IF LEFT$(scelta, 9) = "__TB_HDR_" THEN
+            ' Click del mouse su una colonna dell'header: ordina quella colonna.
+            clickX = VAL(MID$(scelta, 10, 5))
+            newCol = -1
+            IF clickX >= 5 AND clickX <= 16 THEN
+                newCol = 0
+            ELSEIF clickX >= 18 AND clickX <= 35 THEN
+                newCol = 1
+            ELSEIF clickX >= 37 AND clickX <= 46 THEN
+                newCol = 2
+            ELSEIF clickX >= 48 AND clickX <= 53 THEN
+                newCol = 3
+            ELSEIF clickX >= 55 AND clickX <= 62 THEN
+                newCol = 4
+            END IF
+            IF newCol >= 0 THEN
+                colSel = newCol
+                IF sortCol = newCol THEN
+                    sortAsc = 1 - sortAsc
+                ELSE
+                    sortCol = newCol
+                    sortAsc = 1
+                END IF
+                IF sortAsc = 1 THEN
+                    messaggio = "Ordina: " + colNames(sortCol) + " crescente"
+                ELSE
+                    messaggio = "Ordina: " + colNames(sortCol) + " decrescente"
+                END IF
+                pagina = 1
+            END IF
+            rigaSel = ""
+        ELSEIF scelta = "__TB_FILTER__" THEN
             IF mostraFiltro = 1 THEN
                 mostraFiltro = 0
                 messaggio = "Riga filtro chiusa"

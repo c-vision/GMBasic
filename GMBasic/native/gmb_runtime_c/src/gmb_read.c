@@ -137,6 +137,10 @@ gmb_read_field_t* gmb_read_add_textfield_typed(gmb_read_ctx_t* ctx, int row, int
         } else if (type_is(type, "checkbox")) {
             f->kind = 4;
             f->num = (initial && *initial) ? atof(initial) : 0;
+        } else if (type_is(type, "filter")) {
+            /* Campo della riga filtro del TBrowse: testo normale, INVIO conferma
+             * subito il READ (applica i filtri) invece di passare al campo dopo. */
+            f->kind = 11;
         }
         f->ctrl = NULL; f->handle = -1;
     }
@@ -556,9 +560,9 @@ void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
         }
         case GMB_KEY_ENTER:
         {
-            /* ListBox TUI: INVIO sulla voce selezionata conferma subito il READ
+            /* ListBox TUI / campo filtro: INVIO conferma subito il READ
              * (es. selezione riga TBrowse che apre il record in modifica). */
-            if (f && f->kind == 8) { ctx->state = GMB_READ_CONFIRMED; return; }
+            if (f && (f->kind == 8 || f->kind == 11)) { ctx->state = GMB_READ_CONFIRMED; return; }
             int okv = read_field_rules(f) && gmb_read_valid_ok(ctx, f);
             if (f) f->err_active = okv ? 0 : 1;
             if (okv) {
@@ -631,6 +635,7 @@ static void rt_field_show(const gmb_read_field_t* f, char* out, int cap)
 }
 static int g_tui_text_started = 0;
 static int g_tui_text_atexit = 0;
+static int g_tb_hdr_x = 0;   /* x del click su header TBrowse (sentinella __TB_HDR_x__) */
 
 static void read_text_atexit_restore(void)
 {
@@ -638,9 +643,9 @@ static void read_text_atexit_restore(void)
     if (!co) return;
     if (g_tui_text_started) {
         g_tui_text_started = 0;
-        fputs("\x1b[0m\x1b[2J\x1b[H\x1b[?25h", co);
+        fputs("\x1b[?1006l\x1b[?1000l\x1b[0m\x1b[2J\x1b[H\x1b[?25h", co);
     } else {
-        fputs("\x1b[0m\x1b[?25h", co);
+        fputs("\x1b[?1006l\x1b[?1000l\x1b[0m\x1b[?25h", co);
     }
     fflush(co);
 }
@@ -652,7 +657,7 @@ static void read_text_form_end(void)
     if (!g_tui_text_started) return;
     g_tui_text_started = 0;
     FILE* co = gmb_tui_console_out();
-    if (co) { fputs("\x1b[0m\x1b[2J\x1b[H\x1b[?25h", co); fflush(co); }
+    if (co) { fputs("\x1b[?1006l\x1b[?1000l\x1b[0m\x1b[2J\x1b[H\x1b[?25h", co); fflush(co); }
     gmb_form_clear();   /* i SAY del form concluso non restano nel successivo */
     { extern void gmb_raw_input_reader_shutdown(void); gmb_raw_input_reader_shutdown(); }
 }
@@ -685,7 +690,7 @@ static void read_text_draw(gmb_read_ctx_t* ctx, int first)
     if (cols < 40) cols = 80;
     if (rows < 10) rows = 24;
     char b[32768]; int n = 0; b[0] = 0;
-    rt_append(b, &n, (int)sizeof(b), first ? "\x1b[0m\x1b[2J\x1b[?25l" : "\x1b[0m\x1b[?25l");
+    rt_append(b, &n, (int)sizeof(b), first ? "\x1b[0m\x1b[2J\x1b[?25l\x1b[?1000h\x1b[?1006h" : "\x1b[0m\x1b[?25l");
     if (first) {
         int ns = gmb_form_say_count();
         for (int i = 0; i < ns; i++) {
@@ -703,6 +708,7 @@ static void read_text_draw(gmb_read_ctx_t* ctx, int first)
     }
     for (int i = 0; i < ctx->n_fields; i++) {
         gmb_read_field_t* f = &ctx->fields[i];
+        if (f->skip) continue;
         int r = f->row, c = f->col;
         if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
         if (f->kind == 8) {
@@ -799,12 +805,85 @@ static void read_text_draw(gmb_read_ctx_t* ctx, int first)
     fwrite(b, 1, (size_t)n, co);
     fflush(co);
 }
+/* Mouse nel terminale (SGR): click su campo = fuoco; click su riga TBrowse =
+ * selezione + conferma (apre la voce); click su header TBrowse = sentinella
+ * __TB_HDR_x__ (il chiamante decide la colonna); rotella = riga su/giu'. */
+static int read_text_mouse(gmb_read_ctx_t* ctx, int type, int x, int y, int button, int wheel)
+{
+    (void)button;
+    if (!ctx) return 0;
+    if (type == GMB_GFX_MOUSE_WHEEL) {
+        if (ctx->active >= 0 && ctx->active < ctx->n_fields) {
+            gmb_read_field_t* f = &ctx->fields[ctx->active];
+            if (f->kind == 8) {
+                int n = read_items_count(f->items);
+                if (n > 0) {
+                    int idx = (int)(f->num + 0.5);
+                    idx += (wheel > 0) ? -1 : 1;
+                    idx %= n; if (idx < 0) idx += n;
+                    f->num = idx;
+                    return 1;
+                }
+            }
+        }
+        return 0;
+    }
+    if (type != GMB_GFX_MOUSE_DOWN) return 0;
+    for (int i = 0; i < ctx->n_fields; i++) {
+        gmb_read_field_t* f = &ctx->fields[i];
+        if (!f || f->skip || f->kind == 8) continue;
+        int w = f->width > 0 ? f->width : 20;
+        if (y == f->row && x >= f->col && x < f->col + w) {
+            ctx->active = i;
+            if (f->kind == 0 || f->kind == 3 || f->kind == 6 || f->kind == 7 || f->kind == 11) {
+                int cur = x - f->col;
+                int len = (int)strlen(f->edit);
+                if (cur < 0) cur = 0;
+                if (cur > len) cur = len;
+                f->edit_cur = cur;
+            }
+            return 1;
+        }
+    }
+    for (int i = 0; i < ctx->n_fields; i++) {
+        gmb_read_field_t* f = &ctx->fields[i];
+        if (!f || f->kind != 8) continue;
+        int w = f->width > 0 ? f->width : 76;
+        if (x < f->col || x >= f->col + w) continue;
+        int n = read_items_count(f->items);
+        if (y >= f->row && y < f->row + n) {
+            f->num = y - f->row;
+            f->visited = 1;
+            ctx->active = i;
+            ctx->state = GMB_READ_CONFIRMED;
+            return 1;
+        }
+        int has_filter = 0;
+        for (int j = 0; j < ctx->n_fields; j++)
+            if (ctx->fields[j].kind == 11 && !ctx->fields[j].skip) { has_filter = 1; break; }
+        int hdr_y = f->row - (has_filter ? 3 : 2);
+        if (y == hdr_y) {
+            g_tb_hdr_x = x;
+            f->num = -5;
+            f->visited = 1;
+            ctx->active = i;
+            ctx->state = GMB_READ_CONFIRMED;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Loop READ (park-based): mostra i campi, attende un tasto per volta, applica i valori. */
 int gmb_read_run(gmb_read_ctx_t* ctx)
 {
     if (!ctx) return GMB_READ_CANCELLED;
     ctx->state = GMB_READ_RUNNING;
     ctx->active = 0;
+    /* Riga filtro TBrowse visibile: il fuoco parte dal primo campo filtro
+     * (kind 11 non saltato), non dalla ListBox. */
+    for (int i = 0; i < ctx->n_fields; i++)
+        if (ctx->fields[i].kind == 11 && !ctx->fields[i].skip) { ctx->active = i; break; }
 
     int gfx = gmb_gfx_screen_on();
     int tui_text = 0;
@@ -904,6 +983,19 @@ int gmb_read_run(gmb_read_ctx_t* ctx)
         if (gfx) {
             gmb_form_render_if_dirty(); gmb_form_paint_says_px(); gmb_gfx_present_tick();
         }
+        if (!gfx) {
+            extern int gmb_gfx_input_poll_mouse(int*, int*, int*, int*, int*);
+            int mt, mx, my, mb, mw;
+            int mchanged = 0;
+            while (gmb_gfx_input_poll_mouse(&mt, &mx, &my, &mb, &mw)) {
+                if (read_text_mouse(ctx, mt, mx, my, mb, mw)) mchanged = 1;
+            }
+            if (mchanged) {
+                tui_dirty = 1;
+                if (ctx->state != GMB_READ_RUNNING) break;
+                continue;
+            }
+        }
         gmb_form_autokey_tick();
 
         int key = 0;
@@ -984,6 +1076,10 @@ const char* gmb_read_field_text(gmb_read_field_t* f)
             if (c == 2) return "__TB_SORT__";
             if (c == 3) return "__TB_LEFT__";
             if (c == 4) return "__TB_RIGHT__";
+            if (c == 5) {
+                snprintf(f->valbuf, sizeof(f->valbuf), "__TB_HDR_%d__", g_tb_hdr_x);
+                return f->valbuf;
+            }
         }
         int idx = (int)(f->num + 0.5) + 1;   /* 0-based widget -> 1-based Clipper */
         if (idx > 0 && idx <= 64 && f->items[0]) {
