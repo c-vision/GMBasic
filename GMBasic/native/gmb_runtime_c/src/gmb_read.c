@@ -537,6 +537,9 @@ void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
         }
         case GMB_KEY_ENTER:
         {
+            /* ListBox TUI: INVIO sulla voce selezionata conferma subito il READ
+             * (es. selezione riga TBrowse che apre il record in modifica). */
+            if (f && f->kind == 8) { ctx->state = GMB_READ_CONFIRMED; return; }
             int okv = read_field_rules(f) && gmb_read_valid_ok(ctx, f);
             if (f) f->err_active = okv ? 0 : 1;
             if (okv) {
