@@ -811,10 +811,20 @@ Verifica: `NumericsCBackedTests` 16/16 (nuovo test survival/BoUcb); build standa
 Completata la migrazione della logica di business condivisa al runtime C; i file ancora vivi
 in `GMBasicSharp/common/CommonLib` rientrano esclusivamente nelle categorie ammesse
 (API/facciate, modelli, bridge P/Invoke, adattatori host) e non contengono copie di algoritmi
-del runtime C. Stato finale al 2026-12-17 (inclusi gli ultimi blocchi: `CryptoUtils` OpenSSL
+del runtime C. Stato finale al 2026-12-30 (inclusi gli ultimi blocchi: `CryptoUtils` OpenSSL
 completo senza BouncyCastle, `CompressionUtils`/`SettingsLoader`/`ProgramBundle` policy in C,
 `CookieJar` sul jar C, `Keyboard.LineEditor`, `EventDispatcher` additivi e `TuiWindowManager`
-editing/clipboard nel runtime C, rimosse le dipendenze inutilizzate BouncyCastle/QLNet):
+editing/clipboard nel runtime C, rimosse le dipendenze inutilizzate BouncyCastle/QLNet;
+tutti i messaggi di errore e le righe di log di policy di `CommonLib` sono stati
+centralizzati in helper C con free: `gmb_fs_error_text`, `gmb_crypto_error_text`,
+`gmb_dt_abi_error_text`, `gmb_compress_error_text`, `gmb_settingsabi_bundle_log_text`,
+`gmb_colf_error_text`, `gmb_archive_error_text`, `gmb_http_error_text`,
+`gmb_anf_error_text`/`gmb_anf_fft_invalid_text`, `gmb_ipf_error_text`,
+`gmb_tsf_error_text`, `gmb_mxf_error_text`, `gmb_stf_error_text`,
+`gmb_flf_error_text`, `gmb_libs_message_text`, `gmb_line_edit_abi_error_text`,
+`gmb_clipmsg_error_text`, `gmb_http_abi_error_text`, `gmb_color_palette_error_text`,
+`gmb_settingsabi_error_text`, `gmb_arr_error_text`, `gmb_darwin_framework_path`,
+`gmb_boot_error_text`, `gmb_record_error_text`):
 
 - **Bridge P/Invoke / facciate C-backed**: tutti i `*Native.cs`, `FileSystemUtils`,
   `FileReadWriteUtils`, `FormatUtils`, `StringUtils`, `ConversionUtils`, `DateUtils`,
@@ -828,16 +838,19 @@ editing/clipboard nel runtime C, rimosse le dipendenze inutilizzate BouncyCastle
   `Http.CookieJar`.
 - **Adattatori host (operano solo su tipi/servizi .NET)**: `SettingsLoader` (deserializzazione
   JSON nei modelli + merge palette/compiler policy in C), `ProgramBundle` (orchestrazione
-  bundle/copia; merge JSONC e lettura array in C), `LibsResolver` (manifest JSON +
-  orchestrazione HTTP), `FileSystemUtils` (residui `System.IO`/`Path`/`FileInfo`), `GmbiPaths`
-  (join host), `GmbBoot` (bootstrap chicken-and-egg di `libgmb_boot`), `FirstUseBootstrap`
-  (processo CLI), `EntrySource`, `TeeTextWriter` (decoratore `TextWriter`),
-  `ActiveConsoleIO`/`IConsole`, `NetworkHandles`/`NetworkUtils` (socket .NET),
+  bundle/copia + dispatch `Action<string>` di log; merge JSONC, copia, formattazione log e
+  lettura array in C), `LibsResolver` (manifest JSON + orchestrazione HTTP; errori/log in C),
+  `FileSystemUtils` (residui `System.IO`/`Path`/`FileInfo`), `GmbiPaths` (join host),
+  `GmbBoot` (bootstrap chicken-and-egg di `libgmb_boot`; restano in managed solo i due
+  messaggi di boot non trovata/utilizzabile + fallback bootstrap prima del caricamento),
+  `FirstUseBootstrap` (processo CLI), `EntrySource`, `TeeTextWriter` (decoratore
+  `TextWriter`), `ActiveConsoleIO`/`IConsole`, `NetworkHandles`/`NetworkUtils` (socket .NET),
   `KeyboardServiceConsole`/`HeadlessKeyboardService` (`System.Console`/`ConsoleKeyInfo`/
   segnali; editing cursore/testo in C), `Http/BspRuntime` (cache server host),
   `Http/BspSessionManager` (adapter `ISessionPersistence` host), `App/EventDispatcher`
   (facciata bridge C; dispatcher key/window/mouse e additivi sprite/control in `libgmb_gfx`),
-  `Graphics/GfxWindowManager` (facciata bridge C; ricerca titolo in C).
+  `Graphics/GfxWindowManager` (facciata bridge C; ricerca titolo in C), `RandomRecordCodec`
+  (mapping oggetti/Stream host; layout/codec e messaggio errore in C).
 - **Modelli/record/contratti**: `SettingsRecords`, modelli `Screens/*` (`CellColor`,
   `ScreenCell`, `ScreenMode`, `ScreenCellAttributes`), modelli `Http/*` (`HttpOptions`,
   `HttpConfig`, `HttpRequest`, `HttpPostedData`), `Keyboard/*` (`IKeyboardService`,
