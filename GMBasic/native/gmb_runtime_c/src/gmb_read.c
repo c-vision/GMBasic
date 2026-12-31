@@ -229,6 +229,7 @@ int gmb_read_wait_key(int timeout_ms)
         if (b == 0x1D) return GMB_K_RIGHT;
         if (b == 0x1E) return GMB_K_UP;
         if (b == 0x1F) return GMB_K_DOWN;
+        if (b == 0x0F) return GMB_K_BTAB;
         if (b == 0x08 || b == 0x7F) return GMB_K_BS;
     }
     /* Tasti speciali (multi-byte, vedi GMB_KEY_*): 0x1B + lettera. */
@@ -271,6 +272,7 @@ static int read_scripted_key(void)
         case 27:          return GMB_KEY_ESC;
         case 13: case 10: return GMB_KEY_ENTER;
         case 9:           return GMB_KEY_TAB;
+        case 15:          return GMB_K_BTAB;
         case 8: case 127: return GMB_K_BS;
         case GMB_K_LEFT:  return GMB_K_LEFT;
         case GMB_K_RIGHT: return GMB_K_RIGHT;
@@ -295,6 +297,7 @@ int gmb_read_wait_key_text(int timeout_ms)
             if (b == 0x1D) return GMB_K_RIGHT;
             if (b == 0x1E) return GMB_K_UP;
             if (b == 0x1F) return GMB_K_DOWN;
+            if (b == 0x0F) return GMB_K_BTAB;
             if (b == 0x08 || b == 0x7F) return GMB_K_BS;
         }
     }
@@ -458,6 +461,14 @@ void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
     /* Clipper/xBase: il campo scrive-through nel target a ogni tasto, così VALID/WHEN
      * (che leggono la variabile, anche DYNAMIC) vedono il valore corrente. */
     if (f && f->apply_text) f->apply_text(f->apply_text_user, gmb_read_field_text(f));
+    /* Shift+TAB: campo precedente (wrap: dal primo all'ultimo), anche sui controlli
+     * a valore dove SU/GIU' cambiano il valore invece di navigare. */
+    if (key == GMB_K_BTAB) {
+        if (ctx->focus_only) { ctx->state = GMB_READ_NAV_PREV; return; }
+        if (ctx->n_fields > 0)
+            ctx->active = (ctx->active + ctx->n_fields - 1) % ctx->n_fields;
+        return;
+    }
     /* Controlli a valore (spinner/checkbox/list): frecce e spazio cambiano il valore
      * senza spostare il fuoco; TAB/INVIO restano navigazione/conferma. */
     if (f && (f->kind == 2 || f->kind == 4 || f->kind == 5) &&

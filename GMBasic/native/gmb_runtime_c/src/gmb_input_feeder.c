@@ -56,6 +56,7 @@ static int gmb_feeder_key_to_utf8(int key, char* out, int cap)
         case GMB_K_RIGHT: out[0] = '\x1d'; out[1] = '\0'; return 1;
         case GMB_K_UP:    out[0] = '\x1e'; out[1] = '\0'; return 1;
         case GMB_K_DOWN:  out[0] = '\x1f'; out[1] = '\0'; return 1;
+        case GMB_K_BTAB:  out[0] = '\x0f'; out[1] = '\0'; return 1;
         default: break;
     }
     if (key >= 32 && key <= 126) { out[0] = (char)key; out[1] = '\0'; return 1; }
