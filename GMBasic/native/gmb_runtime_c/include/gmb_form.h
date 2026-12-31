@@ -283,6 +283,15 @@ int  gmb_form_msgbox(const char* title, const char* msg, const char* buttons, co
 gmb_string_t gmb_form_inputbox(const char* title, const char* prompt, const char* def, const char* spec);
 
 int  gmb_form_button_count(void);
+int  gmb_form_widget_count(void);
+/* Ciclo di vita controlli creati dal READ grafico: scarta widget/bottoni oltre
+ * il checkpoint (mantiene eventuali controlli dichiarativi preesistenti). */
+void gmb_form_truncate(int nwid, int nbtn);
+void gmb_form_widget_set_visible(int i, int vis);
+/* Ultimo pulsante FORM cliccato (indice) e consumato; -1 se nessuno. */
+int  gmb_form_take_clicked_button(void);
+/* Ultimo widget FORM cliccato col mouse (indice) e consumato; -1 se nessuno. */
+int  gmb_form_take_clicked_widget(void);
 
 #ifdef __cplusplus
 }

@@ -13,6 +13,7 @@
 typedef struct gmb_read_field {
     gmb_control_t* ctrl;        /* text-input CONTROLS (nel registry) */
     int   form_wid;             /* >=0: campo reso come WIDGET form (grafica) */
+    int   btn_index;            /* kind 12 grafica: indice pulsante FORM */
     int   kind;                 /* 0=text,1=num,2=spinner,3=date,4=check,5=combo,8=listbox TUI */
     double num;                 /* valore per spinner/check/list */
     double vmin, vmax, vstep;   /* spinner: limiti e passo */
@@ -67,6 +68,7 @@ typedef struct gmb_read_ctx {
     int id, n_fields, active, last_key, state;
     int focus_only;                     /* 1: run sequenziale di un solo campo (VALID loop) */
     gmb_read_field_t fields[GMB_READ_MAX_FIELDS];
+    int form_base_wid, form_base_btn, form_base_set;   /* checkpoint controlli FORM del READ */
     void (*render_hook)(void* self);   /* disegno sul main thread */
     gmb_read_pred_fn pred;
     void* pred_user;

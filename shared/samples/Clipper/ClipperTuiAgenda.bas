@@ -47,10 +47,16 @@ END TYPE
 
 SUB Main()
     sdlMode = 0
+    gfxMode = 0
     IF COMMANDCOUNT() >= 1 THEN
         IF COMMAND$(1) = "--sdl" THEN
             gmb_tui_sdl_start(100, 40)
             sdlMode = 1
+        ELSEIF COMMAND$(1) = "--gfx" THEN
+            SCREEN 12, 900, 640, 32
+            WINDOW THEME "soft"
+            FONT "font.ttf", 14
+            gfxMode = 1
         END IF
     END IF
 
@@ -232,6 +238,7 @@ SUB Main()
     DIM clickX AS INTEGER
     DIM newCol AS INTEGER
     DIM sdlMode AS INTEGER
+    DIM gfxMode AS INTEGER
 
     DIM nome AS STRING
     DIM codice AS STRING
@@ -414,7 +421,7 @@ SUB Main()
         READ
 
         scelta = TRIM(rigaSel)
-        IF sdlMode = 1 AND gmb_read_last_state() = 2 THEN
+        IF (sdlMode = 1 OR gfxMode = 1) AND gmb_read_last_state() = 2 THEN
             ' ESC nella SDLConsole: esce dal programma (sulla browse).
             uscita = 1
             scelta = ""
@@ -639,4 +646,5 @@ SUB Main()
     PRINT "FILE ISAM: work/agenda_tui.isdb"
     PRINT "REPORT CSV: work/agenda_tui.csv"
     IF sdlMode = 1 THEN gmb_tui_sdl_stop()
+    IF gfxMode = 1 THEN SCREEN 0
 END SUB

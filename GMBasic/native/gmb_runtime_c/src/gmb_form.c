@@ -93,6 +93,8 @@ static int g_read_pending_key = 0;
 void gmb_form_set_read_mode(int on) { g_read_mode = on; g_read_pending_key = 0; }
 int  gmb_form_take_read_key(void) { int k = g_read_pending_key; g_read_pending_key = 0; return k; }
 static int g_focus_btn = -1;       /* Control BUTTON con focus (SetFocus) */
+static int g_last_click_btn = -1;   /* ultimo pulsante FORM cliccato (per READ) */
+static int g_last_click_wid = -1;   /* ultimo widget FORM cliccato col mouse */
 static int g_click_wid = -1; static long g_click_ms = 0; static int g_down_wid = -1; static int g_dragging = 0;
 static int g_firing_control = -1;  /* controllo il cui evento sta scattando (per il thunk managed) */
 static int g_firing_event = 0;    /* evento in corso */
@@ -595,7 +597,22 @@ static int form_split_items(const char* items, char out[][256], int cap)
     return n;
 }
 
-void gmb_form_reset(void) { g_nbtn = 0; g_nwid = 0; g_closed = 0; g_dirty = 1; g_last_mouse_event = 0; g_last_key_event = 0; g_click_wid = -1; g_click_ms = 0; g_down_wid = -1; g_dragging = 0; gmb_form_opaque_cover_reset_stats(); }
+void gmb_form_reset(void) { g_nbtn = 0; g_nwid = 0; g_closed = 0; g_dirty = 1; g_last_mouse_event = 0; g_last_key_event = 0; g_click_wid = -1; g_click_ms = 0; g_down_wid = -1; g_dragging = 0; g_last_click_btn = -1; gmb_form_opaque_cover_reset_stats(); }
+int gmb_form_widget_count(void) { return g_nwid; }
+int gmb_form_take_clicked_button(void) { int r = g_last_click_btn; g_last_click_btn = -1; return r; }
+int gmb_form_take_clicked_widget(void) { int r = g_last_click_wid; g_last_click_wid = -1; return r; }
+void gmb_form_truncate(int nwid, int nbtn)
+{
+    if (nwid >= 0 && nwid < g_nwid) g_nwid = nwid;
+    if (nbtn >= 0 && nbtn < g_nbtn) g_nbtn = nbtn;
+    if (g_focus_wid >= g_nwid) g_focus_wid = -1;
+    g_last_click_wid = -1;
+    g_dirty = 1;
+}
+void gmb_form_widget_set_visible(int i, int vis)
+{
+    if (i >= 0 && i < g_nwid) { g_wid[i].base.visible = vis ? 1 : 0; g_dirty = 1; }
+}
 
 int gmb_form_add_button(int x, int y, int w, int h, const char* label, gmb_form_cb cb)
 {
@@ -3889,7 +3906,7 @@ static void widget_mouse(int type, int x, int y, float sc)
             int rowH = 22;
             if (type == GMB_GFX_MOUSE_DOWN && rowH > 0 && x >= X && x < X + W && y >= Y && y < Y + H) {
                 int r = (y - Y) / rowH, j = wd->first + r;
-                if (j >= 0 && j < wd->nitems) { wd_set_num(wd, j); fire_ev(i, GMB_EV_CHANGE); fire_ev(i, GMB_EV_SELCHANGE); g_dirty = 1; }
+                if (j >= 0 && j < wd->nitems) { wd_set_num(wd, j); g_last_click_wid = i; fire_ev(i, GMB_EV_CHANGE); fire_ev(i, GMB_EV_SELCHANGE); g_dirty = 1; }
             }
         } else if (wd->kind == W_COLORPICKER) {
             int cell = 26;
@@ -4064,7 +4081,7 @@ void gmb_form_dispatch_mouse_px(int type, int x, int y, int button, int wheel)
             b->pressed = 0;
             if (was) g_dirty = 1;
             /* Fire INLINE sul task GPM corrente (mai su thread esterni). */
-            if (was && hit) { b->base.last_event = GMB_EV_CLICK; g_last_mouse_event = GMB_EV_CLICK; gmb_form_cb _h = b->base.ev_cb[GMB_EV_CLICK] ? b->base.ev_cb[GMB_EV_CLICK] : b->cb; if (_h) _h(); }
+            if (was && hit) { b->base.last_event = GMB_EV_CLICK; g_last_mouse_event = GMB_EV_CLICK; g_last_click_btn = i; gmb_form_cb _h = b->base.ev_cb[GMB_EV_CLICK] ? b->base.ev_cb[GMB_EV_CLICK] : b->cb; if (_h) _h(); }
         }
     }
     widget_mouse(type, x, y, sc);

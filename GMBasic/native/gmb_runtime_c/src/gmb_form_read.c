@@ -68,21 +68,17 @@ void gmb_form_cell_px(int* out_cw, int* out_ch)
     extern gmb_clipper_state_t* gmb_clipper_peek_state(void);
     int cw = 8, ch = 16;
     if (gmb_gfx_screen_on()) {
-        /* Cella = griglia CONSOLE proiettata sulla pagina LOGICA: (riga,col) dei
-         * comandi Clipper sono celle di console, non pixel ne' font. */
-        gmb_clipper_state_t* st = gmb_clipper_peek_state();
-        extern float gmb_gfx_render_scale(void);
-        float rsc = gmb_gfx_render_scale(); if (rsc <= 0.0f) rsc = 1.0f;
-        int pw = (int)(gmb_gfx_screen_width() * rsc + 0.5f);
-        int ph = (int)(gmb_gfx_screen_height() * rsc + 0.5f);
-        if (st && st->buffer && pw > 0 && ph > 0) {
-            int bw = gmb_screen_width(st->buffer), bh = gmb_screen_height(st->buffer);
-            if (bw > 0) cw = pw / bw;
-            if (bh > 0) ch = ph / bh;
-        }
-        if (cw < 4) cw = 8;
-        if (ch < 8) ch = 16;
-        ch += 14;   /* il campo e' piu' alto della riga: spazio tra le righe */
+        /* Cella = metrica del FONT grafico corrente (font monospace del tema):
+         * una colonna = advance di 'M', una riga = altezza testo + gap. Le
+         * dimensioni sono LOGICHE (il present applica da sé l'HiDPI). */
+        extern int gmb_gfx_text_width_logical(const char*);
+        extern int gmb_gfx_text_height_logical(void);
+        int tw = gmb_gfx_text_width_logical("M");
+        int th = gmb_gfx_text_height_logical();
+        if (tw < 4) tw = 8;
+        if (th < 8) th = 16;
+        cw = tw;
+        ch = th + 10;   /* campo piu' alto della riga: padding tra le righe */
     }
     if (out_cw) *out_cw = cw;
     if (out_ch) *out_ch = ch;
@@ -96,8 +92,11 @@ void gmb_form_paint_says_px(void)
     if (!gmb_gfx_screen_on()) return;
     int cw = 8, ch = 16;
     gmb_form_cell_px(&cw, &ch);          /* STESSA metrica dei campi */
+    /* Colore testo dal TEMA grafico corrente (niente colore fisso). */
+    gmb_widget_style_t ws = gmb_widget_style_current();
+    int txt_col = (int)(0x40000000u | (ws.text & 0xFFFFFFu));
     for (int i = 0; i < g_nsay; i++)
-        gmb_gfx_draw_text(g_says[i].text, g_says[i].col * cw, g_says[i].row * ch + 8, 0, (int)0x303040);
+        gmb_gfx_draw_text(g_says[i].text, g_says[i].col * cw, g_says[i].row * ch + 8, 0, txt_col);
 }
 
 static int fr_split(const char* items, char out[][64], int cap)

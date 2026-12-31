@@ -65,6 +65,7 @@ gmb_read_field_t* gmb_read_add_textfield_typed(gmb_read_ctx_t* ctx, int row, int
     gmb_read_field_t* f = gmb_read_add_field(c);
     if (!f) return NULL;
     f->form_wid = -1;
+    f->btn_index = -1;
     int cw = 8, ch = 16;
     { extern void gmb_form_cell_px(int*, int*); gmb_form_cell_px(&cw, &ch); }
     if (type) snprintf(f->type, sizeof(f->type), "%s", type);
@@ -78,7 +79,14 @@ gmb_read_field_t* gmb_read_add_textfield_typed(gmb_read_ctx_t* ctx, int row, int
     else if (type_is(type, "currency") || type_is(type, "money")) f->kind = 7;
     if (gmb_gfx_screen_on()) {
         /* GRAFICA: widget form per TIPO (text/numeric/spinner/date/check/list). */
-        int fx0 = col * cw, fy0 = row * ch, fw0 = width * cw, fh0 = ch - 6;
+        int fx0 = col * cw, fy0 = row * ch, fw0 = width * cw, fh0 = ch - 4;
+        if (!c->form_base_set) {
+            extern int gmb_form_widget_count(void);
+            extern int gmb_form_button_count(void);
+            c->form_base_wid = gmb_form_widget_count();
+            c->form_base_btn = gmb_form_button_count();
+            c->form_base_set = 1;
+        }
         if (type_is(type, "spinner")) {
             extern int gmb_form_add_spinner(int,int,int,double,double,double,double*);
             f->kind = 2; f->num = initial && *initial ? atof(initial) : vmin;
@@ -87,14 +95,38 @@ gmb_read_field_t* gmb_read_add_textfield_typed(gmb_read_ctx_t* ctx, int row, int
             extern int gmb_form_add_datepicker(int,int,void*,const char*);
             f->kind = 3; f->val = gmb_string_alloc(initial ? initial : "");
             f->form_wid = gmb_form_add_datepicker(fx0, fy0, &f->val, picture && *picture ? picture : "dd/mm/yyyy");
-        } else if (type_is(type, "listbox") || type_is(type, "combobox")) {
+        } else if (type_is(type, "listbox")) {
             extern int gmb_form_add_listbox(int,int,int,int,const char*,double*);
             f->kind = 5; f->num = 0;   /* widget: indice 0-based */
-            f->form_wid = gmb_form_add_listbox(fx0, fy0, fw0, (fh0 > 0 ? fh0 : 20) * 4, items ? items : "", &f->num);
+            int lh = (fh0 > 0 ? fh0 : 20) * 4;
+            if (items && *items) {
+                /* ListBox grafica: abbastanza alta per tutte le voci (26px riga soft). */
+                int ni = 1; for (const char* q = items; *q; q++) if (*q == '|') ni++;
+                int need = ni * 28 + 10;
+                if (need > lh) lh = need;
+            }
+            f->form_wid = gmb_form_add_listbox(fx0, fy0, fw0, lh, items ? items : "", &f->num);
+        } else if (type_is(type, "combobox")) {
+            extern int gmb_form_add_dropdown(int,int,int,const char*,double*);
+            f->kind = 5; f->num = 0;   /* widget: indice 0-based */
+            if (initial && *initial && items && *items) {
+                char tmp[512]; snprintf(tmp, sizeof(tmp), "%s", items);
+                char* sv = NULL; int idx = 0;
+                for (char* it = strtok_r(tmp, "|", &sv); it; it = strtok_r(NULL, "|", &sv), idx++)
+                    if (strcasecmp(it, initial) == 0) { f->num = idx; break; }
+            }
+            f->form_wid = gmb_form_add_dropdown(fx0, fy0, fw0, items ? items : "", &f->num);
         } else if (type_is(type, "checkbox")) {
             extern int gmb_form_add_checkbox(int,int,const char*,double*);
             f->kind = 4; f->num = initial && *initial ? atof(initial) : 0;
             f->form_wid = gmb_form_add_checkbox(fx0, fy0, initial ? initial : "", &f->num);
+        } else if (type_is(type, "button")) {
+            /* Pulsante PIXEL (vero controllo grafico del form, non una cella). */
+            extern int gmb_form_add_button(int,int,int,int,const char*,void*);
+            f->kind = 12;
+            f->val = gmb_string_alloc(initial ? initial : "");
+            f->btn_index = gmb_form_add_button(fx0, fy0, fw0, fh0, initial ? initial : "", NULL);
+            f->form_wid = -1;
         } else {
             extern int gmb_form_add_textbox(int,int,int,int,void*);
             /* I campi con REGOLA (masked/currency, kind 6/7) tengono il loro kind anche
@@ -194,7 +226,13 @@ void gmb_read_set_when(int idx, int addr)
 void gmb_read_skip_field(int idx)
 {
     gmb_read_ctx_t* ctx = gmb_read_active();
-    if (idx >= 0 && idx < ctx->n_fields) ctx->fields[idx].skip = 1;
+    if (idx >= 0 && idx < ctx->n_fields) {
+        ctx->fields[idx].skip = 1;
+        if (ctx->fields[idx].form_wid >= 0) {
+            extern void gmb_form_widget_set_visible(int, int);
+            gmb_form_widget_set_visible(ctx->fields[idx].form_wid, 0);
+        }
+    }
 }
 int gmb_read_field_skipped(int idx)
 {
@@ -1058,26 +1096,6 @@ int gmb_read_run(gmb_read_ctx_t* ctx)
                 extern void gmb_form_focus_widget(int); gmb_form_focus_widget(f->form_wid);
             }
         } else if (f->form_wid >= 0) { extern void gmb_form_focus_widget(int); gmb_form_focus_widget(f->form_wid); }
-        if (gfx) {
-            /* Click del mouse: il campo sotto il puntatore prende il focus. */
-            extern int gmb_gfx_input_poll_mouse(int*, int*, int*, int*, int*);
-            extern int gmb_gfx_input_touch_to_mouse(int);
-            int mt, mx, my, mb, mw;
-            while (gmb_gfx_input_poll_mouse(&mt, &mx, &my, &mb, &mw)) {
-                /* Touch: toccare un campo lo focusa (un dito e' un click). */
-                int mtm = gmb_gfx_input_touch_to_mouse(mt);
-                if (mtm != GMB_GFX_MOUSE_DOWN) continue;
-                /* Mouse = coordinate LOGICHE finestra; i rect widget sono FISICI. */
-                float msc = GMB_GFX_RENDER_SCALE(); if (msc <= 0.0f) msc = 1.0f;
-                int px = (int)(mx * msc + 0.5f), py = (int)(my * msc + 0.5f);
-                for (int i = 0; i < ctx->n_fields; i++) {
-                    gmb_control_t* cc = ctx->fields[i].ctrl;
-                    if (!cc) continue;
-                    if (px >= cc->px_x && px < cc->px_x + cc->px_w &&
-                        py >= cc->px_y && py < cc->px_y + cc->px_h) { ctx->active = i; break; }
-                }
-            }
-        }
         if (f->skip || !gmb_read_when_ok(ctx, f)) { ctx->active++; continue; }   /* WHEN: skip, nessun park */
         f->visited = 1;   /* mostrato: solo i campi mostrati tornano nel target (apply_all) */
 
@@ -1113,6 +1131,33 @@ int gmb_read_run(gmb_read_ctx_t* ctx)
         if (gfx) {
             extern void gmb_form_poll(void);
             gmb_form_poll();      /* drena input: edit del widget + pending Enter/ESC/Tab */
+            { extern int gmb_form_take_clicked_button(void);
+              int clicked = gmb_form_take_clicked_button();
+              if (clicked >= 0) {
+                  for (int i = 0; i < ctx->n_fields; i++) {
+                      gmb_read_field_t* bf = &ctx->fields[i];
+                      if (bf->kind == 12 && bf->btn_index == clicked) {
+                          snprintf(bf->edit, sizeof(bf->edit), "1");
+                          bf->edit_cur = 1; bf->visited = 1;
+                          ctx->active = i; ctx->state = GMB_READ_CONFIRMED;
+                          break;
+                      }
+                  }
+                  if (ctx->state != GMB_READ_RUNNING) continue;
+              } }
+            { extern int gmb_form_take_clicked_widget(void);
+              int wid = gmb_form_take_clicked_widget();
+              if (wid >= 0) {
+                  for (int i = 0; i < ctx->n_fields; i++) {
+                      gmb_read_field_t* fld = &ctx->fields[i];
+                      if (fld->form_wid == wid && type_is(fld->type, "listbox")) {
+                          /* Click su una riga della ListBox: apre subito la voce. */
+                          fld->visited = 1; ctx->active = i; ctx->state = GMB_READ_CONFIRMED;
+                          break;
+                      }
+                  }
+                  if (ctx->state != GMB_READ_RUNNING) continue;
+              } }
             extern int gmb_form_take_read_key(void);
             int rk = gmb_form_take_read_key();
             if (rk == '\r' || rk == '\n') key = GMB_KEY_ENTER;
@@ -1281,6 +1326,12 @@ void gmb_read_reset(gmb_read_ctx_t* ctx)
 {
     if (!ctx) return;
     read_text_form_end();
+    if (ctx->form_base_set) {
+        extern void gmb_form_truncate(int, int);
+        gmb_form_truncate(ctx->form_base_wid, ctx->form_base_btn);
+        ctx->form_base_set = 0;
+    }
+    gmb_form_clear();   /* anche in grafica: i SAY del READ concluso non si accumulano */
     ctx->n_fields = 0;
     ctx->active = 0;
     ctx->state = GMB_READ_RUNNING;
