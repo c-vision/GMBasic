@@ -52,7 +52,7 @@ public class ClipperSamplesExecutionTests
         "ClipperAdvanced", "ClipperControlsStandalone", "ClipperFileDialog",
         "ClipperFormDemo", "ClipperFormFull", "ClipperFullSuite", "ClipperGetDemo",
         "ClipperMenu", "ClipperMenuNested", "ClipperPCodeTest", "ClipperPrinterDialog",
-        "ClipperTBrowse",
+        "ClipperTBrowse", "ClipperTuiAgenda",
         // Campioni con input utente (WAITKEY/CONTROLLI modali o finestre interattive):
         // in headless senza iniezione restano in attesa (marker solo con runner TUI).
         "ClipperEvents", "WindowEditable", "WindowPixel", "WindowPixelColorTest",
