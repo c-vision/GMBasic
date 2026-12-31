@@ -521,9 +521,20 @@ void gmb_gfx_set_render_scale(float sc)
 void gmb_gfx_resize_screen(int w, int h)
 {
     if (w <= 0 || h <= 0) return;
+    int changed = (g_gfx.width != w || g_gfx.height != h);
     g_gfx.width = w; g_gfx.height = h;
     if (!g_gfx.screen_on) return;
     resize_pages((int)lround(w * g_gfx_scale), (int)lround(h * g_gfx_scale));
+    /* La pagina e' stata riallocata/stirata: il contenuto precedente e' un GHOST.
+     * Il prossimo frame del form deve ridisegnare TUTTO (CLS + form + controlli TUI):
+     * senza, dopo un resize (es. finestra ridimensionata dall'OS) i testi TUI
+     * restano due volte, quello vecchio stirato sotto quello nuovo. */
+    if (changed) {
+        extern void gmb_form_invalidate_all(void);
+        extern void gmb_tui_mark_dirty(void);
+        gmb_form_invalidate_all();
+        gmb_tui_mark_dirty();
+    }
 }
 int gmb_gfx_screen_on(void) { return g_gfx.screen_on; }
 /* 1 se esiste una finestra REALE (present SDL vero, non il driver dummy): l'overlay

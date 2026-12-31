@@ -120,18 +120,10 @@ void gmb_gfx_font(const char* path, int size)
      * Resources/ alla ROOT del repo — non nella CWD del sample. Cerca in: CWD,
      * Resources/<name>, <repo-root>/Resources/<name>. */
     char resolved[1400]; const char* use = path;
-    /* Font legacy "font.ttf" (sample storici) -> font di SISTEMA (aspetto nativo),
-     * PRIMA della risoluzione relativa (che altrimenti rimappa sul TTF del repo). */
-    int sys_font = 0;
-    { extern int access(const char*, int);
-      static const char* sysfonts[] = {
-          "/System/Library/Fonts/Supplemental/Arial.ttf",
-          "/System/Library/Fonts/Supplemental/Verdana.ttf",
-          "/System/Library/Fonts/SFNS.ttf", 0 };
-      if (strstr(path, "font.ttf"))
-          for (int i = 0; sysfonts[i]; i++)
-              if (access(sysfonts[i], 4) == 0) { use = sysfonts[i]; sys_font = 1; break; } }
-    if (!sys_font && gfx_resolve_font_path(path, resolved, (int)sizeof(resolved))) use = resolved;
+    /* "font.ttf" e' il TTF di progetto in Resources/ (Cascadia Code, come il
+     * motore C# FontInternal): risolto relativo alla CWD e poi alla Resources
+     * condivisa. Nessun remap a font di sistema. */
+    if (gfx_resolve_font_path(path, resolved, (int)sizeof(resolved))) use = resolved;
     /* CACHE del font per (path,size): BIGTEXT e i widget form cambiano/ripristinano la
      * dimensione a ogni frame; ricaricare il TTF ogni volta rendeva il frame lentissimo. */
     static struct { char path[1400]; int size; TTF_Font* f; } g_font_cache[8];
@@ -372,9 +364,9 @@ static int gfx_resolve_font_path(const char* name, char* out, int cap)
 
 /* Font di DEFAULT della UI grafica (finestre pixel, controlli).
  *
- * NON e' il font della console di testo (consoleConfiguration[].fontPath, mono):
- * quello serve alla griglia di celle. La UI pixel usa un font di sistema piccolo e
- * proporzionale, come le app native macOS. Configurabile in system.settings.json /
+ * Come il motore C# (GraphicsManager.RenderScreenBufferInternal): font di progetto
+ * `Resources/font.ttf` (Cascadia Code, OFL) a 14px logici, rasterizzato a nativa
+ * (size x renderScale) con hinting MONO. Configurabile in system.settings.json /
  * app.settings.json con le chiavi DEDICATE "uiFontPath" / "uiFontSize" (nomi distinti
  * da "fontPath"/"fontSize", che il primo-match JSON confonderebbe) — niente env. */
 static int gfx_ui_settings(char* path, int cap, int* size)
@@ -408,13 +400,14 @@ int gmb_gfx_font_default(int size)
     (void)size;   /* il "size" del chiamante non decide il corpo della UI (vedi sopra) */
     if (g_font_loaded) return 1;
     char fpath[1200] = {0};
-    int fsize = 11;   /* UI: 11px logici (Helvetica Neue) — testo compatto da app nativa */
+    int fsize = 14;   /* UI: 14px logici = default C# (Resources/font.ttf) */
     gfx_ui_settings(fpath, sizeof(fpath), &fsize);
     if (fpath[0]) { gmb_gfx_font(fpath, fsize); if (g_font_loaded) return 1; }
-    const char* cands[] = { "/System/Library/Fonts/HelveticaNeue.ttc",
-                            "/System/Library/Fonts/Helvetica.ttc",
-                            "/System/Library/Fonts/SFNS.ttf",
+    /* Primo candidato: il TTF di progetto (Cascadia) risolto da CWD/Resources/
+     * repo Resources; i font di sistema restano fallback se il file manca. */
+    const char* cands[] = { "font.ttf",
                             "/System/Library/Fonts/Supplemental/Arial.ttf",
+                            "/System/Library/Fonts/Helvetica.ttc",
                             "/System/Library/Fonts/Supplemental/Helvetica.ttf",
                             "/System/Library/Fonts/Geneva.ttf",
                             "/System/Library/Fonts/Supplemental/Verdana.ttf",

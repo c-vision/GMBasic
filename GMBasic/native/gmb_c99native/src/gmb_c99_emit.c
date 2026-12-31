@@ -42899,16 +42899,10 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
         /* Startup console (Executor.Startup.cs:280-346): sceglie IConsole all'avvio
          * (GMB_CONSOLE 0=%SDL 1=C64 2=ANSI 3=SYSTEM; GMBASIC_HEADLESS=>Headless). */
         if ((c->uses_ui || c->uses_tui) && !g_emit_profile) sb_put(&c->out, "    gmb_iconsole_boot();\n");
-        /* REGISTRO dei controlli: le gambe managed lo scelgono dal MODO SCHERMO
-         * (SCREEN acceso → PIXEL/ombra, TEXT → registry TUI). Un eseguibile C senza
-         * UI avrebbe `GMB_GFX_SCREEN_ON()` sempre 0: si forza lo stesso criterio
-         * così `CONTROL SET/GET` seguono il percorso della gamba di riferimento.
-         * NO nel profilo core/wasm: `gmb_form_set_registry_forced` vive in gmb_form,
-         * fuori perimetro (undefined symbol, misurato con `3d/present_tear`). */
-        if ((c->uses_tui || c->uses_ui) && !g_emit_profile) {
-            sb_put(&c->out, "    { extern int gmb_gfx_screen_on(void); extern void gmb_form_set_registry_forced(int);\n"
-                            "      gmb_form_set_registry_forced(gmb_gfx_screen_on() ? 1 : 0); }\n");
-        }
+        /* REGISTRO dei controlli: NESSUN congelamento all'avvio. form_wants_form()
+         * legge GMB_GFX_SCREEN_ON() a ogni creazione (SCREEN acceso → PIXEL/ombra,
+         * TEXT → TUI): forzarlo qui prima del programma lo fissava a 0 per sempre e
+         * ogni controllo di un programma grafico finiva nel registry TUI. */
         /* PALETTE COMANDI: se il programma la usa, il frame live la disegna e ne pompa
          * le azioni. In un eseguibile senza finestra (SDL assente/headless) NON si
          * accende: nessun overlay disegnato a vuoto, e i test restano deterministici.

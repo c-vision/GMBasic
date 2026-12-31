@@ -51,12 +51,11 @@ static void gmb_ui_missing_warn(void)
     if (!warned) { warned = 1; fprintf(stderr, "[form] UI non inclusa in questa build: controlli TUI/ombra non disponibili.\n"); }
 }
 
-/* FORZATURA DEL REGISTRO (solo per la gamba C99Native, emessa dal driver prima del
- * programma). Le gambe managed, girando dentro il processo host con la UI, decidono
- * il registro dal MODO SCHERMO (SCREEN/gmb_ui_gfx.screen_on); un eseguibile C può
- * non includere la UI (gmb_ui_null) e in quel caso `GMB_GFX_SCREEN_ON()` è sempre 0.
- * Per riprodurre il percorso PIXEL/ombra anche senza UI la decisione si FORZA qui.
- * `gmb_form_set_registry_forced(-1)` = nessuna forzatura (default, codice storico). */
+/* FORZATURA DEL REGISTRO (solo per test/harness C). L'emitter NON la imposta:
+ * form_wants_form() legge GMB_GFX_SCREEN_ON() a ogni creazione (come le gambe
+ * managed). Un tempo l'emitter C99 la callava prima del programma con lo stato
+ * schermo iniziale (0) e fissava ogni programma grafico sul registry TUI.
+ * `gmb_form_set_registry_forced(-1)` = nessuna forzatura (default). */
 static int g_registry_forced = -1;   /* -1 = non forzato, 0 = TUI, 1 = FORM/PIXEL */
 void gmb_form_set_registry_forced(int which) { g_registry_forced = which; }
 static int form_wants_form(void)
@@ -1079,8 +1078,8 @@ static void draw_button_body(gmb_form_btn_t* b, float sc)
             const char* fp = s->font_path[0] ? s->font_path : GMB_GFX_FONT_PATH();
             const char* cp = GMB_GFX_FONT_PATH();
             snprintf(prev_font, sizeof(prev_font), "%s", (cp && *cp) ? cp : "");
-            prev_size = GMB_GFX_FONT_SIZE();
-            GMB_GFX_FONT(fp, (int)(s->font_size * sc));
+            prev_size = gmb_gfx_font_logical_size();
+            GMB_GFX_FONT(fp, s->font_size);
             restore_font = 1;
         }
         int th = (int)(GMB_GFX_TEXT_H() / sc + 0.5f); if (th <= 0) th = 14;
@@ -1155,7 +1154,7 @@ static void draw_button_body(gmb_form_btn_t* b, float sc)
             GMB_GFX_DRAW_TEXT(b->label, tx - 1, ty - 1, 1, GFX_RGB(s->bevel_dark & 0xFFFFFFu ? s->bevel_dark : 0x80000000u));
         }
         GMB_GFX_DRAW_TEXT(b->label, tx, ty, 1, GFX_RGB(tcol));
-        if (restore_font && prev_font[0]) GMB_GFX_FONT(prev_font, prev_size > 0 ? prev_size : 13);
+        if (restore_font && prev_font[0]) GMB_GFX_FONT(prev_font, prev_size > 0 ? prev_size : 14);
     }
 }
 
@@ -1952,7 +1951,7 @@ static void form_draw(void)
     }
     float sc = GMB_GFX_RENDER_SCALE(); if (sc <= 0.0f) sc = 1.0f;
     const char* op = GMB_GFX_FONT_PATH(); char ops[160]; snprintf(ops, sizeof(ops), "%s", op ? op : "");
-    int os = GMB_GFX_FONT_SIZE(); int fc = 0;
+    int os = gmb_gfx_font_logical_size(); int fc = 0;
     /* Spazio coordinate DICHIARATO (SCREEN ... USE CELLS / metric=1): il FORM disegna in
      * pixel, quindi le coordinate in CELLE si convertono QUI, per il frame, e si ripristinano.
      * Default (metric 0 + SCREEN auto): nessuna conversione. */
@@ -2173,21 +2172,19 @@ static void sync_layout_to_tui(const char* name, const char* spec)
 void gmb_form_apply_last_style(const char* spec)
 {
     if (!spec) return;
-    /* Il controllo appena creato può vivere nel registry TUI anche quando
-     * `g_last_is_tui` è 0: le factory polimorfiche LISTBOX/COMBOBOX chiamano
-     * `gmb_form_note_handle` (che ne fa parte) e poi AZZERANO il flag per evitare la
-     * collisione fra gli handle TUI e quelli dei widget pixel. Il flag quindi non dice
-     * dove sta il controllo: lo si cerca per handle nei due registri, e solo se non è in
-     * nessuno si usa il flag come ripiego. Senza, `LISTBOX … NAME "log" STYLE …` su VM/C
-     * applicava NAME/STYLE ai widget pixel: il controllo TUI restava senza nome
-     * (`CONTROL SET "log","text",…` non trovava nulla) e senza `mode=markdown`. */
+    /* Il flag `g_last_is_tui` dice dove sta il controllo per le factory dirette
+     * (widget/button pixel -> 0; label/BIGTEXT/... registrati nel registry TUI -> 1):
+     * gli handle dei due registri si sovrappongono (0..N in entrambi), quindi NON si
+     * può cercare prima nel form senza guardare il flag — un BIGTEXT handle 0 finiva
+     * addosso al PANEL handle 0 e lo STYLE sul font andava perso.
+     * Le factory polimorfiche LISTBOX/COMBOBOX azzerano il flag dopo il note_handle:
+     * per quelle (flag 0) si cerca nel form e, se non c'è, si ripiega sul TUI. */
     {
         extern void gmb_control_apply_style_handle(int, const char*);
+        if (g_last_is_tui) { gmb_control_apply_style_handle(g_last_handle, spec); return; }
         int in_form = 0;
         for (int i = 0; i < g_nwid && !in_form; i++) if (g_wid[i].base.handle == g_last_handle) in_form = 1;
         for (int i = 0; i < g_nbtn && !in_form; i++) if (g_btns[i].base.handle == g_last_handle) in_form = 1;
-        /* non è in un registro pixel: il controllo creato per ultimo è TUI (il flag
-         * `g_last_is_tui` è solo un indizio, non la verità — vedi sopra). */
         if (!in_form) { gmb_control_apply_style_handle(g_last_handle, spec); return; }
     }
     for (int i = 0; i < g_nwid; i++) if (g_wid[i].base.handle == g_last_handle) {
