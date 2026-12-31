@@ -621,6 +621,7 @@ static void read_text_form_end(void)
     g_tui_text_started = 0;
     FILE* co = gmb_tui_console_out();
     if (co) { fputs("\x1b[0m\x1b[2J\x1b[H\x1b[?25h", co); fflush(co); }
+    gmb_form_clear();   /* i SAY del form concluso non restano nel successivo */
     { extern void gmb_raw_input_reader_shutdown(void); gmb_raw_input_reader_shutdown(); }
 }
 
