@@ -4,7 +4,9 @@
 ' App TUI Clipper completa (interfaccia a caratteri nel terminale, NIENTE finestra SDL):
 '   - TBROWSE: ogni colonna dell'header mostra ▲▼ per l'ordinamento; SU/GIU' spostano
 '     la selezione sulla riga e INVIO apre subito il record in modifica;
-'   - SINISTRA/DESTRA scelgono la colonna, SPAZIO (o F5) ordina asc/desc su quella colonna;
+'   - SINISTRA/DESTRA e PgUp/PgDn cambiano pagina quando la lista ha il fuoco
+'     (nessun editing attivo); SPAZIO (o F5) ordina la colonna corrente, click
+'     sull'header ordina direttamente la colonna cliccata;
 '   - S (o F3, /) apre/chiude la RIGA FILTRO sotto l'header: un campo editabile per
 '     colonna (Codice, Nome, Reparto, Eta', Saldo), INVIO conferma e filtra (AND);
 '   - paginazione (5 righe per pagina) e voci [NUOVO RECORD] / [ESCI] nella lista;
@@ -237,7 +239,7 @@ SUB Main()
     sortCol = 0
     sortAsc = 1
     rigaSel = ""
-    messaggio = "Elenco record: SU/GIU' seleziona, INVIO apre in modifica."
+    messaggio = "Elenco record: SU/GIU' seleziona, INVIO apre; SINISTRA/DESTRA e PgUp/PgDn cambiano pagina."
     modo = ""
     pagina = 1
     uscita = 0
@@ -381,7 +383,7 @@ SUB Main()
 
         @ 17, 2 SAY "Record " + TRIM$(STR$(totale)) + " - pagina " + TRIM$(STR$(pagina)) + "/" + TRIM$(STR$(pagine)) + " (5 per pagina)"
         @ 18, 2 SAY LEFT$(messaggio, 76)
-        @ 20, 2 SAY "SU/GIU'=riga INVIO=apri <-/->=colonna SPAZIO=ordina S/F3=filtro"
+        @ 20, 2 SAY "SU/GIU'=riga INVIO=apri <-/-> PgUp/PgDn=pagina SPAZIO=ordina S/F3=filtro"
 
         ' ListBox = tabella (indice fisso 0); riga filtro per colonna con WHEN
         ' (quando mostraFiltro=0 i campi sono saltati e non disegnati). Quando la
@@ -432,18 +434,26 @@ SUB Main()
                 messaggio = "Riga filtro chiusa"
             ELSE
                 mostraFiltro = 1
-                messaggio = "Riga filtro: TAB sui campi, INVIO su Saldo per applicare"
+                messaggio = "Riga filtro: TAB sui campi, INVIO per applicare"
             END IF
             rigaSel = ""
         ELSEIF scelta = "__TB_LEFT__" THEN
-            colSel = colSel - 1
-            IF colSel < 0 THEN colSel = 4
-            messaggio = "Colonna: " + colNames(colSel) + " (SPAZIO per ordinare)"
+            ' SINISTRA o PgUp (solo con la lista attiva, nessun editing): pagina precedente.
+            IF pagina > 1 THEN
+                pagina = pagina - 1
+                messaggio = "Pagina precedente"
+            ELSE
+                messaggio = "Sei sulla prima pagina"
+            END IF
             rigaSel = ""
         ELSEIF scelta = "__TB_RIGHT__" THEN
-            colSel = colSel + 1
-            IF colSel > 4 THEN colSel = 0
-            messaggio = "Colonna: " + colNames(colSel) + " (SPAZIO per ordinare)"
+            ' DESTRA o PgDn (solo con la lista attiva, nessun editing): pagina successiva.
+            IF pagina < pagine THEN
+                pagina = pagina + 1
+                messaggio = "Pagina successiva"
+            ELSE
+                messaggio = "Sei sull'ultima pagina"
+            END IF
             rigaSel = ""
         ELSEIF scelta = "__TB_SORT__" THEN
             IF sortCol = colSel THEN

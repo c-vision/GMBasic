@@ -243,6 +243,8 @@ int gmb_read_wait_key(int timeout_ms)
         if (b == 0x1D) return GMB_K_RIGHT;
         if (b == 0x1E) return GMB_K_UP;
         if (b == 0x1F) return GMB_K_DOWN;
+        if (b == 0x12) return GMB_K_PGUP;
+        if (b == 0x03) return GMB_K_PGDN;
         if (b == 0x0F) return GMB_K_BTAB;
         if (b == 0x0E) return GMB_K_F3;
         if (b == 0x0B) return GMB_K_F5;
@@ -292,6 +294,8 @@ static int read_scripted_key(void)
         case 8: case 127: return GMB_K_BS;
         case GMB_K_LEFT:  return GMB_K_LEFT;
         case GMB_K_RIGHT: return GMB_K_RIGHT;
+        case GMB_K_PGUP:  return GMB_K_PGUP;
+        case GMB_K_PGDN:  return GMB_K_PGDN;
         case 5:           return GMB_KEY_UP;     /* SU  (codice clipper) */
         case 24:          return GMB_KEY_DOWN;   /* GIU' (codice clipper) */
         case GMB_K_HOME:  return GMB_K_HOME;
@@ -313,6 +317,8 @@ int gmb_read_wait_key_text(int timeout_ms)
             if (b == 0x1D) return GMB_K_RIGHT;
             if (b == 0x1E) return GMB_K_UP;
             if (b == 0x1F) return GMB_K_DOWN;
+            if (b == 0x12) return GMB_K_PGUP;
+            if (b == 0x03) return GMB_K_PGDN;
             if (b == 0x0F) return GMB_K_BTAB;
             if (b == 0x0E) return GMB_K_F3;
             if (b == 0x0B) return GMB_K_F5;
@@ -473,6 +479,8 @@ static int read_key_is_left(int k)
 static int read_key_is_right(int k)
 { return k == GMB_KEY_RIGHT || k == GMB_K_RIGHT; }
 
+static int g_tb_keep_focus_idx = -1;   /* ListBox attiva prima del cambio pagina: mantiene il fuoco al READ successivo */
+
 void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
 {
     if (!ctx) return;
@@ -490,11 +498,14 @@ void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
     /* TBrowse TUI (ListBox a righe, kind 8): tasti funzione di testata.
      *   F3 / S / '/'  -> mostra/nascondi la riga filtro sotto l'header
      *   SPAZIO / F5 / O -> ordina per la colonna selezionata (asc/desc)
-     *   SINISTRA/DESTRA -> colonna precedente/successiva
+     *   SINISTRA / PgUp -> pagina precedente
+     *   DESTRA / PgDn   -> pagina successiva
+     * Solo sulla ListBox (nessun editing attivo): nei campi filtro o nel form
+     * SINISTRA/DESTRA restano movimento del cursore nel testo.
      * Il READ termina con un valore sentinella che il chiamante interpreta. */
     if (f && f->kind == 8) {
-        if (read_key_is_left(key))  { f->num = -3; ctx->state = GMB_READ_CONFIRMED; return; }
-        if (read_key_is_right(key)) { f->num = -4; ctx->state = GMB_READ_CONFIRMED; return; }
+        if (read_key_is_left(key) || key == GMB_K_PGUP)  { g_tb_keep_focus_idx = ctx->active; f->num = -3; ctx->state = GMB_READ_CONFIRMED; return; }
+        if (read_key_is_right(key) || key == GMB_K_PGDN) { g_tb_keep_focus_idx = ctx->active; f->num = -4; ctx->state = GMB_READ_CONFIRMED; return; }
         if (key == GMB_K_F3 || key == 's' || key == 'S' || key == '/') {
             f->num = -1; ctx->state = GMB_READ_CONFIRMED; return;
         }
@@ -880,10 +891,17 @@ int gmb_read_run(gmb_read_ctx_t* ctx)
     if (!ctx) return GMB_READ_CANCELLED;
     ctx->state = GMB_READ_RUNNING;
     ctx->active = 0;
-    /* Riga filtro TBrowse visibile: il fuoco parte dal primo campo filtro
-     * (kind 11 non saltato), non dalla ListBox. */
-    for (int i = 0; i < ctx->n_fields; i++)
-        if (ctx->fields[i].kind == 11 && !ctx->fields[i].skip) { ctx->active = i; break; }
+    /* Dopo un cambio pagina dalla ListBox il fuoco resta dov'era (nessun editing
+     * attivo). Altrimenti, se la riga filtro TBrowse è visibile, il fuoco parte
+     * dal primo campo filtro (kind 11 non saltato), non dalla ListBox. */
+    if (g_tb_keep_focus_idx >= 0) {
+        int keep = g_tb_keep_focus_idx;
+        g_tb_keep_focus_idx = -1;
+        if (keep < ctx->n_fields && !ctx->fields[keep].skip) ctx->active = keep;
+    } else {
+        for (int i = 0; i < ctx->n_fields; i++)
+            if (ctx->fields[i].kind == 11 && !ctx->fields[i].skip) { ctx->active = i; break; }
+    }
 
     int gfx = gmb_gfx_screen_on();
     int tui_text = 0;

@@ -163,6 +163,7 @@ int gmb_terminal_reader_decode_csi_key_len(const char* seq, int len)
             if (!seen) return 0;
             switch (v)
             {
+                case 5:  return GMB_K_PGUP; case 6:  return GMB_K_PGDN;
                 case 11: return GMB_K_F1;  case 12: return GMB_K_F2;  case 13: return GMB_K_F3;
                 case 14: return GMB_K_F4;  case 15: return GMB_K_F5;  case 17: return GMB_K_F6;
                 case 18: return GMB_K_F7;  case 19: return GMB_K_F8;  case 20: return GMB_K_F9;
@@ -219,7 +220,7 @@ static int collect_esc_seq(char* out, int cap)
         if (o >= 3 && out[0] == 0x1B && out[1] == '[' && out[2] == 'M' && o >= 6)
             return o;
         char last = out[o - 1];
-        if ((last >= 'a' && last <= 'z') || (last >= 'A' && last <= 'Z'))
+        if ((last >= 'a' && last <= 'z') || (last >= 'A' && last <= 'Z') || last == '~')
             return o;
         retry = 0;
     }
