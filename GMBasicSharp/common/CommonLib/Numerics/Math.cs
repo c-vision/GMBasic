@@ -200,7 +200,7 @@ public static partial class Numerics
     {
         var comparables = ComparablesOrThrow(values);
         var idx = ArrayUtilsNative.MinMaxIndex(comparables, wantMax: false);
-        return comparables[Math.Max(0, idx)];
+        return comparables[idx];
     }
 
     /// <summary>
@@ -214,7 +214,7 @@ public static partial class Numerics
     {
         var comparables = ComparablesOrThrow(values);
         var idx = ArrayUtilsNative.MinMaxIndex(comparables, wantMax: true);
-        return comparables[Math.Max(0, idx)];
+        return comparables[idx];
     }
 
     /// <summary>

@@ -205,6 +205,7 @@ internal static class ArrayUtilsNative
         var idx = -1;
         WithCtx(st, ctx => idx = MinMaxIndexNative(ctx, items.Length, wantMax ? 1 : 0, ComparePairFn));
         st.Error?.Throw();
+        if (idx < 0) throw new InvalidOperationException(ErrorText(2));
         return idx;
     }
 

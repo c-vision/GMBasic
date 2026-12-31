@@ -3770,3 +3770,14 @@ inoltrano ai kernel C; `TimeSeriesNative` usa le nuove P/Invoke e rimuove gli ul
 `Math.Min` di policy managed. Originale già in `deprecated/commonlib/numerics/TimeSeriesNative.cs`.
 Verifica: `NumericsCBackedTests` 43/43 (nuovo caso coppie lunghezze diverse); dylib
 `libgmb_ts_flat` aggiornata; build standard verdi.
+
+## commonlib/ + numerics/ — guardia indice MinMaxIndex nel runtime C
+
+`gmb_arr_error_text` in `gmb_arrayutils_abi.c` aggiunge kind 2
+(`MinMaxIndex: indice non valido.`); `ArrayUtilsNative.MinMaxIndex` verifica l'indice
+negativo del kernel e solleva `InvalidOperationException` con testo C;
+`Numerics.MinInList`/`MaxInList` rimuovono `Math.Max(0, idx)` e usano direttamente
+l'indice validato. Originali già in `deprecated/commonlib/ArrayUtilsNative.cs` e
+`deprecated/commonlib/numerics/Math.cs`. Verifica: `ArrayUtilsCBackedTests` +
+`NumericsCBackedTests` 45/45; dylib `libgmb_runtime_core` aggiornata; build standard
+verdi.

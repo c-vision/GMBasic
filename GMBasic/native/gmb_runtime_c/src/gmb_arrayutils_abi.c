@@ -200,7 +200,12 @@ void gmb_arr_free(void* p) { free(p); }
 
 char* gmb_arr_error_text(int kind)
 {
-    const char* s = (kind == 1) ? "Devi fornire almeno un array a Zip." : "";
+    const char* s = NULL;
+    switch (kind) {
+        case 1: s = "Devi fornire almeno un array a Zip."; break;
+        case 2: s = "MinMaxIndex: indice non valido."; break;
+        default: s = ""; break;
+    }
     size_t n = strlen(s) + 1;
     char* out = (char*)malloc(n);
     if (out) memcpy(out, s, n);
