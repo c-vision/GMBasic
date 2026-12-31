@@ -19,6 +19,8 @@ void gmb_form_clear(void);
 
 /* @ r,c SAY <text> */
 void gmb_form_say(int row, int col, const char* text);
+int  gmb_form_say_count(void);
+int  gmb_form_say_get(int idx, int* row, int* col, const char** text);
 
 /* @ r,c GET <var> — tipi: "text"/"checkbox"/"spinner"/"listbox"/"combobox".
  * ptr: double* (numerico/indice/bool) o gmb_string_t* (text), in base a is_string.

@@ -29802,6 +29802,9 @@ static void st_atform(ctx_t* c, gmb_stmt_t* s) {
                           emit_str_operand(c, (gmb_expr_t*)em); sb_put(&c->out, ").data);\n"); }
                 if (ee) { ind(c); sb_printf(&c->out, "if (_ridx%d >= 0) gmb_read_set_error(_ridx%d, (", ri, ri);
                           emit_str_operand(c, (gmb_expr_t*)ee); sb_put(&c->out, ").data);\n"); }
+                const gmb_expr_t* ecap = atform_clause(s, "CAPTION");
+                if (ecap) { ind(c); sb_printf(&c->out, "if (_ridx%d >= 0) gmb_read_set_caption(_ridx%d, (", ri, ri);
+                            emit_str_operand(c, (gmb_expr_t*)ecap); sb_put(&c->out, ").data);\n"); }
             }
         }
         if (c->n_read_vars < 64) {

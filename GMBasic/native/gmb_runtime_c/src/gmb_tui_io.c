@@ -297,12 +297,20 @@ int gmb_terminal_reader_read_event_core(gmb_clipper_state_t* st, gmb_ui_event_t*
 
 static int g_tty_fd = -1;
 static bool g_is_raw = false;
+#if !defined(_WIN32) && !defined(_WIN64)
+static struct termios g_tty_saved;
+static bool g_tty_have_saved = false;
+static bool g_tty_atexit_registered = false;
+static unsigned char g_raw_pend[64];
+static int g_raw_pend_n = 0, g_raw_pend_i = 0;
+#endif
 
 bool gmb_raw_input_reader_has_byte(void)
 {
 #if defined(_WIN32) || defined(_WIN64)
     return win_has_byte();
 #else
+    if (g_raw_pend_i < g_raw_pend_n) return true;
     if (g_tty_fd < 0)
     {
         gmb_raw_input_reader_ensure_raw();
@@ -312,6 +320,8 @@ bool gmb_raw_input_reader_has_byte(void)
     struct timeval tv = { 0, 0 };
     FD_ZERO(&set);
     FD_SET(g_tty_fd, &set);
+    /* Solo disponibilità: NON consumare il byte (prima si faceva read()+lseek(-1)
+     * su /dev/tty, dove lseek fallisce -> il PRIMO carattere digitato andava perso). */
     return select(g_tty_fd + 1, &set, NULL, NULL, &tv) > 0;
 #endif
 }
@@ -347,6 +357,11 @@ void gmb_raw_input_reader_ensure_raw(void)
     if (g_tty_fd < 0) return;
     struct termios t;
     if (tcgetattr(g_tty_fd, &t) != 0) { close(g_tty_fd); g_tty_fd = -1; return; }
+    g_tty_saved = t; g_tty_have_saved = true;
+    if (!g_tty_atexit_registered) {
+        g_tty_atexit_registered = true;
+        atexit(gmb_raw_input_reader_shutdown);
+    }
     t.c_lflag &= ~(tcflag_t)(ICANON | ECHO | ISIG);
     t.c_cc[VMIN] = 0;
     t.c_cc[VTIME] = 20;
@@ -385,7 +400,14 @@ int gmb_raw_input_reader_read_event_core(gmb_clipper_state_t* st, gmb_ui_event_t
         if (g_tty_fd < 0) return gmb_terminal_reader_read_event_core(st, out);
     }
     unsigned char buf[64];
-    int n = (int)read(g_tty_fd, buf, 64);
+    int n = 0;
+    if (g_raw_pend_i < g_raw_pend_n) {
+        buf[0] = g_raw_pend[g_raw_pend_i++];
+        n = 1;
+        if (g_raw_pend_i >= g_raw_pend_n) { g_raw_pend_i = g_raw_pend_n = 0; }
+    } else {
+        n = (int)read(g_tty_fd, buf, 64);
+    }
     if (n <= 0) { out->type = GMB_UIEVENT_NONE; return 0; }
     char seq[64];
     for (int i = 0; i < n && i < 63; i++) seq[i] = (char)buf[i];
@@ -425,12 +447,18 @@ int gmb_raw_input_reader_read_event_core(gmb_clipper_state_t* st, gmb_ui_event_t
             default: out->key = (buf[0] >= 32 && buf[0] <= 126) ? buf[0] : 0; break;
         }
         out->mods = GMB_MODKEY_NONE;
-        if (n > 1 && st)
+        if (n > 1)
         {
-            char rest[64]; int r = 0;
-            for (int i = 1; i < n && r < 63; i++) rest[r++] = (char)buf[i];
-            rest[r] = '\0';
-            if (r) gmb_clipper_input_keyboard(st, rest);
+            if (st) {
+                char rest[64]; int r = 0;
+                for (int i = 1; i < n && r < 63; i++) rest[r++] = (char)buf[i];
+                rest[r] = '\0';
+                if (r) gmb_clipper_input_keyboard(st, rest);
+            } else {
+                int r = n - 1; if (r > 63) r = 63;
+                memcpy(g_raw_pend, buf + 1, (size_t)r);
+                g_raw_pend_n = r; g_raw_pend_i = 0;
+            }
         }
         return 1;
     }
@@ -445,7 +473,11 @@ void gmb_raw_input_reader_shutdown(void)
     set_stdin_raw(false);
     g_is_raw = false;
 #else
-    if (g_tty_fd >= 0) { close(g_tty_fd); g_tty_fd = -1; }
+    if (g_tty_fd >= 0) {
+        if (g_tty_have_saved) { tcsetattr(g_tty_fd, TCSANOW, &g_tty_saved); g_tty_have_saved = false; }
+        close(g_tty_fd); g_tty_fd = -1;
+    }
+    g_raw_pend_n = g_raw_pend_i = 0;
     g_is_raw = false;
 #endif
 }

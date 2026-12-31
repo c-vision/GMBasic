@@ -47,6 +47,17 @@ void gmb_form_say(int row, int col, const char* text)
     snprintf(s->text, sizeof(s->text), "%s", text ? text : "");
 }
 
+/* Accesso in sola lettura ai SAY registrati (renderer TUI testuale). */
+int gmb_form_say_count(void) { return g_nsay; }
+int gmb_form_say_get(int idx, int* row, int* col, const char** text)
+{
+    if (idx < 0 || idx >= g_nsay) return 0;
+    if (row) *row = g_says[idx].row;
+    if (col) *col = g_says[idx].col;
+    if (text) *text = g_says[idx].text;
+    return 1;
+}
+
 /* Paint delle etichette @SAY sulla pagina grafica (celle -> pixel con la stessa
  * metrica usata da gmb_tui_draw_px_all). Le etichette non hanno stato: si ridisegnano. */
 void gmb_form_cell_px(int* out_cw, int* out_ch)

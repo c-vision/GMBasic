@@ -1,18 +1,19 @@
 ' FILE: Clipper/ClipperTuiAgenda.bas
 ' TAG: interattivo — READ attende input (in CI: GMB_TUI_SCRIPT; esempio sotto).
 '
-' App TUI Clipper completa:
-'   - cornice TUI, STATUSBAR e form con molti controlli Clipper (@GET/READ):
+' App TUI Clipper completa (interfaccia a caratteri nel terminale, NIENTE finestra SDL):
+'   - cornice TUI, form con molti controlli Clipper (@SAY/@GET/READ):
 '     TextBox, masked, currency, DatePicker, ComboBox, ListBox, Spinner,
 '     CheckBox (x2) e Memo;
 '   - scrittura su file: tabella ISAM indicizzata su Codice + report CSV;
 '   - ricerca record: ISAM SEEK/FOUND/GET su codice presente, assente e seed.
 '
-' Esecuzione interattiva (dalla radice del monaco):
+' Esecuzione interattiva (dalla radice del monaco, in un terminale VERO):
 '   bash tools/sh/gmb_c99native_run.sh ../shared/samples/Clipper/ClipperTuiAgenda.bas
+'   TAB = campo successivo, frecce SU/GIU = cambia spinner/lista/check, INVIO = conferma.
 '
 ' Esecuzione scriptata (CI, valori predefiniti accettati con INVIO):
-'   GMB_TUI_SCRIPT=$'\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r' \
+'   GMB_TUI_SCRIPT=$'\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r' \
 '     bash tools/sh/gmb_c99native_run.sh ../shared/samples/Clipper/ClipperTuiAgenda.bas
 '
 ' Output atteso (parte non TUI):
@@ -42,8 +43,7 @@ END TYPE
 SUB Main()
     CLS
 
-    ' ── Cornice TUI e barra di stato Clipper ────────────────────────────────
-    STATUSBAR "F2=Salva  F5=Cerca  TAB=Campo successivo  INVIO=Conferma  ESC=Annulla"
+    ' ── Cornice TUI (24 righe x 80 colonne, resa ANSI nel terminale) ────────
     @ 1, 2 SAY "╔══════════════════════════════════════════════════════════════╗"
     @ 2, 2 SAY "║     AGENDA TUI — CONTROLLI CLIPPER + FILE ISAM + RICERCA    ║"
     @ 3, 2 SAY "╚══════════════════════════════════════════════════════════════╝"
@@ -58,7 +58,7 @@ SUB Main()
     DIM eta AS INTEGER
     DIM attivo AS INTEGER
     DIM newsletter AS INTEGER
-    DIM note AS STRING
+    DIM nota AS STRING
 
     nome = "Mario Rossi"
     codice = "CL-1042/26"
@@ -69,7 +69,7 @@ SUB Main()
     eta = 34
     attivo = 1
     newsletter = 1
-    note = "Contatto inserito dalla TUI Clipper"
+    nota = "Contatto inserito dalla TUI Clipper"
 
     ' ── Liste per ComboBox e ListBox ────────────────────────────────────────
     DIM reparti(3) AS STRING
@@ -85,38 +85,40 @@ SUB Main()
 
     ' ── Form Clipper: molti tipi di controllo in un solo READ ───────────────
     @ 5, 4 SAY "Nome...............:"
-    @ 5, 24 GET nome PICTURE "@!" SIZE 32 VALID LEN(TRIM(nome)) >= 3
+    @ 5, 26 GET nome PICTURE "@!" SIZE 32 VALID LEN(TRIM(nome)) >= 3
 
-    @ 7, 4 SAY "Codice (mascherina):"
-    @ 7, 24 GET codice TYPE "masked" PICTURE "AA-9999/99" SIZE 14
+    @ 6, 4 SAY "Codice (mascherina):"
+    @ 6, 26 GET codice TYPE "masked" PICTURE "AA-9999/99" SIZE 14
 
-    @ 9, 4 SAY "Saldo (currency)...:"
-    @ 9, 24 GET saldo TYPE "currency" PICTURE "2" SIZE 12
+    @ 7, 4 SAY "Saldo (currency)...:"
+    @ 7, 26 GET saldo TYPE "currency" PICTURE "2" SIZE 12
 
-    @ 11, 4 SAY "Data assunzione....:"
-    @ 11, 24 GET dataAssunzione TYPE "DatePicker" SIZE 12
+    @ 8, 4 SAY "Data assunzione....:"
+    @ 8, 26 GET dataAssunzione TYPE "DatePicker" SIZE 12
 
-    @ 13, 4 SAY "Reparto............:"
-    @ 13, 24 GET reparto TYPE "ComboBox" ITEMS reparti SIZE 18
+    @ 9, 4 SAY "Reparto............:"
+    @ 9, 26 GET reparto TYPE "ComboBox" ITEMS reparti SIZE 18
 
-    @ 15, 4 SAY "Priorita'..........:"
-    @ 15, 24 GET priorita TYPE "ListBox" ITEMS prioritaList SIZE 14, 3
+    @ 10, 4 SAY "Priorita'..........:"
+    @ 10, 26 GET priorita TYPE "ListBox" ITEMS prioritaList SIZE 14
 
-    @ 19, 4 SAY "Eta'...............:"
-    @ 19, 24 GET eta TYPE "Spinner" RANGE 18, 99 STEP 1 SIZE 6
+    @ 11, 4 SAY "Eta'...............:"
+    @ 11, 26 GET eta TYPE "Spinner" RANGE 18, 99 STEP 1 SIZE 8
 
-    @ 21, 4 SAY "Stato..............:"
-    @ 21, 24 GET attivo TYPE "CheckBox" CAPTION " Contatto attivo"
-    @ 22, 24 GET newsletter TYPE "CheckBox" CAPTION " Iscritto newsletter"
+    @ 12, 4 SAY "Stato..............:"
+    @ 12, 26 GET attivo TYPE "CheckBox" CAPTION "Contatto attivo" SIZE 24
 
-    @ 24, 4 SAY "Note...............:"
-    @ 24, 24 GET note TYPE "Memo" SIZE 48, 3
+    @ 13, 4 SAY "Newsletter.........:"
+    @ 13, 26 GET newsletter TYPE "CheckBox" CAPTION "Iscritto newsletter" SIZE 24
 
-    @ 28, 4 SAY "TAB=successivo   INVIO=conferma campo   ESC=annulla"
+    @ 14, 4 SAY "Note...............:"
+    @ 14, 26 GET nota TYPE "Memo" SIZE 48
+
+    @ 16, 4 SAY "TAB=successivo   SU/GIU'=cambia valore   INVIO=conferma   ESC=annulla"
+
     READ
 
     ' ── Riepilogo dei valori letti dai controlli ────────────────────────────
-    CLS
     PRINT "== SCHEDA CONFERMATA =="
     PRINT "Nome: "; TRIM(nome)
     PRINT "Codice: "; TRIM(codice)
@@ -124,7 +126,7 @@ SUB Main()
     PRINT "Data: "; TRIM(dataAssunzione)
     PRINT "Reparto: "; TRIM(reparto); "  Priorita': "; TRIM(priorita)
     PRINT "Eta: "; eta; "  Attivo: "; attivo; "  Newsletter: "; newsletter
-    PRINT "Note: "; TRIM(note)
+    PRINT "Note: "; TRIM(nota)
 
     ' ── Scrittura su file ISAM indicizzato per Codice ───────────────────────
     MKDIR "work"
@@ -146,7 +148,7 @@ SUB Main()
     nuovo.Attivo = attivo
     nuovo.Newsletter = newsletter
     nuovo.Saldo = VAL(saldo)
-    nuovo.Note = TRIM(note)
+    nuovo.Note = TRIM(nota)
     ISAM APPEND AG, nuovo
     PRINT "SCRITTO su file: "; TRIM(nuovo.Codice); " — "; TRIM(nuovo.Nome)
 

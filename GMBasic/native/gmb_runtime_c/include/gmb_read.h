@@ -15,6 +15,8 @@ typedef struct gmb_read_field {
     int   form_wid;             /* >=0: campo reso come WIDGET form (grafica) */
     int   kind;                 /* 0=text,1=num,2=spinner,3=date,4=check,5=list */
     double num;                 /* valore per spinner/check/list */
+    double vmin, vmax, vstep;   /* spinner: limiti e passo */
+    char  caption[96];          /* CAPTION (checkbox e altri: resa TUI testuale) */
     char  items[512];           /* items per list/combobox ("a|b|c") */
     char  valbuf[64];           /* valore corrente come testo (spinner/check/list) */
     char  type[24];
@@ -100,6 +102,8 @@ int  gmb_read_add_field_typed(int row,int col,int width,const char* initial,
                               double vmin, double vmax, double step);
 void gmb_read_set_when(int idx, int addr);
 void gmb_read_set_valid(int idx, int addr);
+/* CAPTION del campo (resa TUI testuale: es. etichetta del CheckBox). */
+void gmb_read_set_caption(int idx, const char* caption);
 /* Loop READ (park-based): WHEN→skip, VALID→re-focus, ENTER/TAB/ESC; poi ApplyAll. */
 int  gmb_read_run(gmb_read_ctx_t* ctx);
 /* Processa un key event per il campo attivo (edit + navigazione + VALID). */
