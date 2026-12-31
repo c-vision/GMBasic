@@ -871,7 +871,10 @@ static void read_text_draw(gmb_read_ctx_t* ctx, int first)
         }
         if (off < 0) off = 0;
         if (off >= w) off = w - 1;
-        if (cf->kind != 12 && cr >= 0 && cr < rows && cc >= 0 && cc < cols) {
+        if (cf->kind == 12) {
+            /* Pulsante: cursore di editing nascosto (non e' un campo testo). */
+            rt_append(b, &n, (int)sizeof(b), "\x1b[?25l");
+        } else if (cr >= 0 && cr < rows && cc >= 0 && cc < cols) {
             char cseq[48];
             snprintf(cseq, sizeof(cseq), "\x1b[%d;%dH\x1b[?25h", cr + 1, cc + 1 + off);
             rt_append(b, &n, (int)sizeof(b), cseq);

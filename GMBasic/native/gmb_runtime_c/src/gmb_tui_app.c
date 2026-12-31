@@ -1845,7 +1845,13 @@ void gmb_tui_sdl_grid_size(int* w, int* h)
 
 void gmb_tui_sdl_render(void)
 {
-    if (g_app_sdl) gmb_sdl_console_render(g_app_sdl);
+    if (!g_app_sdl) return;
+    /* Nel READ TUI il frame si ridisegna solo sugli eventi: il blink a tempo
+     * poteva congelare il cursore nello stato spento. Cursore solido nel campo
+     * attivo (la visibilita' e' decisa dal frame: ?25h/?25l). */
+    g_app_sdl->blink_on = 1;
+    g_app_sdl->blink_at = gmb_ticks_ms();
+    gmb_sdl_console_render(g_app_sdl);
 }
 
 /* Screenshot PNG della SDLConsole dell'app (verifica visiva/demo). 0 = scritto. */
