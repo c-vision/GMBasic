@@ -490,6 +490,94 @@ int gmb_settingsabi_bundle_is_manifest(const char* path)
     return (n >= s && memcmp(path + n - s, suffix, s) == 0) ? 1 : 0;
 }
 
+static int sab_append_log(char** out, size_t* len, size_t* cap, char* line)
+{
+    if (!line) return 0;
+    size_t l = strlen(line);
+    if (l == 0) { free(line); return 1; }
+    size_t need = *len + (*len ? 1 : 0) + l + 1;
+    if (need > *cap)
+    {
+        size_t nc = *cap ? *cap * 2 : 128;
+        while (nc < need) nc *= 2;
+        char* no = (char*)realloc(*out, nc);
+        if (!no) { free(line); return 0; }
+        *out = no; *cap = nc;
+    }
+    if (*len) (*out)[(*len)++] = '\n';
+    memcpy(*out + *len, line, l);
+    *len += l;
+    (*out)[*len] = '\0';
+    free(line);
+    return 1;
+}
+
+static char* sab_log_from_lines(int mode, const char* kind, const char* src_root, const char* lines)
+{
+    char* out = (char*)malloc(1);
+    if (!out) return NULL;
+    out[0] = '\0';
+    size_t len = 0, cap = 1;
+    if (!lines) return out;
+    const char* p = lines;
+    while (*p)
+    {
+        const char* e = strchr(p, '\n');
+        size_t n = e ? (size_t)(e - p) : strlen(p);
+        if (n > 0)
+        {
+            char* line = (char*)malloc(n + 1);
+            if (!line) { free(out); return NULL; }
+            memcpy(line, p, n);
+            line[n] = '\0';
+            char* msg = NULL;
+            if (mode == 1 || mode == 2)
+            {
+                if (mode == 1 || gmb_settingsabi_bundle_is_manifest(line))
+                {
+                    char fn[1024];
+                    const char* use = line;
+                    if (gmb_fsabi_path_filename(line, fn, sizeof fn) == 1) use = fn;
+                    msg = gmb_settingsabi_bundle_log_text(2, 0, use, NULL, NULL);
+                }
+            }
+            else if (mode == 3)
+                msg = gmb_settingsabi_bundle_log_text(11, 0, line, NULL, NULL);
+            else if (mode == 4)
+                msg = gmb_settingsabi_bundle_log_text(12, 0, kind, line, src_root);
+            free(line);
+            if (msg && !sab_append_log(&out, &len, &cap, msg))
+            {
+                free(out);
+                return NULL;
+            }
+        }
+        if (!e) break;
+        p = e + 1;
+    }
+    return out;
+}
+
+char* gmb_settingsabi_bundle_path_logs(const char* lines)
+{
+    return sab_log_from_lines(1, NULL, NULL, lines);
+}
+
+char* gmb_settingsabi_bundle_manifest_logs(const char* lines)
+{
+    return sab_log_from_lines(2, NULL, NULL, lines);
+}
+
+char* gmb_settingsabi_bundle_missing_config_logs(const char* names)
+{
+    return sab_log_from_lines(3, NULL, NULL, names);
+}
+
+char* gmb_settingsabi_bundle_declared_missing_logs(const char* kind, const char* src_root, const char* names)
+{
+    return sab_log_from_lines(4, kind, src_root, names);
+}
+
 int gmb_settingsabi_bundle_write_runtime_settings(const char* shared_config_dir, const char* app_path,
                                                   const char* output_dir)
 {

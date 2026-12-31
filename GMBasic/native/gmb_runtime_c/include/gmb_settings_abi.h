@@ -132,6 +132,14 @@ int gmb_settingsabi_bundle_app_path(const char* bas_file, char* out, size_t cap)
 char* gmb_settingsabi_bundle_log_text(int kind, int count, const char* a, const char* b, const char* c);
 /* 1 se path termina con "brains-manifest.json" (case-sensitive). */
 int gmb_settingsabi_bundle_is_manifest(const char* path);
+/* Righe di log (heap, gmb_settingsabi_free) per liste di path separate da '\n':
+ * path_logs = "[bundle] <filename>" per ogni path; manifest_logs = solo brains-manifest;
+ * missing_config_logs = log 11; declared_missing_logs = log 12 (kind, src_root, names). */
+char* gmb_settingsabi_bundle_path_logs(const char* lines);
+char* gmb_settingsabi_bundle_manifest_logs(const char* lines);
+char* gmb_settingsabi_bundle_missing_config_logs(const char* names);
+char* gmb_settingsabi_bundle_declared_missing_logs(const char* kind, const char* src_root,
+                                                   const char* names);
 
 #ifdef __cplusplus
 }

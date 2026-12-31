@@ -317,7 +317,7 @@ public static class GmbBoot
     {
         if (!EnsureLoaded() || _bootstrap is null)
         {
-            LastError ??= CErrorText(5);
+            LastError ??= "libgmb_boot non disponibile: impossibile scaricare le librerie";
             return false;
         }
         try { return _bootstrap((int)scope) != 0; }

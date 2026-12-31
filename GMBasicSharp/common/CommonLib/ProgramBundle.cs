@@ -74,9 +74,10 @@ public static class ProgramBundle
             if (ProgramBundleNative.CopyResources(GmbiPaths.SharedResourcesDir, outputDir,
                     out var resWrittenPtr) == 0)
             {
+                var logs = ProgramBundleNative.PathLogs(resWrittenPtr);
                 var lines = DecodeLines(resWrittenPtr);
-                if (lines.Length > 0)
-                    AddCopiedLines(lines, written, log);
+                written.AddRange(lines);
+                LogLines(logs, log);
             }
         }
         catch { /* niente asset condivisi: si compila comunque */ }
@@ -92,14 +93,11 @@ public static class ProgramBundle
             if (ProgramBundleNative.PrepareBrains(appPath, GmbiPaths.SharedConfigDir, outputDir,
                     exePath, out var brainsWrittenPtr, out var indexPathPtr) == 0)
             {
+                var logs = ProgramBundleNative.ManifestLogs(brainsWrittenPtr);
                 var lines = DecodeLines(brainsWrittenPtr);
                 var indexPath = DecodeLines(indexPathPtr).FirstOrDefault() ?? "";
-                foreach (var line in lines)
-                {
-                    written.Add(line);
-                    if (ProgramBundleNative.IsManifest(line))
-                        log?.Invoke(ProgramBundleNative.LogText(2, a: FileSystemUtilsNative.PathFileName(line)));
-                }
+                written.AddRange(lines);
+                LogLines(logs, log);
                 if (indexPath.Length > 0)
                     log?.Invoke(ProgramBundleNative.LogText(5, a: indexPath));
             }
@@ -149,11 +147,11 @@ public static class ProgramBundle
             if (ProgramBundleNative.CopyConfig(appPath, GmbiPaths.SharedConfigDir, outputDir,
                     out var cfgWrittenPtr, out var cfgMissingPtr) == 0)
             {
+                var cfgLogs = ProgramBundleNative.MissingConfigLogs(cfgMissingPtr);
                 var cfgWritten = DecodeLines(cfgWrittenPtr);
-                var cfgMissing = DecodeLines(cfgMissingPtr);
+                _ = DecodeLines(cfgMissingPtr);
                 written.AddRange(cfgWritten);
-                foreach (var name in cfgMissing)
-                    log?.Invoke(ProgramBundleNative.LogText(11, a: name));
+                LogLines(cfgLogs, log);
             }
         }
         catch (Exception ex) { log?.Invoke(ProgramBundleNative.LogText(10, a: ex.Message)); }
@@ -171,24 +169,19 @@ public static class ProgramBundle
         if (ProgramBundleNative.CopyDeclared(appPath, key, srcRoot, outputDir, kind,
                 out var writtenPtr, out var missingPtr) != 0)
             return 0;
+        var logs = ProgramBundleNative.DeclaredMissingLogs(kind, srcRoot, missingPtr);
         var copied = DecodeLines(writtenPtr);
-        var missing = DecodeLines(missingPtr);
-        foreach (var name in missing)
-            log?.Invoke(ProgramBundleNative.LogText(12, a: kind, b: name, c: srcRoot));
+        _ = DecodeLines(missingPtr);
         written.AddRange(copied);
+        LogLines(logs, log);
         return copied.Length;
     }
 
-    private static int AddCopiedLines(IReadOnlyList<string> lines, List<string> written, Action<string>? log)
+    private static void LogLines(string? lines, Action<string>? log)
     {
-        var n = 0;
-        foreach (var line in lines)
-        {
-            written.Add(line);
-            log?.Invoke(ProgramBundleNative.LogText(2, a: FileSystemUtilsNative.PathFileName(line)));
-            n++;
-        }
-        return n;
+        if (log is null || string.IsNullOrEmpty(lines)) return;
+        foreach (var line in StringUtilsNative.SplitTokens(lines, "\n"))
+            log(line);
     }
 
     private static string[] DecodeLines(IntPtr p)

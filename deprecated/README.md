@@ -3714,3 +3714,17 @@ rimuovendo `File.Exists` e le interpolazioni managed relative. Restano in manage
 messaggi chicken-and-egg di boot non trovata/utilizzabile (prima del caricamento). Originale
 già in `deprecated/commonlib/GmbBoot.cs`. Verifica: `LibsResolverCBackedTests` 15/15 (nuovo
 test helper boot); dylib `libgmb_boot` aggiornata; build standard verdi.
+
+## commonlib/bundle/ — policy righe di log ProgramBundle nel runtime C
+
+In `gmb_settings_abi.c` nuove `gmb_settingsabi_bundle_path_logs` (nome file da path),
+`gmb_settingsabi_bundle_manifest_logs` (solo brains-manifest),
+`gmb_settingsabi_bundle_missing_config_logs` (log 11) e
+`gmb_settingsabi_bundle_declared_missing_logs` (log 12 con kind/srcRoot), che producono
+righe di log heap. `ProgramBundleNative` espone i wrapper; `ProgramBundle.cs` rimuove i
+loop di decisione log (`AddCopiedLines`, foreach manifest/missing) e usa `LogLines` solo
+come dispatch dell'Action host. Ripristinato in `GmbBoot.cs` il messaggio managed di
+fallback bootstrap (chicken-and-egg quando boot non è caricabile). Originali già in
+`deprecated/commonlib/bundle/` e `GmbBoot.cs`. Verifica: `ProgramBundleCBackedTests` +
+`LibsResolverCBackedTests` 23/23; dylib `libgmb_runtime_core` aggiornata; build standard
+verdi.

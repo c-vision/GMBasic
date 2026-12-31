@@ -88,6 +88,28 @@ internal static class ProgramBundleNative
 
     [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_is_manifest", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_bundle_is_manifest([MarshalAs(UnmanagedType.LPUTF8Str)] string? path);
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_path_logs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_bundle_path_logs(IntPtr lines);
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_manifest_logs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_bundle_manifest_logs(IntPtr lines);
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_missing_config_logs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_bundle_missing_config_logs(IntPtr names);
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_bundle_declared_missing_logs", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_bundle_declared_missing_logs([MarshalAs(UnmanagedType.LPUTF8Str)] string? kind,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? srcRoot, IntPtr names);
+
+    private static string TakeText(IntPtr p)
+    {
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { Free(p); }
+    }
+
+    internal static string PathLogs(IntPtr lines) => TakeText(p_bundle_path_logs(lines));
+    internal static string ManifestLogs(IntPtr lines) => TakeText(p_bundle_manifest_logs(lines));
+    internal static string MissingConfigLogs(IntPtr names) => TakeText(p_bundle_missing_config_logs(names));
+    internal static string DeclaredMissingLogs(string kind, string srcRoot, IntPtr names)
+        => TakeText(p_bundle_declared_missing_logs(kind, srcRoot, names));
 
     internal static string LogText(int kind, int count = 0, string? a = null, string? b = null, string? c = null)
     {
