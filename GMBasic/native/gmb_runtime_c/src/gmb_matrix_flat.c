@@ -743,6 +743,17 @@ void gmb_matrix_desc_copy(const double* src, int64_t rows, int64_t cols,
                 src[src_offset + r * src_row_stride + c * src_col_stride];
 }
 
+void gmb_matrix_desc_intersection(int64_t rows1, int64_t cols1, int64_t rows2, int64_t cols2,
+                                  int64_t* out_rows, int64_t* out_cols)
+{
+    int64_t r = rows1 < rows2 ? rows1 : rows2;
+    int64_t c = cols1 < cols2 ? cols1 : cols2;
+    if (r < 0) r = 0;
+    if (c < 0) c = 0;
+    if (out_rows) *out_rows = r;
+    if (out_cols) *out_cols = c;
+}
+
 /* Ancora il link della dylib con gmb_matrix_extra.o (gmb_runtime è statica: un oggetto
  * non referenziato verrebbe scartato dal linker e i suoi simboli non sarebbero esportati). */
 int64_t gmb_matrix_flat_extra_anchor(int64_t h)

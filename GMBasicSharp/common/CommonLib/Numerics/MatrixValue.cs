@@ -109,8 +109,8 @@ public sealed class MatrixValue : System.Collections.Generic.IEnumerable<double>
     public void CopyFromRect(double[,] source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        int rows = Math.Min(Rows, source.GetLength(0));
-        int cols = Math.Min(Cols, source.GetLength(1));
+        MatrixValueNative.Intersection(Rows, Cols, source.GetLength(0), source.GetLength(1),
+            out var rows, out var cols);
         for (var r = 0; r < rows; r++)
             for (var c = 0; c < cols; c++)
                 Set(r, c, source[r, c]);

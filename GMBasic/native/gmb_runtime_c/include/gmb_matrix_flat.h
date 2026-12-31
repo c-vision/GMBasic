@@ -86,6 +86,9 @@ void  gmb_matrix_desc_copy(const double* src, int64_t rows, int64_t cols,
                            int64_t src_row_stride, int64_t src_col_stride, int64_t src_offset,
                            double* dst, int64_t dst_row_stride, int64_t dst_col_stride,
                            int64_t dst_offset);
+/* Dimensione del rettangolo intersezione tra due matrici (min righe/colonne, clamp >= 0). */
+void  gmb_matrix_desc_intersection(int64_t rows1, int64_t cols1, int64_t rows2, int64_t cols2,
+                                   int64_t* out_rows, int64_t* out_cols);
 
 /* Messaggi errore aree Matrix/SimdMatrix: kind 1..38; kind 1..5/7..11 usano argomenti. */
 char* gmb_mxf_error_text(int kind, const char* a, const char* b);

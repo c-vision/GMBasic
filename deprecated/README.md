@@ -3781,3 +3781,12 @@ l'indice validato. Originali già in `deprecated/commonlib/ArrayUtilsNative.cs` 
 `deprecated/commonlib/numerics/Math.cs`. Verifica: `ArrayUtilsCBackedTests` +
 `NumericsCBackedTests` 45/45; dylib `libgmb_runtime_core` aggiornata; build standard
 verdi.
+
+## commonlib/numerics/ — intersezione CopyFromRect MatrixValue nel runtime C
+
+Nuova `gmb_matrix_desc_intersection` in `gmb_matrix_flat.c` (min righe/colonne con clamp
+>= 0); `MatrixValueNative.Intersection` espone la P/Invoke e `MatrixValue.CopyFromRect`
+rimuove i due `Math.Min` managed usando le dimensioni C. Originali in
+`deprecated/commonlib/numerics/MatrixValue.cs` e nuovo archivio `MatrixValueNative.cs` (da
+HEAD). Verifica: `MatrixValueDescriptorTests` + `NumericsCBackedTests` 51/51 (nuovo caso
+copia intersezione); dylib `libgmb_matrix_flat` aggiornata; build standard verdi.

@@ -96,6 +96,13 @@ public class MatrixValueDescriptorTests
         var m = MatrixValue.FromRect(source);
         var back = m.ToRect();
         Assert.Equal(source, back);
+
+        var partial = MatrixValue.Create(2, 2);
+        partial.CopyFromRect(new double[,] { { 9, 8, 7 }, { 6, 5, 4 }, { 3, 2, 1 } });
+        Assert.Equal(9, partial.Get(0, 0));
+        Assert.Equal(8, partial.Get(0, 1));
+        Assert.Equal(6, partial.Get(1, 0));
+        Assert.Equal(5, partial.Get(1, 1));
     }
 
     [Fact]

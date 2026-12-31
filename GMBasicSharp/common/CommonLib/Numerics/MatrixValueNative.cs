@@ -44,6 +44,10 @@ internal static class MatrixValueNative
         long srcRowStride, long srcColStride, long srcOffset,
         [In, Out] double[] dst, long dstRowStride, long dstColStride, long dstOffset);
 
+    [DllImport(Lib, EntryPoint = "gmb_matrix_desc_intersection", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void IntersectionRaw(long rows1, long cols1, long rows2, long cols2,
+        out long outRows, out long outCols);
+
     internal static void FillIdentity(double[] storage, int rows, int cols,
         int rowStride, int colStride, int offset)
         => FillIdentityRaw(storage, rows, cols, rowStride, colStride, offset);
@@ -77,4 +81,12 @@ internal static class MatrixValueNative
         int srcOffset, double[] dst, int dstRowStride, int dstColStride, int dstOffset)
         => CopyRaw(src, rows, cols, srcRowStride, srcColStride, srcOffset,
             dst, dstRowStride, dstColStride, dstOffset);
+
+    internal static void Intersection(int rows1, int cols1, int rows2, int cols2,
+        out int outRows, out int outCols)
+    {
+        IntersectionRaw(rows1, cols1, rows2, cols2, out var r, out var c);
+        outRows = (int)r;
+        outCols = (int)c;
+    }
 }
