@@ -61,7 +61,7 @@ internal static class AnalysisNative
     internal static double PadeEval(double x, double[] a, double[] b) => NativePadeEval(x, a, a.Length, b, b.Length);
     internal static double PolyEval(double x, double[] coef) => NativePolyEval(x, coef, coef.Length - 1);
     internal static double PolyLs(double[] x, double[] y, int m, double[] coef)
-        => NativePolyLs(x, y, Math.Min(x.Length, y.Length), m, coef);
+        => NativePolyLsMin(x, x.Length, y, y.Length, m, coef);
     internal static (double R2, double Angle) RSquared(double[] data)
     {
         NativeRSquared(data, data.Length, out var r2, out var angle);
@@ -80,6 +80,8 @@ internal static class AnalysisNative
     private static extern double NativePolyEval(double x, double[] coef, int m);
     [DllImport(Lib, EntryPoint = "gmb_anf_poly_ls", CallingConvention = CallingConvention.Cdecl)]
     private static extern double NativePolyLs(double[] x, double[] y, int n, int m, double[] coef);
+    [DllImport(Lib, EntryPoint = "gmb_anf_poly_ls_min", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativePolyLsMin(double[] x, int nx, double[] y, int ny, int m, double[] coef);
     [DllImport(Lib, EntryPoint = "gmb_anf_rsquared", CallingConvention = CallingConvention.Cdecl)]
     private static extern void NativeRSquared(double[] data, int n, out double r2, out double angle);
     [DllImport(Lib, EntryPoint = "gmb_anf_rsquared_test", CallingConvention = CallingConvention.Cdecl)]
@@ -96,6 +98,8 @@ internal static class AnalysisNative
     private static extern double NativeRmtDavisKahan(double eNorm, double gap);
     [DllImport(Lib, EntryPoint = "gmb_anf_rmt_principal_angle", CallingConvention = CallingConvention.Cdecl)]
     private static extern double NativeRmtPrincipalAngle(double[] u, double[] v, int n);
+    [DllImport(Lib, EntryPoint = "gmb_anf_rmt_principal_angle_min", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeRmtPrincipalAngleMin(double[] u, int nu, double[] v, int nv);
     [DllImport(Lib, EntryPoint = "gmb_anf_rmt_tightness", CallingConvention = CallingConvention.Cdecl)]
     private static extern double NativeRmtTightness(double observed, double bound);
     [DllImport(Lib, EntryPoint = "gmb_anf_svm_fit", CallingConvention = CallingConvention.Cdecl)]
@@ -263,7 +267,7 @@ internal static class AnalysisNative
     internal static double RmtCoherence(double[] v) => NativeRmtCoherence(v, v.Length);
     internal static double RmtSpectralNorm(double[] a, int n) => NativeRmtSpectralNorm(a, n);
     internal static double RmtDavisKahan(double eNorm, double gap) => NativeRmtDavisKahan(eNorm, gap);
-    internal static double RmtPrincipalAngle(double[] u, double[] v) => NativeRmtPrincipalAngle(u, v, Math.Min(u.Length, v.Length));
+    internal static double RmtPrincipalAngle(double[] u, double[] v) => NativeRmtPrincipalAngleMin(u, u.Length, v, v.Length);
     internal static double RmtTightness(double observed, double bound) => NativeRmtTightness(observed, bound);
 
     /// <summary>Perceptron multi-classe: `w` (k·d) è preallocato dal chiamante.</summary>

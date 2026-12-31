@@ -74,6 +74,10 @@ double gmb_anf_rmt_coherence(const double* v, int n) { return gmb_mv_rmt_coheren
 double gmb_anf_rmt_spectral_norm(const double* a, int n) { return gmb_mv_rmt_spectral_norm(a, n); }
 double gmb_anf_rmt_davis_kahan(double e_norm, double gap) { return gmb_mv_rmt_davis_kahan(e_norm, gap); }
 double gmb_anf_rmt_principal_angle(const double* u, const double* v, int n) { return gmb_mv_rmt_principal_angle(u, v, n); }
+double gmb_anf_rmt_principal_angle_min(const double* u, int nu, const double* v, int nv) {
+    int n = nu < nv ? nu : nv;
+    return gmb_mv_rmt_principal_angle(u, v, n);
+}
 double gmb_anf_rmt_tightness(double observed, double bound) { return gmb_mv_rmt_tightness(observed, bound); }
 void gmb_anf_svm_fit(const double* x, const double* y, int n, int d, int k, double c, int max_iter, double* w) {
     gmb_mv_svm_fit(x, y, n, d, k, c, max_iter, w);
@@ -86,6 +90,10 @@ double gmb_anf_cheb_eval(double x, const double* coef, int m) { return gmb_fit_c
 double gmb_anf_pade_eval(double x, const double* a, int na, const double* b, int nb) { return gmb_fit_pade_eval(x, a, na, b, nb); }
 double gmb_anf_poly_eval(double x, const double* coef, int m) { return gmb_fit_poly_eval(x, coef, m); }
 double gmb_anf_poly_ls(const double* x, const double* y, int n, int m, double* coef) { return gmb_fit_poly_ls(x, y, n, m, coef); }
+double gmb_anf_poly_ls_min(const double* x, int nx, const double* y, int ny, int m, double* coef) {
+    int n = nx < ny ? nx : ny;
+    return gmb_fit_poly_ls(x, y, n, m, coef);
+}
 void gmb_anf_rsquared(const double* data, int n, double* r2, double* angle) { gmb_fit_rsquared(data, n, r2, angle); }
 double gmb_anf_rsquared_test(const double* data, int n) { return gmb_fit_rsquared_test(data, n); }
 

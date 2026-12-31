@@ -40,6 +40,8 @@ double  gmb_anf_cheb_eval(double x, const double* coef, int m);
 double  gmb_anf_pade_eval(double x, const double* a, int na, const double* b, int nb);
 double  gmb_anf_poly_eval(double x, const double* coef, int m);
 double  gmb_anf_poly_ls(const double* x, const double* y, int n, int m, double* coef);
+/* Come gmb_anf_poly_ls ma n = min(nx, ny) (policy CommonLib in C). */
+double  gmb_anf_poly_ls_min(const double* x, int nx, const double* y, int ny, int m, double* coef);
 void    gmb_anf_rsquared(const double* data, int n, double* r2, double* angle);
 double  gmb_anf_rsquared_test(const double* data, int n);
 
@@ -207,6 +209,8 @@ double gmb_anf_rmt_coherence(const double* v, int n);
 double gmb_anf_rmt_spectral_norm(const double* a, int n);
 double gmb_anf_rmt_davis_kahan(double e_norm, double gap);
 double gmb_anf_rmt_principal_angle(const double* u, const double* v, int n);
+/* Come gmb_anf_rmt_principal_angle ma n = min(nu, nv). */
+double gmb_anf_rmt_principal_angle_min(const double* u, int nu, const double* v, int nv);
 double gmb_anf_rmt_tightness(double observed, double bound);
 void   gmb_anf_svm_fit(const double* x, const double* y, int n, int d, int k, double c, int max_iter, double* w);
 int    gmb_anf_svm_predict(const double* w, const double* x, int d, int k);

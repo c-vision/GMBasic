@@ -3752,3 +3752,12 @@ Rimossa anche la P/Invoke inutilizzata `ProgramBundleNative.IsManifest`. Origina
 `deprecated/commonlib/bundle/ProgramBundleNative.cs`. Verifica: `RandomRecordCodecCBackedTests`
 + `ProgramBundleCBackedTests` 11/11; dylib `libgmb_runtime_core` aggiornata; build standard
 verdi.
+
+## commonlib/numerics/ — policy lunghezza minima PolyLs/RmtPrincipalAngle nel runtime C
+
+Nuovi wrapper `gmb_anf_poly_ls_min` e `gmb_anf_rmt_principal_angle_min` in
+`gmb_analysis_flat.c` che calcolano `n = min(nx, ny)` / `min(nu, nv)` e inoltrano ai kernel
+C; `AnalysisNative` usa le nuove P/Invoke e rimuove gli ultimi `Math.Min` di policy
+managed. Originale già in `deprecated/commonlib/numerics/AnalysisNative.cs`. Verifica:
+`NumericsCBackedTests` + `NumericsPortedKernelsTests` 54/54 (nuovi casi mismatch); dylib
+`libgmb_analysis_flat` aggiornata; build standard verdi.

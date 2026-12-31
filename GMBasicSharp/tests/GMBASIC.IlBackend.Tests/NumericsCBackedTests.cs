@@ -516,6 +516,9 @@ public class NumericsCBackedTests
         Assert.Equal(0.0, CommonLib.Numerics.PolyLs([], [], 2, new double[3]));
         Assert.Equal(0.0, CommonLib.Numerics.PolyLs([1.0, 2.0], [3.0, 4.0], -1, []));
         Assert.Equal(0.0, CommonLib.Numerics.PolyLs([1.0, 2.0], [3.0, 4.0], 32, new double[33]));
+        var fitMismatch = CommonLib.Numerics.PolyFit([0.0, 1.0, 2.0], [2.0, 5.0], 1);
+        AssertClose(2.0, fitMismatch.Coef[0]);
+        AssertClose(3.0, fitMismatch.Coef[1]);
         Assert.Equal((0.0, 0.0), CommonLib.Numerics.RSquared([]));
         Assert.Equal((0.0, 0.0), CommonLib.Numerics.RSquared([1.0, 2.0]));
         Assert.Equal(0.0, CommonLib.Numerics.RSquaredTest([]));
@@ -608,6 +611,7 @@ public class NumericsCBackedTests
         Assert.True(double.IsNaN(CommonLib.Numerics.RmtLambdaMinus(1, 0, 1)));
         Assert.True(double.IsNaN(CommonLib.Numerics.RmtCoherence([])));
         Assert.True(double.IsNaN(CommonLib.Numerics.RmtPrincipalAngle([], [])));
+        AssertClose(0.0, CommonLib.Numerics.RmtPrincipalAngle([1.0, 0.0], [1.0, 0.0, 0.0]));
     }
 
     [Fact]
