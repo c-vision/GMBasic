@@ -813,6 +813,10 @@ public class NumericsCBackedTests
         var regErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingRegression([1.0], 2));
         Assert.StartsWith("Dati o finestra non validi.", regErr.Message);
         var regPairsErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingRegressionPairs([1.0, 2.0, 3.0], [1.0], 2));
+        var pairFit = CommonLib.Numerics.RollingRegressionPairs([1.0, 2.0, 3.0], [2.0, 4.0], 2);
+        Assert.Single(pairFit);
+        AssertClose(2.0, pairFit[0].slope);
+        AssertClose(0.0, pairFit[0].intercept);
         Assert.StartsWith("Dati o finestra non validi.", regPairsErr.Message);
         var deltaErr = Assert.Throws<ArgumentException>(() => CommonLib.Numerics.RollingDelta([1.0, 2.0, 3.0], 2, 0));
         Assert.StartsWith("Dati, finestra o ordine non validi.", deltaErr.Message);

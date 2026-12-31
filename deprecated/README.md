@@ -3761,3 +3761,12 @@ C; `AnalysisNative` usa le nuove P/Invoke e rimuove gli ultimi `Math.Min` di pol
 managed. Originale già in `deprecated/commonlib/numerics/AnalysisNative.cs`. Verifica:
 `NumericsCBackedTests` + `NumericsPortedKernelsTests` 54/54 (nuovi casi mismatch); dylib
 `libgmb_analysis_flat` aggiornata; build standard verdi.
+
+## commonlib/numerics/ — policy lunghezza minima rolling TimeSeries nel runtime C
+
+Nuovi wrapper `gmb_tsf_rolling_cov_min`, `gmb_tsf_rolling_corr_min` e
+`gmb_tsf_rolling_regression_min` in `gmb_ts_flat.c` che calcolano `n = min(nx, ny)` e
+inoltrano ai kernel C; `TimeSeriesNative` usa le nuove P/Invoke e rimuove gli ultimi
+`Math.Min` di policy managed. Originale già in `deprecated/commonlib/numerics/TimeSeriesNative.cs`.
+Verifica: `NumericsCBackedTests` 43/43 (nuovo caso coppie lunghezze diverse); dylib
+`libgmb_ts_flat` aggiornata; build standard verdi.

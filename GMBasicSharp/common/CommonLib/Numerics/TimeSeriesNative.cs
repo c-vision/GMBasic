@@ -135,12 +135,18 @@ internal static class TimeSeriesNative
     private static extern IntPtr NativeRollingAutocorrelation(double[] data, long n, long window, long lag, out long outLen);
     [DllImport(Lib, EntryPoint = "gmb_tsf_rolling_cov", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeRollingCovariance(double[] x, double[] y, long n, long window, out long outLen);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_rolling_cov_min", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeRollingCovarianceMin(double[] x, long nx, double[] y, long ny, long window, out long outLen);
     [DllImport(Lib, EntryPoint = "gmb_tsf_rolling_corr", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeRollingCorrelation(double[] x, double[] y, long n, long window, out long outLen);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_rolling_corr_min", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeRollingCorrelationMin(double[] x, long nx, double[] y, long ny, long window, out long outLen);
     [DllImport(Lib, EntryPoint = "gmb_tsf_rolling_minmax", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeRollingMinMax(double[] data, long n, long window, out long outLen);
     [DllImport(Lib, EntryPoint = "gmb_tsf_rolling_regression", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeRollingRegressionPairs(double[] x, double[] y, long n, long window, out long outLen);
+    [DllImport(Lib, EntryPoint = "gmb_tsf_rolling_regression_min", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeRollingRegressionPairsMin(double[] x, long nx, double[] y, long ny, long window, out long outLen);
     [DllImport(Lib, EntryPoint = "gmb_tsf_rolling_regression_single", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeRollingRegressionSingle(double[] data, long n, long window, out long outLen);
     [DllImport(Lib, EntryPoint = "gmb_tsf_rolldelta", CallingConvention = CallingConvention.Cdecl)]
@@ -532,13 +538,13 @@ internal static class TimeSeriesNative
     internal static double[] RollingCovariance(double[] x, double[] y, int window)
     {
         Begin();
-        return Take(NativeRollingCovariance(x, y, Math.Min(x.Length, y.Length), window, out var n), n);
+        return Take(NativeRollingCovarianceMin(x, x.Length, y, y.Length, window, out var n), n);
     }
 
     internal static double[] RollingCorrelation(double[] x, double[] y, int window)
     {
         Begin();
-        return Take(NativeRollingCorrelation(x, y, Math.Min(x.Length, y.Length), window, out var n), n);
+        return Take(NativeRollingCorrelationMin(x, x.Length, y, y.Length, window, out var n), n);
     }
 
     /// <summary>Kernel piatto [min,max] per finestra → array di tuple.</summary>
@@ -565,7 +571,7 @@ internal static class TimeSeriesNative
     internal static (double slope, double intercept)[] RollingRegressionPairs(double[] x, double[] y, int window)
     {
         Begin();
-        var flat = Take(NativeRollingRegressionPairs(x, y, Math.Min(x.Length, y.Length), window, out var n), n);
+        var flat = Take(NativeRollingRegressionPairsMin(x, x.Length, y, y.Length, window, out var n), n);
         var res = new (double slope, double intercept)[flat.Length / 2];
         for (var i = 0; i < res.Length; i++) res[i] = (flat[2 * i], flat[2 * i + 1]);
         return res;

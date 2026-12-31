@@ -183,7 +183,17 @@ gmb_double_t* gmb_tsf_rolling_cov(gmb_double_t* x, gmb_double_t* y, gmb_int_t n,
     return gmb_ts_rolling_cov(x, y, n, window, out_len);
 }
 
+gmb_double_t* gmb_tsf_rolling_cov_min(gmb_double_t* x, gmb_int_t nx, gmb_double_t* y, gmb_int_t ny, gmb_int_t window, gmb_int_t* out_len) {
+    gmb_int_t n = nx < ny ? nx : ny;
+    return gmb_ts_rolling_cov(x, y, n, window, out_len);
+}
+
 gmb_double_t* gmb_tsf_rolling_corr(gmb_double_t* x, gmb_double_t* y, gmb_int_t n, gmb_int_t window, gmb_int_t* out_len) {
+    return gmb_ts_rolling_corr(x, y, n, window, out_len);
+}
+
+gmb_double_t* gmb_tsf_rolling_corr_min(gmb_double_t* x, gmb_int_t nx, gmb_double_t* y, gmb_int_t ny, gmb_int_t window, gmb_int_t* out_len) {
+    gmb_int_t n = nx < ny ? nx : ny;
     return gmb_ts_rolling_corr(x, y, n, window, out_len);
 }
 
@@ -192,6 +202,11 @@ gmb_double_t* gmb_tsf_rolling_minmax(gmb_double_t* data, gmb_int_t n, gmb_int_t 
 }
 
 gmb_double_t* gmb_tsf_rolling_regression(gmb_double_t* x, gmb_double_t* y, gmb_int_t n, gmb_int_t window, gmb_int_t* out_len) {
+    return gmb_ts_rolling_regression(x, y, n, window, out_len);
+}
+
+gmb_double_t* gmb_tsf_rolling_regression_min(gmb_double_t* x, gmb_int_t nx, gmb_double_t* y, gmb_int_t ny, gmb_int_t window, gmb_int_t* out_len) {
+    gmb_int_t n = nx < ny ? nx : ny;
     return gmb_ts_rolling_regression(x, y, n, window, out_len);
 }
 

@@ -66,9 +66,12 @@ gmb_double_t* gmb_tsf_rolling_mad(gmb_double_t* data, gmb_int_t n, gmb_int_t win
 gmb_double_t* gmb_tsf_rolling_zscore(gmb_double_t* data, gmb_int_t n, gmb_int_t window, gmb_int_t* out_len);
 gmb_double_t* gmb_tsf_rolling_autocorr(gmb_double_t* data, gmb_int_t n, gmb_int_t window, gmb_int_t lag, gmb_int_t* out_len);
 gmb_double_t* gmb_tsf_rolling_cov(gmb_double_t* x, gmb_double_t* y, gmb_int_t n, gmb_int_t window, gmb_int_t* out_len);
+gmb_double_t* gmb_tsf_rolling_cov_min(gmb_double_t* x, gmb_int_t nx, gmb_double_t* y, gmb_int_t ny, gmb_int_t window, gmb_int_t* out_len);
 gmb_double_t* gmb_tsf_rolling_corr(gmb_double_t* x, gmb_double_t* y, gmb_int_t n, gmb_int_t window, gmb_int_t* out_len);
+gmb_double_t* gmb_tsf_rolling_corr_min(gmb_double_t* x, gmb_int_t nx, gmb_double_t* y, gmb_int_t ny, gmb_int_t window, gmb_int_t* out_len);
 gmb_double_t* gmb_tsf_rolling_minmax(gmb_double_t* data, gmb_int_t n, gmb_int_t window, gmb_int_t* out_len);
 gmb_double_t* gmb_tsf_rolling_regression(gmb_double_t* x, gmb_double_t* y, gmb_int_t n, gmb_int_t window, gmb_int_t* out_len);
+gmb_double_t* gmb_tsf_rolling_regression_min(gmb_double_t* x, gmb_int_t nx, gmb_double_t* y, gmb_int_t ny, gmb_int_t window, gmb_int_t* out_len);
 gmb_double_t* gmb_tsf_rolling_regression_single(gmb_double_t* data, gmb_int_t n, gmb_int_t window, gmb_int_t* out_len);
 gmb_double_t* gmb_tsf_rolldelta(gmb_double_t* series, gmb_int_t n, gmb_int_t period, gmb_int_t* out_len);
 
