@@ -608,6 +608,10 @@ void gmb_form_truncate(int nwid, int nbtn)
     g_last_click_wid = -1;
     g_dirty = 1;
 }
+void gmb_form_widget_set_caption(int i, const char* text)
+{
+    if (i >= 0 && i < g_nwid) { snprintf(g_wid[i].label, sizeof(g_wid[i].label), "%s", text ? text : ""); g_dirty = 1; }
+}
 void gmb_form_widget_set_visible(int i, int vis)
 {
     if (i >= 0 && i < g_nwid) { g_wid[i].base.visible = vis ? 1 : 0; g_dirty = 1; }

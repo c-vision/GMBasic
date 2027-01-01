@@ -119,7 +119,7 @@ gmb_read_field_t* gmb_read_add_textfield_typed(gmb_read_ctx_t* ctx, int row, int
         } else if (type_is(type, "checkbox")) {
             extern int gmb_form_add_checkbox(int,int,const char*,double*);
             f->kind = 4; f->num = initial && *initial ? atof(initial) : 0;
-            f->form_wid = gmb_form_add_checkbox(fx0, fy0, initial ? initial : "", &f->num);
+            f->form_wid = gmb_form_add_checkbox(fx0, fy0, "", &f->num);
         } else if (type_is(type, "button")) {
             /* Pulsante PIXEL (vero controllo grafico del form, non una cella). */
             extern int gmb_form_add_button(int,int,int,int,const char*,void*);
@@ -270,6 +270,10 @@ void gmb_read_set_caption(int idx, const char* caption)
     gmb_read_ctx_t* ctx = gmb_read_active();
     if (idx < 0 || idx >= ctx->n_fields) return;
     snprintf(ctx->fields[idx].caption, sizeof(ctx->fields[idx].caption), "%s", caption ? caption : "");
+    if (ctx->fields[idx].kind == 4 && ctx->fields[idx].form_wid >= 0) {
+        extern void gmb_form_widget_set_caption(int, const char*);
+        gmb_form_widget_set_caption(ctx->fields[idx].form_wid, caption);
+    }
 }
 
 int gmb_read_wait_key(int timeout_ms)

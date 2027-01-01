@@ -53,10 +53,15 @@ SUB Main()
             gmb_tui_sdl_start(100, 40)
             sdlMode = 1
         ELSEIF COMMAND$(1) = "--gfx" THEN
-            SCREEN 12, 900, 640, 32
+            SCREEN 12, 1100, 620, 32
             WINDOW THEME "soft"
-            FONT "font.ttf", 14
             gfxMode = 1
+            PANEL 0, 0, 1100, 72, "" NAME "gfx_top"
+            BIGTEXT 24, 10, "AGENDA CLIENTI" STYLE "font=26" NAME "gfx_title"
+            LABEL 350, 30, 720, "Clipper · TBROWSE / ricerca / modifica record" NAME "gfx_sub"
+            PANEL 20, 92, 820, 476, "" NAME "gfx_cardL"
+            PANEL 860, 92, 220, 476, "AZIONI" NAME "gfx_cardR"
+            STATUSBAR 20, 580, 1060, "Clic su una riga per aprire · Nuovo / Precedente / Successiva / Esci" NAME "gfx_foot"
         END IF
     END IF
 
@@ -204,7 +209,7 @@ SUB Main()
     DIM codiceOriginale AS STRING
     DIM curr AS TAgenda
     DIM nuovo AS TAgenda
-    DIM ridEtichette(4) AS STRING
+    DIM ridEtichette(16) AS STRING
     DIM vCod(63) AS STRING
     DIM vNom(63) AS STRING
     DIM vRep(63) AS STRING
@@ -239,6 +244,21 @@ SUB Main()
     DIM newCol AS INTEGER
     DIM sdlMode AS INTEGER
     DIM gfxMode AS INTEGER
+    DIM perPage AS INTEGER
+    DIM gBtnNuovo AS STRING
+    DIM gBtnPrec AS STRING
+    DIM gBtnSucc AS STRING
+    DIM gBtnEsci AS STRING
+    DIM lblNom AS STRING
+    DIM lblCod AS STRING
+    DIM lblSal AS STRING
+    DIM lblData AS STRING
+    DIM lblRep AS STRING
+    DIM lblPri AS STRING
+    DIM lblEta AS STRING
+    DIM lblStato AS STRING
+    DIM lblNews AS STRING
+    DIM lblNote AS STRING
 
     DIM nome AS STRING
     DIM codice AS STRING
@@ -266,6 +286,11 @@ SUB Main()
     messaggio = "Elenco record: SU/GIU' seleziona, INVIO apre; SINISTRA/DESTRA e PgUp/PgDn cambiano pagina."
     modo = ""
     pagina = 1
+    perPage = 5
+    IF gfxMode = 1 THEN
+        perPage = 8
+        messaggio = "Seleziona un cliente dalla lista oppure crea un nuovo record."
+    END IF
     uscita = 0
     esporta = 1
 
@@ -351,14 +376,14 @@ SUB Main()
             LOOP
         END IF
 
-        pagine = INT((totale + 4) / 5)
+        pagine = INT((totale + perPage - 1) / perPage)
         IF pagine < 1 THEN pagine = 1
         IF pagina > pagine THEN pagina = pagine
         IF pagina < 1 THEN pagina = 1
 
-        ' Righe visibili della pagina corrente (5 per pagina).
+        ' Righe visibili della pagina corrente (perPage per pagina).
         visibili = 0
-        FOR indice = (pagina - 1) * 5 + 1 TO pagina * 5
+        FOR indice = (pagina - 1) * perPage + 1 TO pagina * perPage
             IF indice <= totale THEN
                 idx = indice - 1
                 ridEtichette(visibili) = PADL(TRIM$(STR$(indice)), 2) + " " + PADR(vCod(idx), 12) + " " + PADR(vNom(idx), 18) + " " + PADR(vRep(idx), 10) + " " + PADL(TRIM$(STR$(vEta(idx))), 6) + " " + PADL(TRIM$(STR$(vSal(idx))), 8)
@@ -366,35 +391,46 @@ SUB Main()
             END IF
         NEXT indice
 
-        ' Voci della ListBox: righe della pagina + azioni.
+        ' Voci della ListBox: in grafica solo i record (le azioni sono pulsanti pixel).
         nItems = visibili
-        IF pagina < pagine THEN nItems = nItems + 1
-        IF pagina > 1 THEN nItems = nItems + 1
-        nItems = nItems + 2
+        IF gfxMode = 0 THEN
+            IF pagina < pagine THEN nItems = nItems + 1
+            IF pagina > 1 THEN nItems = nItems + 1
+            nItems = nItems + 2
+        END IF
+        IF nItems < 1 THEN nItems = 1
         DIM etichette(nItems - 1) AS STRING
         FOR k = 0 TO visibili - 1
             etichette(k) = ridEtichette(k)
         NEXT k
+        IF visibili = 0 THEN etichette(0) = "(nessun record)"
         idxEt = visibili
-        IF pagina < pagine THEN
-            etichette(idxEt) = "[PAGINA SUCCESSIVA]"
+        IF gfxMode = 0 THEN
+            IF pagina < pagine THEN
+                etichette(idxEt) = "[PAGINA SUCCESSIVA]"
+                idxEt = idxEt + 1
+            END IF
+            IF pagina > 1 THEN
+                etichette(idxEt) = "[PAGINA PRECEDENTE]"
+                idxEt = idxEt + 1
+            END IF
+            etichette(idxEt) = "[NUOVO RECORD]"
             idxEt = idxEt + 1
+            etichette(idxEt) = "[ESCI]"
         END IF
-        IF pagina > 1 THEN
-            etichette(idxEt) = "[PAGINA PRECEDENTE]"
-            idxEt = idxEt + 1
-        END IF
-        etichette(idxEt) = "[NUOVO RECORD]"
-        idxEt = idxEt + 1
-        etichette(idxEt) = "[ESCI]"
 
         ' ── Schermata TBROWSE ───────────────────────────────────────────────
-        @ 1, 2 SAY "╔══════════════════════════════════════════════════════════════╗"
-        @ 2, 2 SAY "║" + PADC(" AGENDA TUI - TBROWSE / RICERCA / MODIFICA RECORD ", 62) + "║"
-        @ 3, 2 SAY "╚══════════════════════════════════════════════════════════════╝"
+        IF gfxMode = 0 THEN
+            @ 1, 2 SAY "╔══════════════════════════════════════════════════════════════╗"
+            @ 2, 2 SAY "║" + PADC(" AGENDA TUI - TBROWSE / RICERCA / MODIFICA RECORD ", 62) + "║"
+            @ 3, 2 SAY "╚══════════════════════════════════════════════════════════════╝"
 
-        hdr = " # " + "CODICE▲▼    " + " " + "NOME▲▼            " + " " + "REPARTO▲▼ " + " " + "ETA'▲▼" + " " + "SALDO▲▼ "
-        @ 5, 2 SAY hdr
+            hdr = " # " + "CODICE▲▼    " + " " + "NOME▲▼            " + " " + "REPARTO▲▼ " + " " + "ETA'▲▼" + " " + "SALDO▲▼ "
+            @ 5, 2 SAY hdr
+        ELSE
+            @ 4, 5 SAY "ELENCO CLIENTI"
+            @ 5, 5 SAY "CODICE · NOME · REPARTO · ETA' · SALDO"
+        END IF
 
         IF mostraFiltro = 1 THEN
             rigaSep = 7
@@ -403,24 +439,57 @@ SUB Main()
             rigaSep = 6
             rigaLista = 7
         END IF
-        @ rigaSep, 2 SAY "-------------------------------------------------------------"
+        IF gfxMode = 0 THEN
+            @ rigaSep, 2 SAY "-------------------------------------------------------------"
+        END IF
 
-        @ 17, 2 SAY "Record " + TRIM$(STR$(totale)) + " - pagina " + TRIM$(STR$(pagina)) + "/" + TRIM$(STR$(pagine)) + " (5 per pagina)"
-        @ 18, 2 SAY LEFT$(messaggio, 76)
-        @ 20, 2 SAY "SU/GIU'=riga INVIO=apri <-/-> PgUp/PgDn=pagina SPAZIO=ordina S/F3=filtro"
+        IF gfxMode = 1 THEN
+            @ 16, 5 SAY "Record " + TRIM$(STR$(totale)) + " - pagina " + TRIM$(STR$(pagina)) + "/" + TRIM$(STR$(pagine)) + " (" + TRIM$(STR$(perPage)) + " per pagina)"
+            @ 17, 5 SAY LEFT$(messaggio, 80)
+        ELSE
+            @ 17, 2 SAY "Record " + TRIM$(STR$(totale)) + " - pagina " + TRIM$(STR$(pagina)) + "/" + TRIM$(STR$(pagine)) + " (5 per pagina)"
+            @ 18, 2 SAY LEFT$(messaggio, 76)
+            @ 20, 2 SAY "SU/GIU'=riga INVIO=apri <-/-> PgUp/PgDn=pagina SPAZIO=ordina S/F3=filtro"
+        END IF
 
-        ' ListBox = tabella (indice fisso 0); riga filtro per colonna con WHEN
-        ' (quando mostraFiltro=0 i campi sono saltati e non disegnati). Quando la
-        ' riga filtro è visibile il READ parte dal primo campo filtro (TYPE "Filter").
-        @ rigaLista, 2 GET rigaSel TYPE "ListBox" ITEMS etichette SIZE 61
-        @ 6, 5 GET filtroCod TYPE "Filter" WHEN mostraFiltro SIZE 12
-        @ 6, 18 GET filtroNom TYPE "Filter" WHEN mostraFiltro SIZE 18
-        @ 6, 37 GET filtroRep TYPE "Filter" WHEN mostraFiltro SIZE 10
-        @ 6, 48 GET filtroEta TYPE "Filter" WHEN mostraFiltro SIZE 6
-        @ 6, 55 GET filtroSal TYPE "Filter" WHEN mostraFiltro SIZE 8
+        ' ListBox = tabella; in grafica le azioni sono pulsanti pixel a destra.
+        IF gfxMode = 1 THEN
+            CONTROL SET "gfx_cardR", "visible", 1
+            CONTROL SET "gfx_cardL", "width", 820
+            @ rigaLista, 5 GET rigaSel TYPE "ListBox" ITEMS etichette SIZE 76
+            gBtnNuovo = "Nuovo"
+            gBtnPrec = "Precedente"
+            gBtnSucc = "Successiva"
+            gBtnEsci = "Esci"
+            @ 7, 89 GET gBtnNuovo TYPE "Button" SIZE 16
+            @ 9, 89 GET gBtnPrec TYPE "Button" SIZE 16
+            @ 11, 89 GET gBtnSucc TYPE "Button" SIZE 16
+            @ 13, 89 GET gBtnEsci TYPE "Button" SIZE 16
+        ELSE
+            @ rigaLista, 2 GET rigaSel TYPE "ListBox" ITEMS etichette SIZE 61
+            @ 6, 5 GET filtroCod TYPE "Filter" WHEN mostraFiltro SIZE 12
+            @ 6, 18 GET filtroNom TYPE "Filter" WHEN mostraFiltro SIZE 18
+            @ 6, 37 GET filtroRep TYPE "Filter" WHEN mostraFiltro SIZE 10
+            @ 6, 48 GET filtroEta TYPE "Filter" WHEN mostraFiltro SIZE 6
+            @ 6, 55 GET filtroSal TYPE "Filter" WHEN mostraFiltro SIZE 8
+        END IF
         READ
 
-        scelta = TRIM(rigaSel)
+        IF gfxMode = 1 THEN
+            IF gBtnNuovo = "1" THEN
+                scelta = "[NUOVO RECORD]"
+            ELSEIF gBtnPrec = "1" THEN
+                scelta = "[PAGINA PRECEDENTE]"
+            ELSEIF gBtnSucc = "1" THEN
+                scelta = "[PAGINA SUCCESSIVA]"
+            ELSEIF gBtnEsci = "1" THEN
+                scelta = "[ESCI]"
+            ELSE
+                scelta = TRIM(rigaSel)
+            END IF
+        ELSE
+            scelta = TRIM(rigaSel)
+        END IF
         IF (sdlMode = 1 OR gfxMode = 1) AND gmb_read_last_state() = 2 THEN
             ' ESC nella SDLConsole: esce dal programma (sulla browse).
             uscita = 1
@@ -523,7 +592,7 @@ SUB Main()
                     IF TRIM(ridEtichette(k)) = scelta THEN sceltaIdx = k
                 NEXT k
                 IF sceltaIdx >= 0 THEN
-                    idxSel = (pagina - 1) * 5 + sceltaIdx
+                    idxSel = (pagina - 1) * perPage + sceltaIdx
                     codiceScelto = vCod(idxSel)
                     ISAM SEEK AG, codiceScelto
                     IF ISAM.FOUND() THEN
@@ -565,44 +634,85 @@ SUB Main()
                 nota = ""
             END IF
 
-            @ 1, 2 SAY "╔══════════════════════════════════════════════════════════════╗"
-            IF modo = "M" THEN
-                @ 2, 2 SAY "║" + PADC(" AGENDA TUI - MODIFICA RECORD ", 62) + "║"
+            IF gfxMode = 1 THEN
+                CONTROL SET "gfx_cardR", "visible", 0
+                CONTROL SET "gfx_cardL", "width", 1052
+                IF modo = "M" THEN
+                    @ 4, 6 SAY "MODIFICA RECORD"
+                ELSE
+                    @ 4, 6 SAY "NUOVO RECORD"
+                END IF
             ELSE
-                @ 2, 2 SAY "║" + PADC(" AGENDA TUI - NUOVO RECORD ", 62) + "║"
+                @ 1, 2 SAY "╔══════════════════════════════════════════════════════════════╗"
+                IF modo = "M" THEN
+                    @ 2, 2 SAY "║" + PADC(" AGENDA TUI - MODIFICA RECORD ", 62) + "║"
+                ELSE
+                    @ 2, 2 SAY "║" + PADC(" AGENDA TUI - NUOVO RECORD ", 62) + "║"
+                END IF
+                @ 3, 2 SAY "╚══════════════════════════════════════════════════════════════╝"
             END IF
-            @ 3, 2 SAY "╚══════════════════════════════════════════════════════════════╝"
 
-            @ 5, 4 SAY "Nome...............:"
-            @ 6, 4 SAY "Codice (mascherina):"
-            @ 7, 4 SAY "Saldo (currency)...:"
-            @ 8, 4 SAY "Data assunzione....:"
-            @ 9, 4 SAY "Reparto............:"
-            @ 10, 4 SAY "Priorita'..........:"
-            @ 11, 4 SAY "Eta'...............:"
-            @ 12, 4 SAY "Stato..............:"
-            @ 12, 31 SAY "Contatto attivo"
-            @ 13, 4 SAY "Newsletter.........:"
-            @ 13, 31 SAY "Iscritto newsletter"
-            @ 14, 4 SAY "Note...............:"
-            @ 16, 4 SAY "TAB/SU/GIU'=campi   [SALVA]/[ANNULLA]: clic o INVIO   ESC=annulla"
-            @ 18, 4 SAY "Azioni:"
+            IF gfxMode = 1 THEN
+                lblNom = "Nome"
+                lblCod = "Codice"
+                lblSal = "Saldo"
+                lblData = "Data assunzione"
+                lblRep = "Reparto"
+                lblPri = "Priorita'"
+                lblEta = "Eta'"
+                lblStato = "Stato"
+                lblNews = "Newsletter"
+                lblNote = "Note"
+            ELSE
+                lblNom = "Nome...............:"
+                lblCod = "Codice (mascherina):"
+                lblSal = "Saldo (currency)...:"
+                lblData = "Data assunzione....:"
+                lblRep = "Reparto............:"
+                lblPri = "Priorita'..........:"
+                lblEta = "Eta'...............:"
+                lblStato = "Stato..............:"
+                lblNews = "Newsletter.........:"
+                lblNote = "Note...............:"
+            END IF
+            @ 5, 6 SAY lblNom
+            @ 6, 6 SAY lblCod
+            @ 7, 6 SAY lblSal
+            @ 8, 6 SAY lblData
+            @ 9, 6 SAY lblRep
+            @ 10, 6 SAY lblPri
+            @ 11, 6 SAY lblEta
+            @ 12, 6 SAY lblStato
+            @ 12, 34 SAY "Contatto attivo"
+            @ 13, 6 SAY lblNews
+            @ 13, 34 SAY "Iscritto newsletter"
+            @ 14, 6 SAY lblNote
+            IF gfxMode = 1 THEN
+                @ 16, 6 SAY "Compila i campi e premi SALVA oppure ANNULLA (ESC annulla)"
+            ELSE
+                @ 16, 6 SAY "TAB/SU/GIU'=campi   [SALVA]/[ANNULLA]: clic o INVIO   ESC=annulla"
+            END IF
+            @ 18, 6 SAY "Azioni:"
 
             btnSalva = "SALVA"
             btnAnnulla = "ANNULLA"
 
-            @ 5, 26 GET nome PICTURE "@!" SIZE 32
-            @ 6, 26 GET codice TYPE "masked" PICTURE "AA-9999/99" SIZE 14
-            @ 7, 26 GET saldo TYPE "currency" PICTURE "2" SIZE 12
-            @ 8, 26 GET dataAssunzione TYPE "DatePicker" SIZE 12
-            @ 9, 26 GET reparto TYPE "ComboBox" ITEMS reparti SIZE 18
-            @ 10, 26 GET priorita TYPE "ComboBox" ITEMS prioritaList SIZE 14
-            @ 11, 26 GET eta TYPE "Spinner" RANGE 18, 99 STEP 1 SIZE 8
-            @ 12, 26 GET attivo TYPE "CheckBox" SIZE 3
-            @ 13, 26 GET newsletter TYPE "CheckBox" SIZE 3
-            @ 14, 26 GET nota TYPE "Memo" SIZE 48
-            @ 18, 14 GET btnSalva TYPE "Button" SIZE 9
-            @ 18, 25 GET btnAnnulla TYPE "Button" SIZE 11
+            @ 5, 28 GET nome PICTURE "@!" SIZE 44
+            @ 6, 28 GET codice TYPE "masked" PICTURE "AA-9999/99" SIZE 24
+            @ 7, 28 GET saldo TYPE "currency" PICTURE "2" SIZE 20
+            @ 8, 28 GET dataAssunzione TYPE "DatePicker" SIZE 20
+            @ 9, 28 GET reparto TYPE "ComboBox" ITEMS reparti SIZE 28
+            @ 10, 28 GET priorita TYPE "ComboBox" ITEMS prioritaList SIZE 24
+            @ 11, 28 GET eta TYPE "Spinner" RANGE 18, 99 STEP 1 SIZE 12
+            @ 12, 28 GET attivo TYPE "CheckBox" SIZE 4
+            @ 13, 28 GET newsletter TYPE "CheckBox" SIZE 4
+            IF gfxMode = 1 THEN
+                @ 14, 28 GET nota TYPE "Memo" SIZE 44
+            ELSE
+                @ 14, 28 GET nota TYPE "Memo" SIZE 44
+            END IF
+            @ 18, 14 GET btnSalva TYPE "Button" SIZE 12
+            @ 18, 25 GET btnAnnulla TYPE "Button" SIZE 14
             READ
 
             IF gmb_read_last_state() = 2 OR TRIM(btnAnnulla) = "1" THEN
