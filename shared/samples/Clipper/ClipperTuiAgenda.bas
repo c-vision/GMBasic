@@ -45,6 +45,34 @@ TYPE TAgenda
     Note AS STRING * 60
 END TYPE
 
+' ── Stato della UI grafica --gfx (controlli PIXEL, coordinate in pixel) ────
+DIM gListSel = -1
+DIM gRepSel = 0
+DIM gPriSel = 0
+DIM gEta = 30
+DIM gAttivo = 0
+DIM gNews = 0
+DIM gGfxNew = 0
+DIM gGfxExit = 0
+DIM gCount = 0
+DIM gNome AS STRING
+DIM gCodice AS STRING
+DIM gSaldo AS STRING
+DIM gDataIn AS STRING
+DIM gNota AS STRING
+DIM gOrigCode AS STRING
+DIM gListCsv AS STRING
+DIM gRCod(63) AS STRING
+DIM gRNom(63) AS STRING
+DIM gRRep(63) AS STRING
+DIM gRPri(63) AS STRING
+DIM gRData(63) AS STRING
+DIM gREta(63) AS INTEGER
+DIM gRAtt(63) AS INTEGER
+DIM gRNews(63) AS INTEGER
+DIM gRSal(63) AS DOUBLE
+DIM gRNote(63) AS STRING
+
 SUB Main()
     sdlMode = 0
     gfxMode = 0
@@ -53,15 +81,10 @@ SUB Main()
             gmb_tui_sdl_start(100, 40)
             sdlMode = 1
         ELSEIF COMMAND$(1) = "--gfx" THEN
-            SCREEN 12, 1100, 620, 32
+            SCREEN 12, 1320, 720, 32
             WINDOW THEME "soft"
+            FONT "font.ttf", 16
             gfxMode = 1
-            PANEL 0, 0, 1100, 72, "" NAME "gfx_top"
-            BIGTEXT 24, 10, "AGENDA CLIENTI" STYLE "font=26" NAME "gfx_title"
-            LABEL 350, 30, 720, "Clipper · TBROWSE / ricerca / modifica record" NAME "gfx_sub"
-            PANEL 20, 92, 820, 476, "" NAME "gfx_cardL"
-            PANEL 860, 92, 220, 476, "AZIONI" NAME "gfx_cardR"
-            STATUSBAR 20, 580, 1060, "Clic su una riga per aprire · Nuovo / Precedente / Successiva / Esci" NAME "gfx_foot"
         END IF
     END IF
 
@@ -293,6 +316,17 @@ SUB Main()
     END IF
     uscita = 0
     esporta = 1
+
+    ' ── Percorso --gfx: UI pixel, nessun @SAY/@GET/READ, coordinate in pixel
+    IF gfxMode = 1 THEN
+        CALL GfxRun()
+        ISAM CLOSE AG
+        PRINT "RISULTATO: TUI_AGENDA_OK"
+        PRINT "FILE ISAM: work/agenda_tui.isdb"
+        PRINT "REPORT CSV: work/agenda_tui.csv"
+        SCREEN 0
+        EXIT SUB
+    END IF
 
     DO WHILE uscita = 0
         ' ── Export CSV aggiornato dopo ogni modifica/inserimento ────────────
@@ -757,4 +791,309 @@ SUB Main()
     PRINT "REPORT CSV: work/agenda_tui.csv"
     IF sdlMode = 1 THEN gmb_tui_sdl_stop()
     IF gfxMode = 1 THEN SCREEN 0
+END SUB
+
+' ══════════════════════════════════════════════════════════════════════════
+' UI PIXEL (--gfx): controlli nativi in coordinate pixel, niente @SAY/@GET.
+' Tutto lo stato condiviso con i gestori evento vive nelle DIM di modulo sopra.
+' ══════════════════════════════════════════════════════════════════════════
+SUB GfxBuildUi()
+    PANEL 0, 0, 1320, 64, "" NAME "gfx_top"
+    BIGTEXT 24, 12, "AGENDA CLIENTI" STYLE "font=24" NAME "gfx_title"
+    LABEL 340, 28, 940, "Elenco clienti e scheda anagrafica · clicca una riga per aprire il cliente" NAME "gfx_sub"
+
+    PANEL 20, 80, 640, 520, "ELENCO CLIENTI" NAME "gfx_cardL"
+    LABEL 54, 114, 586, "CODICE  NOME  REPARTO  ETA  SALDO" NAME "lblListHead"
+    LISTBOX 40, 140, 600, 394, "", INTO gListSel ON SELCHANGE OnSelCliente NAME "lstClienti"
+    LABEL 40, 544, 600, "Seleziona un cliente dall'elenco" NAME "lblListInfo"
+
+    PANEL 680, 80, 620, 520, "SCHEDA CLIENTE" NAME "gfx_cardR"
+    LABEL 700, 129, 150, "Nome" NAME "lblNome"
+    TEXTBOX 860, 124, 420, 30 INTO gNome NAME "txtNome"
+    LABEL 700, 181, 150, "Codice" NAME "lblCod"
+    TEXTBOX 860, 176, 420, 30 INTO gCodice NAME "txtCodice"
+    LABEL 700, 233, 150, "Saldo" NAME "lblSal"
+    TEXTBOX 860, 228, 420, 30 INTO gSaldo NAME "txtSaldo"
+    LABEL 700, 285, 150, "Data assunzione" NAME "lblData"
+    DATEPICKER 860, 280 INTO gDataIn NAME "dpData"
+    LABEL 700, 337, 150, "Reparto" NAME "lblRep"
+    COMBOBOX 860, 332, 420, "Vendite|IT|Amministrazione|Logistica" INTO gRepSel NAME "cmbReparto"
+    LABEL 700, 389, 150, "Priorita'" NAME "lblPri"
+    COMBOBOX 860, 384, 420, "Alta|Media|Bassa" INTO gPriSel NAME "cmbPriorita"
+    LABEL 700, 441, 150, "Eta'" NAME "lblEta"
+    NUMERICUPDOWN 860, 436, 160, 18, 99, 1 INTO gEta NAME "numEta"
+    CHECKBOX 860, 492, 200, "Contatto attivo" INTO gAttivo NAME "chkAttivo"
+    CHECKBOX 1080, 492, 200, "Newsletter" INTO gNews NAME "chkNews"
+    LABEL 700, 545, 150, "Note" NAME "lblNote"
+    TEXTBOX 860, 540, 420, 34 INTO gNota NAME "txtNote"
+
+    BUTTON 20, 616, 140, 40, "Nuovo" ON CLICK OnBtnNuovo NAME "btnNuovo" STYLE "primary rounded radius=8"
+    BUTTON 172, 616, 140, 40, "Salva" ON CLICK OnBtnSalva NAME "btnSalva" STYLE "primary rounded radius=8"
+    BUTTON 324, 616, 140, 40, "Annulla" ON CLICK OnBtnAnnulla NAME "btnAnnulla" STYLE "rounded radius=8"
+    BUTTON 476, 616, 140, 40, "Ricarica" ON CLICK OnBtnRicarica NAME "btnRicarica" STYLE "rounded radius=8"
+    BUTTON 1160, 616, 140, 40, "Esci" ON CLICK OnBtnEsci NAME "btnEsci" STYLE "rounded radius=8"
+    STATUSBAR 20, 672, 1280, "Pronto" NAME "gfx_status"
+END SUB
+
+SUB GfxRefreshList()
+    DIM i AS INTEGER
+    DIM riga AS STRING
+    gListCsv = ""
+    FOR i = 0 TO gCount - 1
+        riga = PADL(TRIM$(STR$(i + 1)), 2) + " " + PADR(gRCod(i), 11) + " " + PADR(gRNom(i), 16) + " " + PADR(gRRep(i), 10) + " " + PADL(TRIM$(STR$(gREta(i))), 3) + " " + PADL(TRIM$(STR$(gRSal(i))), 7)
+        IF i > 0 THEN gListCsv = gListCsv + "|"
+        gListCsv = gListCsv + riga
+    NEXT i
+    IF gCount = 0 THEN gListCsv = "(nessun cliente)"
+    CONTROL SET "lstClienti", "items", 0, gListCsv
+    CONTROL SET "lblListHead", "text", 0, PADL("#", 2) + " " + PADR("CODICE", 11) + " " + PADR("NOME", 16) + " " + PADR("REPARTO", 10) + " " + PADL("ETA", 3) + " " + PADL("SALDO", 7)
+END SUB
+
+SUB GfxLoadAll()
+    DIM rec AS TAgenda
+    gCount = 0
+    ISAM GO AG, TOP
+    DO WHILE NOT ISAM.EOF() AND gCount < 64
+        ISAM GET AG, rec
+        gRCod(gCount) = TRIM(rec.Codice)
+        gRNom(gCount) = TRIM(rec.Nome)
+        gRRep(gCount) = TRIM(rec.Reparto)
+        gRPri(gCount) = TRIM(rec.Priorita)
+        gRData(gCount) = TRIM(rec.DataAssunzione)
+        gREta(gCount) = rec.Eta
+        gRAtt(gCount) = rec.Attivo
+        gRNews(gCount) = rec.Newsletter
+        gRSal(gCount) = rec.Saldo
+        gRNote(gCount) = TRIM(rec.Note)
+        gCount = gCount + 1
+        ISAM SKIP AG, 1
+    LOOP
+    CALL GfxRefreshList()
+    OPEN "work/agenda_tui.csv" FOR OUTPUT AS #1
+    PRINT #1, "Codice;Nome;Reparto;Priorita;Eta;Attivo;Newsletter;Saldo;DataAssunzione"
+    ISAM GO AG, TOP
+    DO WHILE NOT ISAM.EOF()
+        ISAM GET AG, rec
+        PRINT #1, TRIM(rec.Codice); ";"; TRIM(rec.Nome); ";"; TRIM(rec.Reparto); ";"; TRIM(rec.Priorita); ";"; rec.Eta; ";"; rec.Attivo; ";"; rec.Newsletter; ";"; rec.Saldo; ";"; TRIM(rec.DataAssunzione)
+        ISAM SKIP AG, 1
+    LOOP
+    CLOSE #1
+    CONTROL SET "lblListInfo", "text", 0, TRIM$(STR$(gCount)) + " clienti · seleziona una riga per caricare la scheda"
+END SUB
+
+SUB GfxLoadRecord(idx AS INTEGER)
+    DIM d AS INTEGER
+    DIM m AS INTEGER
+    DIM y AS INTEGER
+    DIM repIdx AS INTEGER
+    DIM priIdx AS INTEGER
+    DIM ds AS STRING
+    IF idx < 0 OR idx >= gCount THEN EXIT SUB
+    gGfxNew = 0
+    gOrigCode = gRCod(idx)
+    CONTROL SET "txtNome", "text", 0, gRNom(idx)
+    CONTROL SET "txtCodice", "text", 0, gRCod(idx)
+    CONTROL SET "txtCodice", "enabled", 1
+    CONTROL SET "txtSaldo", "text", 0, TRIM$(STR$(gRSal(idx)))
+    CONTROL SET "txtNote", "text", 0, gRNote(idx)
+    CONTROL SET "numEta", "value", gREta(idx)
+    CONTROL SET "chkAttivo", "value", gRAtt(idx)
+    CONTROL SET "chkNews", "value", gRNews(idx)
+    repIdx = 0
+    IF gRRep(idx) = "IT" THEN repIdx = 1
+    IF gRRep(idx) = "Amministrazione" THEN repIdx = 2
+    IF gRRep(idx) = "Logistica" THEN repIdx = 3
+    CONTROL SET "cmbReparto", "value", repIdx
+    priIdx = 0
+    IF gRPri(idx) = "Media" THEN priIdx = 1
+    IF gRPri(idx) = "Bassa" THEN priIdx = 2
+    CONTROL SET "cmbPriorita", "value", priIdx
+    ds = gRData(idx)
+    d = VAL(LEFT$(ds, 2))
+    m = VAL(MID$(ds, 4, 2))
+    y = VAL(MID$(ds, 7, 4))
+    IF d < 1 OR d > 31 THEN d = 1
+    IF m < 1 OR m > 12 THEN m = 1
+    IF y < 1900 OR y > 2200 THEN y = 2026
+    CONTROL SET "dpData", "day", d
+    CONTROL SET "dpData", "month", m
+    CONTROL SET "dpData", "year", y
+    CONTROL SET "gfx_status", "text", 0, "Cliente " + gRCod(idx) + " · " + gRNom(idx) + " · saldo " + TRIM$(STR$(gRSal(idx)))
+END SUB
+
+SUB GfxSelectCode(code AS STRING)
+    DIM i AS INTEGER
+    DIM found AS INTEGER
+    found = -1
+    FOR i = 0 TO gCount - 1
+        IF gRCod(i) = code THEN found = i
+    NEXT i
+    IF found < 0 AND gCount > 0 THEN found = 0
+    IF found >= 0 THEN
+        CONTROL SET "lstClienti", "value", found
+        CALL GfxLoadRecord(found)
+    END IF
+END SUB
+
+SUB GfxRun()
+    gGfxExit = 0
+    gGfxNew = 0
+    CALL GfxBuildUi()
+    CALL GfxLoadAll()
+    IF gCount > 0 THEN
+        CONTROL SET "lstClienti", "value", 0
+        CALL GfxLoadRecord(0)
+    END IF
+    DO WHILE WINDOWCLOSED() = 0 AND gGfxExit = 0
+        WINDOW PUMP 16
+    LOOP
+END SUB
+
+SUB OnSelCliente()
+    IF gListSel >= 0 AND gListSel < gCount THEN
+        CALL GfxLoadRecord(gListSel)
+    END IF
+END SUB
+
+SUB OnBtnNuovo()
+    gGfxNew = 1
+    gOrigCode = ""
+    CONTROL SET "txtNome", "text", 0, ""
+    CONTROL SET "txtCodice", "text", 0, "CL-" + PADL(TRIM$(STR$(gCount + 1)), 4, "0") + "/26"
+    CONTROL SET "txtCodice", "enabled", 1
+    CONTROL SET "txtSaldo", "text", 0, "0.00"
+    CONTROL SET "txtNote", "text", 0, ""
+    CONTROL SET "numEta", "value", 30
+    CONTROL SET "chkAttivo", "value", 1
+    CONTROL SET "chkNews", "value", 0
+    CONTROL SET "cmbReparto", "value", 1
+    CONTROL SET "cmbPriorita", "value", 0
+    CONTROL SET "dpData", "day", 31
+    CONTROL SET "dpData", "month", 12
+    CONTROL SET "dpData", "year", 2026
+    CONTROL SET "lstClienti", "value", -1
+    CONTROL SET "gfx_status", "text", 0, "Nuovo cliente: compila la scheda e premi Salva"
+    CONTROL FOCUS "txtNome"
+END SUB
+
+SUB OnBtnAnnulla()
+    DIM idx AS INTEGER
+    gGfxNew = 0
+    idx = gListSel
+    IF idx < 0 OR idx >= gCount THEN idx = 0
+    IF gCount > 0 THEN
+        CONTROL SET "lstClienti", "value", idx
+        CALL GfxLoadRecord(idx)
+    ELSE
+        CONTROL SET "gfx_status", "text", 0, "Nessun cliente"
+    END IF
+END SUB
+
+SUB OnBtnRicarica()
+    DIM keep AS STRING
+    keep = gOrigCode
+    CALL GfxLoadAll()
+    IF gCount > 0 THEN
+        CALL GfxSelectCode(keep)
+    END IF
+    CONTROL SET "gfx_status", "text", 0, "Elenco ricaricato dal database (" + TRIM$(STR$(gCount)) + " clienti)"
+END SUB
+
+SUB OnBtnEsci()
+    gGfxExit = 1
+END SUB
+
+SUB OnBtnSalva()
+    DIM sNome AS STRING
+    DIM sCod AS STRING
+    DIM sSal AS STRING
+    DIM sNote AS STRING
+    DIM dataStr AS STRING
+    DIM repStr AS STRING
+    DIM priStr AS STRING
+    DIM codeSel AS STRING
+    DIM d AS INTEGER
+    DIM m AS INTEGER
+    DIM y AS INTEGER
+    DIM repIdx AS INTEGER
+    DIM priIdx AS INTEGER
+    DIM etaV AS INTEGER
+    DIM attV AS INTEGER
+    DIM newsV AS INTEGER
+    DIM dup AS INTEGER
+    DIM i AS INTEGER
+    DIM rec AS TAgenda
+    CONTROL GETS "txtNome", "text" INTO sNome
+    CONTROL GETS "txtCodice", "text" INTO sCod
+    CONTROL GETS "txtSaldo", "text" INTO sSal
+    CONTROL GETS "txtNote", "text" INTO sNote
+    CONTROL GET "dpData", "day" INTO d
+    CONTROL GET "dpData", "month" INTO m
+    CONTROL GET "dpData", "year" INTO y
+    CONTROL GET "cmbReparto", "value" INTO repIdx
+    CONTROL GET "cmbPriorita", "value" INTO priIdx
+    CONTROL GET "numEta", "value" INTO etaV
+    CONTROL GET "chkAttivo", "value" INTO attV
+    CONTROL GET "chkNews", "value" INTO newsV
+    sNome = TRIM(sNome)
+    sCod = TRIM(sCod)
+    sSal = TRIM(sSal)
+    sNote = TRIM(sNote)
+    IF LEN(sNome) = 0 THEN
+        CONTROL SET "gfx_status", "text", 0, "Il nome del cliente e' obbligatorio"
+        EXIT SUB
+    END IF
+    IF LEN(sCod) = 0 THEN
+        CONTROL SET "gfx_status", "text", 0, "Il codice del cliente e' obbligatorio"
+        EXIT SUB
+    END IF
+    dup = 0
+    FOR i = 0 TO gCount - 1
+        IF gRCod(i) = sCod THEN
+            IF gGfxNew = 1 OR sCod <> gOrigCode THEN dup = 1
+        END IF
+    NEXT i
+    IF dup = 1 THEN
+        CONTROL SET "gfx_status", "text", 0, "Codice gia' esistente: " + sCod
+        EXIT SUB
+    END IF
+    repStr = "Vendite"
+    IF repIdx = 1 THEN repStr = "IT"
+    IF repIdx = 2 THEN repStr = "Amministrazione"
+    IF repIdx = 3 THEN repStr = "Logistica"
+    priStr = "Alta"
+    IF priIdx = 1 THEN priStr = "Media"
+    IF priIdx = 2 THEN priStr = "Bassa"
+    dataStr = PADL(TRIM$(STR$(d)), 2, "0") + "/" + PADL(TRIM$(STR$(m)), 2, "0") + "/" + TRIM$(STR$(y))
+    rec.Codice = sCod
+    rec.Nome = sNome
+    rec.Reparto = repStr
+    rec.Priorita = priStr
+    rec.DataAssunzione = dataStr
+    rec.Eta = INT(etaV + 0.5)
+    rec.Attivo = attV
+    rec.Newsletter = newsV
+    rec.Saldo = VAL(sSal)
+    rec.Note = sNote
+    IF gGfxNew = 1 THEN
+        ISAM APPEND AG, rec
+    ELSE
+        IF sCod = gOrigCode THEN
+            ISAM SEEK AG, gOrigCode
+            IF ISAM.FOUND() THEN
+                ISAM PUT AG, rec
+            ELSE
+                ISAM APPEND AG, rec
+            END IF
+        ELSE
+            ISAM SEEK AG, gOrigCode
+            IF ISAM.FOUND() THEN ISAM DELETE AG
+            ISAM APPEND AG, rec
+        END IF
+    END IF
+    gGfxNew = 0
+    codeSel = sCod
+    CALL GfxLoadAll()
+    CALL GfxSelectCode(codeSel)
+    CONTROL SET "gfx_status", "text", 0, "Cliente salvato: " + codeSel + " · " + sNome
 END SUB

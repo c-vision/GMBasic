@@ -166,6 +166,7 @@ void gmb_big_text_init(gmb_big_text_t* b, int x, int y)
 {
     memset(b, 0, sizeof(*b));
     gmb_control_init(&b->ctrl, "", x, y, 40, 7, bigtext_draw, NULL);
+    b->ctrl.ctrl_kind = GMB_CK_BIGTEXT;
     /* Dimensioni DERIVATE dal testo (il programma dichiara solo x,y): la conversione
      * celle→pixel non deve scalarle. */
     b->ctrl.coord_auto_w = 1; b->ctrl.coord_auto_h = 1;

@@ -736,11 +736,12 @@ void gmb_control_apply_props_handle(int handle, unsigned flags, const char* name
      * handle 0 veniva rinominato con il NAME del LABEL TUI, anch'esso handle 0).
      * Decide il registry dell'ULTIMO controllo creato, come per le clausole di stile. */
     extern int gmb_form_last_is_tui(void);
-    gmb_control_t* c = ctrl_by_handle(handle);
-    if (!c) {
+    if (!gmb_form_last_is_tui()) {
         extern void gmb_form_apply_props_handle(int, unsigned, const char*, const char*, const char*, int, int, int, int);
         gmb_form_apply_props_handle(handle, flags, name, tag, tooltip, tabindex, visible, enabled, tabstop);
+        return;
     }
+    gmb_control_t* c = ctrl_by_handle(handle);
     if (!c) return;
     if (flags & 1u)  snprintf(c->name, sizeof(c->name), "%s", name ? name : "");
     if (flags & 2u)  snprintf(c->tag, sizeof(c->tag), "%s", tag ? tag : "");
@@ -988,6 +989,21 @@ int gmb_control_popup_open(gmb_control_t* c)
         case GMB_CK_DATEPICKER:  return ((gmb_date_picker_t*)c->user)->open ? 1 : 0;
         default: return 0;
     }
+}
+/* 1 se (x,y) cade nell'area di un POPUP TUI aperto (calendario/menu): il mouse va
+ * al popup PRIMA dei widget/button del form che stano sotto e che altrimenti
+ * ruberebbero il click (es. giorno del calendario sopra il campo Eta'). */
+int gmb_tui_popup_hit_px(int x, int y)
+{
+    for (int i = 0; i < g_reg_n; i++)
+    {
+        gmb_control_t* c = g_reg_ctrl[i];
+        if (!c || !c->visible || !gmb_control_popup_open(c)) continue;
+        int px = 0, py = 0, pw = 0, ph = 0;
+        if (gmb_control_popup_paint_rect(c, &px, &py, &pw, &ph) &&
+            x >= px && x < px + pw && y >= py && y < py + ph) return 1;
+    }
+    return 0;
 }
 
 static void tui_draw_px_all_impl(int force);

@@ -48,6 +48,7 @@ void gmb_label_init(gmb_label_t* l, int x, int y, int w, const char* text)
 {
     memset(l, 0, sizeof(*l));
     gmb_control_init(&l->ctrl, "", x, y, w, 1, label_draw, NULL);
+    l->ctrl.ctrl_kind = GMB_CK_LABEL;
     l->ctrl.draw_px_fn = label_draw_px;
     l->ctrl.user = l;
     snprintf(l->text, sizeof(l->text), "%s", text ? text : "");

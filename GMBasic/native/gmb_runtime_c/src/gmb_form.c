@@ -1466,7 +1466,9 @@ static void draw_one_widget(gmb_widget_t* wd, float sc)
             if (soft) ui_soft_shadow(x, y, w, h, rr);
             ui_fill_card(x, y, w, h, rr, s);
             GMB_GFX_STROKE_RRECT(x, y, w, h, rr, s->border);
-            int rowH = soft ? 26 : 22, rows = h / rowH, sel = (int)(wd_num(wd) + 0.5);
+            int rowH = soft ? 26 : 22, rows = h / rowH;
+            double lsv = wd_num(wd);
+            int sel = (lsv < 0.0) ? -1 : (int)(lsv + 0.5);   /* -1 = nessuna riga selezionata */
             if (rows < 1) rows = 1;
             int rail = (wd->nitems > rows) ? 6 : 0;   /* spazio per la barra di scorrimento */
             for (int r = 0; r < rows && wd->first + r < wd->nitems; r++) {
@@ -2406,7 +2408,14 @@ static int popup_area(gmb_control_t* c, int only_if_open, int* x, int* y, int* w
         {
             gmb_date_picker_t* d = (gmb_date_picker_t*)c->user;
             if (only_if_open && !d->open) return 0;
-            *x = rx; *y = ry; *w = rw; *h = rh0 + row * 8;
+            int cw = rw > 210 ? rw : 210;
+            int cell = (cw - 8) / 7; if (cell < 24) cell = 24;
+            int cal_h = row + 6 + 7 * cell;
+            int cal_y = ry + rh0 + 2;
+            if (cal_y + cal_h > gmb_gfx_screen_height()) cal_y = ry - cal_h - 2;
+            *x = rx; *w = cw;
+            if (cal_y < ry) { *y = cal_y; *h = (ry + rh0) - cal_y; }
+            else { *y = ry; *h = rh0 + 2 + cal_h; }
             return 1;
         }
         default: return 0;
@@ -3828,10 +3837,25 @@ gmb_string_t gmb_form_inputbox(const char* title, const char* prompt, const char
     return gmb_string_alloc(w.result == 0 ? c.buf : (def ? def : ""));
 }
 
+/* Indice del widget FORM con popup (dropdown) aperto sotto (x,y), oppure -1. */
+static int form_popup_widget_hit(int x, int y)
+{
+    for (int i = 0; i < g_nwid; i++) {
+        gmb_widget_t* wd = &g_wid[i];
+        if (!wd->base.visible || wd->kind != W_DROPDOWN || !wd->open) continue;
+        int X = wd->base.x, Y = wd->base.y, W = wd->base.width, H = wd->base.height;
+        int ly = Y + H, lh = H * wd->nitems;
+        if (x >= X && x < X + W && y >= ly && y < ly + lh) return i;
+    }
+    return -1;
+}
+
 /* Interazione mouse coi widget (chiamata per evento in gmb_form_poll). */
 static void widget_mouse(int type, int x, int y, float sc)
 {
+    int popup_only = form_popup_widget_hit(x, y);
     for (int i = 0; i < g_nwid; i++) {
+        if (popup_only >= 0 && i != popup_only) continue;
         gmb_widget_t* wd = &g_wid[i];
         if (!wd->base.visible) continue;   /* un widget nascosto non reagisce al mouse */
         int X = wd->base.x, Y = wd->base.y, W = wd->base.width, H = wd->base.height;
@@ -4049,6 +4073,25 @@ void gmb_form_dispatch_mouse_px(int type, int x, int y, int button, int wheel)
         }
         g_dirty = 1;   /* il frame modale ridisegna dal velo in su */
         (void)wheel;
+        return;
+    }
+    /* Un popup aperto (calendario TUI o dropdown FORM) ha LA PRIORITA' sul click:
+     * consuma DOWN/UP e il successivo UP non arriva al controllo sottostante. */
+    static int s_popup_swallow_up = 0;
+    if (s_popup_swallow_up) {
+        if (type == GMB_GFX_MOUSE_UP) { s_popup_swallow_up = 0; return; }
+        if (type == GMB_GFX_MOUSE_MOVE) return;
+    }
+    { extern int gmb_tui_popup_hit_px(int, int);
+      if (gmb_tui_popup_hit_px(x, y)) {
+          { extern void gmb_tui_dispatch_mouse_px(int, int, int, int, int);
+            gmb_tui_dispatch_mouse_px(type, x, y, button, wheel); }
+          if (type == GMB_GFX_MOUSE_DOWN) s_popup_swallow_up = 1;
+          return;
+      } }
+    if (form_popup_widget_hit(x, y) >= 0) {
+        widget_mouse(type, x, y, GMB_GFX_RENDER_SCALE() > 0 ? GMB_GFX_RENDER_SCALE() : 1.0f);
+        if (type == GMB_GFX_MOUSE_DOWN) s_popup_swallow_up = 1;
         return;
     }
     float sc = GMB_GFX_RENDER_SCALE();

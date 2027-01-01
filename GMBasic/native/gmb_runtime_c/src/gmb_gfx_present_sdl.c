@@ -334,7 +334,12 @@ static void ensure_window(int w, int h)
         { const char* ov = gmb_opt_env("GMB_GFX_SCALE"); if (ov && *ov) sc = (float)atof(ov); }   /* override test */
         if (sc < 1.0f) sc = 1.0f;
         gmb_gfx_set_render_scale(sc);
-        { const char* fp = gmb_gfx_font_path(); int fsz = 16; { const char* e = gmb_opt_env("GMB_UI_FONT_SIZE"); if (e && *e) fsz = atoi(e); if (fsz < 6) fsz = 6; if (fsz > 48) fsz = 48; } if (fp && *fp) gmb_gfx_font(fp, fsz); }   /* LOGICO: gmb_gfx_font applica la render-scale */
+        /* Riapre il font con la render-scale definitiva mantenendo la size LOGICA
+         * (quella letta dai settings o 16 di default): su Retina i glifi sono
+         * rasterizzati a size*scale e blittati 1:1 nella pagina nativa (come il C#). */
+        { const char* fp = gmb_gfx_font_path(); int fsz = gmb_gfx_font_logical_size();
+          if (fsz < 6) fsz = 16; if (fsz > 48) fsz = 48;
+          if (fp && *fp) gmb_gfx_font(fp, fsz); }
         fprintf(stderr, "[gmb_gfx] window %dx%d (logical) renderScale=%.2f drawable=%dx%d\n",
                 logW, logH, sc, ow, oh);
         { SDL_RendererInfo ri; if (SDL_GetRendererInfo(g_renderer, &ri) == 0 && ri.name)
@@ -371,12 +376,6 @@ void gmb_gfx_present_start(void)
      * chiama ogni frame, quindi un reset qui perderebbe gli eventi mouse/tastiera. */
     if (SDL_WasInit(SDL_INIT_VIDEO) != 0) return;
     gmb_gfx_input_reset();
-    /* Font di default per il rendering celle→pixel (senza font, niente glifi). */
-    if (!g_default_font_tried)
-    {
-        g_default_font_tried = 1;
-        gmb_gfx_font_default(16);
-    }
     /* SDL_INIT_EVENTS esplicito: con sdl2-compat (SDL3 sotto) gli eventi
      * sono un sottosistema separato e SDL_PushEvent senza init va in crash. */
     if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS) == 0) g_owns_sdl_video = 1;
@@ -394,6 +393,13 @@ void gmb_gfx_present_start(void)
             { const char* ov = gmb_opt_env("GMB_GFX_SCALE"); if (ov && *ov) sc = (float)atof(ov); }
             if (sc > 1.0f) { gmb_gfx_set_render_scale(sc); fprintf(stderr, "[gmb_gfx] probe renderScale=%.2f\n", sc); fflush(stderr); }
         }
+    }
+    /* Font di default DOPO il probe: su Retina va aperto a (size x renderScale)
+     * subito, altrimenti il primo font nasce a 1x e resta sgranato/sfocato. */
+    if (!g_default_font_tried)
+    {
+        g_default_font_tried = 1;
+        gmb_gfx_font_default(16);
     }
     fprintf(stderr, "[gmb_gfx] present_start: video=%d video_driver=%s\n",
             SDL_WasInit(SDL_INIT_VIDEO) != 0, SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "none");
