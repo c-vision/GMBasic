@@ -95,25 +95,40 @@ needed_bins() {
 build_all() {
     local p
     for p in gmb_runtime_c gmb_compiler_c gmbadmin gmb_vm_c; do
-        say "release: build $p…"
+        say "release: build ${p}..."
         cmake -S "$ROOT/GMBasic/native/$p" -B "$ROOT/GMBasic/native/$p/build" >/dev/null 2>&1 || die "configure fallito: $p"
         cmake --build "$ROOT/GMBasic/native/$p/build" -j "${JOBS:-6}" >/dev/null 2>&1 || die "build fallita: $p"
     done
+    say "release: build REPL…"
+    cmake -S "$ROOT/REPL" -B "$ROOT/REPL/build" >/dev/null 2>&1 || die "configure fallito: REPL"
+    cmake --build "$ROOT/REPL/build" --target gmbrepl -j "${JOBS:-6}" >/dev/null 2>&1 || die "build fallita: REPL"
+    say "release: build Notebook…"
+    cmake -S "$ROOT/Notebook" -B "$ROOT/Notebook/build" >/dev/null 2>&1 || die "configure fallito: Notebook"
+    cmake --build "$ROOT/Notebook/build" --target gmbnotebook -j "${JOBS:-6}" >/dev/null 2>&1 || die "build fallita: Notebook"
 }
 
-missing=0
-while IFS= read -r lib; do has_lib "$lib" || { say "release: MANCA $lib"; missing=$((missing + 1)); }; done < <(needed_libs)
-while IFS= read -r d; do
-    if [ ! -f "$ROOT/GMBasic/native/gmb_vm_c/build/$d.dylib" ] && [ ! -f "$ROOT/GMBasic/native/gmb_vm_c/build/$d.so" ]; then
-        say "release: MANCA $d (build di gmb_vm_c)"; missing=$((missing + 1))
-    fi
-done < <(needed_dylibs)
-while IFS= read -r b; do [ -x "$ROOT/bin/$b" ] || { say "release: MANCA bin/$b"; missing=$((missing + 1)); }; done < <(needed_bins)
+check_missing() {
+    missing=0
+    while IFS= read -r lib; do has_lib "$lib" || { say "release: MANCA $lib"; missing=$((missing + 1)); }; done < <(needed_libs)
+    while IFS= read -r d; do
+        local found=0
+        for cand in "$ROOT/GMBasic/native/gmb_vm_c/build/$d.dylib" "$ROOT/GMBasic/native/gmb_vm_c/build/$d.so" \
+                    "$ROOT/GMBasic/build/libs/$RID/$d.dylib" "$ROOT/GMBasic/build/libs/$RID/$d.so"; do
+            [ -f "$cand" ] && { found=1; break; }
+        done
+        [ "$found" = 1 ] || { say "release: MANCA $d (build di gmb_vm_c)"; missing=$((missing + 1)); }
+    done < <(needed_dylibs)
+    while IFS= read -r b; do [ -x "$ROOT/bin/$b" ] || { say "release: MANCA bin/$b"; missing=$((missing + 1)); }; done < <(needed_bins)
+}
+
+check_missing
 if [ "$missing" -gt 0 ]; then
     if [ "$DO_BUILD" = 1 ]; then
         build_all
+        check_missing
+        [ "$missing" -eq 0 ] || die "dopo --build mancano ancora $missing pezzi"
     else
-        die "$missing pezzi mancanti: rilancia con --build (o compila i 4 progetti)"
+        die "$missing pezzi mancanti: rilancia con --build (o compila i progetti)"
     fi
 fi
 
@@ -143,12 +158,16 @@ if [ -d "$ROOT/GMBasic/build/libs/$RID" ]; then
         [ -e "$f" ] && cp_one "GMBasic/build/libs/$RID/$(basename "$f")" "$STAGE/bin/libs/$RID/$(basename "$f")"
     done
 fi
-# libgmb_eval/_bsp stanno nella build dir della VM, non in build/libs
+# libgmb_eval/_bsp possono stare nella build dir della VM o in build/libs
 for f in libgmb_eval.dylib libgmb_bsp.dylib libgmb_eval.so libgmb_bsp.so; do
-    [ -f "$ROOT/GMBasic/native/gmb_vm_c/build/$f" ] || continue
-    cp_one "GMBasic/native/gmb_vm_c/build/$f" "$STAGE/bin/libs/$RID/$f"
+    src=""
+    for cand in "$ROOT/GMBasic/native/gmb_vm_c/build/$f" "$ROOT/GMBasic/build/libs/$RID/$f"; do
+        [ -f "$cand" ] && { src="$cand"; break; }
+    done
+    [ -n "$src" ] || continue
+    cp_one "$src" "$STAGE/bin/libs/$RID/$f"
     # stessa posizione del checkout: è dove `gmb doctor` le cerca
-    cp_one "GMBasic/native/gmb_vm_c/build/$f" "$STAGE/GMBasic/native/gmb_vm_c/build/$f"
+    cp_one "$src" "$STAGE/GMBasic/native/gmb_vm_c/build/$f"
 done
 
 # ── dipendenze a CARICO (dylib @rpath) dei binari: devono viaggiare nello zip ─────────────────

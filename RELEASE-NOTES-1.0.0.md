@@ -1,16 +1,16 @@
 # GMBasic 1.0.0 — release notes
 
-**Date:** 2026-11-18 · **RID:** `osx-arm64` (Apple Silicon) · **License:** see `LICENSING.md`
+**Date:** 2027-01-01 · **RID:** `osx-arm64` (Apple Silicon) · **License:** see `LICENSING.md`
 
 First **compiled** GMBasic release: one archive, no sources to build at install time, no .NET
-requirement.
+requirement. Rebuilt from `main` (commit `3329a099`) with the compiler/IDE/install fixes.
 
 | item | value |
 |---|---|
 | archive | `gmbasic-1.0.0-osx-arm64.zip` |
-| size | 59 MB (1343 files, ~155 MB unpacked) |
+| size | 63 MB (1294 files, ~162 MB unpacked) |
 | integrity | `gmbasic-1.0.0-osx-arm64.zip.sha256` + `release-manifest.json` (sha256 of **every** file) |
-| verification | `gmb doctor --verify` → 1343 OK, 0 tampered, 0 missing |
+| verification | `gmb doctor --verify` → 1293 OK, 0 tampered, 0 missing |
 
 ## Install
 
@@ -19,7 +19,7 @@ unzip gmbasic-1.0.0-osx-arm64.zip
 cd gmbasic-1.0.0-osx-arm64
 export PATH="$PWD/bin:$PATH"
 
-gmb doctor              # environment: 18/18 ok
+gmb doctor              # exit 0 (17/18; gmbcs is optional and not included)
 gmb doctor --verify     # checks EVERY file against the manifest
 gmb eval "PRINT 40+2"   # 42
 ```
@@ -55,8 +55,8 @@ gmb build --project <dir> --entry <file.bas>
 ## What is NOT in this release
 
 - **`gmbcs` / `--engine csharp`** (C# compiler): not included. The engine of this release is
-  the **C branch** (`gmb`, C99Native, VM/C). `gmb doctor` reports it as **optional**, so 18/18
-  stays green.
+  the **C branch** (`gmb`, C99Native, VM/C). `gmb doctor` reports it as **optional** (the
+  check list shows 17/18 and exits 0).
 - **RID `osx-x64`, `linux-x64`, `linux-arm64`, `win-*`**: this artifact is `osx-arm64` only.
   The cross toolchain (`zig`) and the manifests exist, but this release publishes **one RID**.
 - **Samples and MiniTests**: the corpus (`shared/minitests`, `shared/samples`) lives in the
@@ -70,8 +70,8 @@ removed from the environment (no path from the development checkout in use):
 | check | result |
 |---|---|
 | `shasum -c *.sha256` | OK (also re-downloaded from the release) |
-| `gmb doctor` | **18/18 ok** |
-| `gmb doctor --verify` | **1343 OK**, 0 tampered, 0 missing |
+| `gmb doctor` | **17/18 ok** (exit 0; gmbcs optional not included) |
+| `gmb doctor --verify` | **1293 OK**, 0 tampered, 0 missing |
 | `gmb eval "PRINT 40+2"` | `42` |
 | `gmb Hello.bas` (textual program) | compiles, links, runs (`hello 1.0`, `42`) |
 | `IMPORT AI` + `gmb build` | 2 sources, **0 errors** (complete LLMEnv headers) |

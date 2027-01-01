@@ -26,7 +26,7 @@ unzip gmbasic-1.0.0-osx-arm64.zip
 cd gmbasic-1.0.0-osx-arm64
 export PATH="$PWD/bin:$PATH"
 
-gmb doctor              # 18/18 ok
+gmb doctor              # exit 0 (17/18; gmbcs is optional and not included)
 gmb doctor --verify     # checks EVERY file against release-manifest.json (sha256)
 gmb eval "PRINT 40+2"   # 42
 gmb hello.bas           # build + run of a program
