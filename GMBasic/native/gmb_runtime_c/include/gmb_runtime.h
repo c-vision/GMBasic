@@ -3307,6 +3307,9 @@ void gmb_first_use_free(void* p);
 void gmb_progress(const char* label, double frac01);
 
 const char* gmb_libs_rid(void);
+/* 1 se `fileName` è un header di compatibilità Windows (win32shim) e il RID non è win-*:
+ * non va scaricato nella cache perché ombreggerebbe gli header POSIX di sistema. */
+int  gmb_libs_foreign_shim(const char* rid, const char* fileName);
 int  gmb_libs_ensure_file_from(const char* index_path, const char* fileName, char* out_path, size_t cap);
 int  gmb_libs_ensure_file_for_rid(const char* index_path, const char* rid, const char* fileName, char* out_path, size_t cap);
 int  gmb_libs_autoensure(const char* fileName, char* out_path, size_t cap);

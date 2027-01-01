@@ -55,6 +55,24 @@ const char* gmb_libs_rid(void)
 #endif
 }
 
+int gmb_libs_foreign_shim(const char* rid, const char* fileName)
+{
+    if (!rid || !*rid || !fileName) return 0;
+    if (strncmp(rid, "win-", 4) == 0) return 0;
+    static const char* shims[] = {
+        "include/gmb_win32.h", "include/dirent.h", "include/dlfcn.h",
+        "include/netdb.h", "include/poll.h", "include/pwd.h",
+        "include/regex.h", "include/spawn.h", "include/termios.h",
+        "include/unistd.h", "include/arpa/inet.h", "include/netinet/in.h",
+        "include/netinet/tcp.h", "include/sys/ioctl.h", "include/sys/mman.h",
+        "include/sys/select.h", "include/sys/socket.h", "include/sys/time.h",
+        "include/sys/wait.h", NULL
+    };
+    for (int i = 0; shims[i]; i++)
+        if (strcmp(fileName, shims[i]) == 0) return 1;
+    return 0;
+}
+
 /* ── sha256 di un file (streaming a blocchi: le lib arrivano a ~130 MB) ───────────────────── */
 /* gmb_crypto.c espone solo gmb_sha256_hex(buffer,len); per non caricare 130 MB in RAM si legge
  * il file a blocchi e si accumula con una copia locale dell'algoritmo (stessa implementazione). */
@@ -336,6 +354,14 @@ int gmb_libs_ensure_file_for_rid(const char* index_path, const char* rid, const 
     if (!cache[0] || !rid || !*rid) return 0;
     char dir[2304];
     snprintf(dir, sizeof dir, "%s/%s", cache, rid);
+    if (gmb_libs_foreign_shim(rid, fileName)) {
+        /* self-healing: rimuove anche una copia stale scaricata da indici precedenti */
+        char stale[2640];
+        snprintf(stale, sizeof stale, "%s/%s", dir, fileName);
+        remove(stale);
+        if (out_path && cap) out_path[0] = '\0';
+        return 1;
+    }
     return lf_ensure_in_dir(index_path, fileName, dir, out_path, cap);
 }
 

@@ -112,6 +112,7 @@ void gmb_gfx_present_tick(void) { gmb_ui_null_warn("gmb_gfx_present_tick"); }
 #endif
 #if !defined(__wasm32__)
 float gmb_gfx_render_scale(void) { return 1.0f; }
+int gmb_gfx_font_logical_size(void) { return 12; }
 int gmb_gfx_screen_height(void) { return 25; }
 int gmb_gfx_screen_on(void) { return 0; }
 int gmb_gfx_screen_width(void) { return 80; }
@@ -170,6 +171,7 @@ gmb_screen_buffer_t* gmb_tui_modal_buffer(void) { gmb_ui_null_warn("gmb_tui_moda
 void gmb_tui_present_gfx(void) { gmb_ui_null_warn("gmb_tui_present_gfx"); }
 #endif
 void gmb_tui_push_gfx_key(int k) { gmb_ui_null_warn("gmb_tui_push_gfx_key"); }
+int gmb_tui_popup_hit_px(int x, int y) { (void)x; (void)y; return 0; }
 int gmb_tui_run_control_modal(gmb_control_t* ctrl) { gmb_ui_null_warn("gmb_tui_run_control_modal"); return 0; }
 int gmb_tui_sdl_active(void) { return 0; }
 void gmb_tui_set_event_id(int handle, int ev, gmb_tui_cb cb) { gmb_ui_null_warn("gmb_tui_set_event_id"); }

@@ -305,6 +305,9 @@ static int libs_check(int argc, char** argv)
         if (!line[0] || line[0] == '#') continue;
         char name[512] = "", sha[128] = "";
         if (sscanf(line, "%511s %127s", name, sha) != 2) continue;
+        if (gmb_libs_foreign_shim(rid, name)) continue;
+        /* Come nel bootstrap: su macOS gli archivi zig osx-* non si scaricano/usano. */
+        if (strncmp(rid, "osx", 3) == 0 && strncmp(name, "zig-", 4) == 0) continue;
         char path[2400];
         snprintf(path, sizeof path, "%s/%s/%s", cache, rid, name);
         if (access(path, R_OK) != 0) {

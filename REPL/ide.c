@@ -61,16 +61,20 @@
 
 /* ─────────────────────────── tasti ─────────────────────────── */
 enum {
-    KEY_UP = 1, KEY_DOWN, KEY_RIGHT, KEY_LEFT, KEY_HOME, KEY_END, KEY_BS, KEY_DEL,
+    /* Tutti i codici speciali stanno FUORI da 0..255: i byte ASCII/UTF-8 grezzi
+     * (lettere, cifre, punteggiatura) e ESC=27 non devono mai collidere con un
+     * tasto speciale. Prima KEY_SEND valeva 27 (=ESC) e F1..F12/MOUSE/CTRL
+     * occupavano codici ASCII stampabili (40..51, 90, 101..126). */
+    KEY_UP = 500, KEY_DOWN, KEY_RIGHT, KEY_LEFT, KEY_HOME, KEY_END, KEY_BS, KEY_DEL,
     KEY_PGUP, KEY_PGDN, KEY_INS, KEY_TAB, KEY_STAB,
     KEY_SF1, KEY_SF2, KEY_SF3, KEY_SF4, KEY_SDEL, KEY_SINS, KEY_SF10, KEY_SF12,
     KEY_SUP, KEY_SDOWN, KEY_SRIGHT, KEY_SLEFT,   /* Shift+frecce: estende la selezione */
     KEY_SHOME, KEY_SEND,
-    KEY_F1 = 40, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10,
+    KEY_F1 = 600, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10,
     KEY_F11, KEY_F12,
-    KEY_MOUSE = 90,  /* evento mouse (SGR): g_mouse_* */
-    KEY_ALT = 300,   /* + lettera MAIUSCOLA: Alt+F/E/V/S/R/B/D/O/H = menu */
-    KEY_CTRL = 100   /* + codice ASCII: Ctrl+A = 101 … */
+    KEY_MOUSE = 700, /* evento mouse (SGR): g_mouse_* */
+    KEY_CTRL = 800,  /* + codice ASCII di controllo (1..31): Ctrl+A = 801 … */
+    KEY_ALT = 900    /* + lettera MAIUSCOLA: Alt+F/E/V/S/R/B/D/O/H = menu */
 };
 
 /* ─────────────────────────── stato ─────────────────────────── */

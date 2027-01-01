@@ -342,7 +342,7 @@ int gmb_fetch_url(const char* url, const char* dest)
 }
 
 /* conta le righe dell'indice che appartengono allo scope richiesto (per la barra di avanzamento) */
-static int boot_count_scope(const char* index_path, int scope)
+static int boot_count_scope(const char* index_path, int scope, const char* rid)
 {
     FILE* f = fopen(index_path, "rb");
     if (!f) return 0;
@@ -350,7 +350,11 @@ static int boot_count_scope(const char* index_path, int scope)
     int n = 0;
     while (fgets(line, sizeof line, f))
     {
-        if (!strchr(line, '\t')) continue;
+        char* t0 = strchr(line, '\t'); if (!t0) continue;
+        char name[512];
+        snprintf(name, sizeof name, "%.*s", (int)(t0 - line), line);
+        if (gmb_libs_foreign_shim(rid, name)) continue;
+        if (strncmp(rid, "osx", 3) == 0 && strncmp(name, "zig-", 4) == 0) continue;
         /* lo scope è codificato nella 5ª colonna opzionale: "runtime|dev|component:torch" */
         const char* tag = NULL;
         int tabs = 0;
@@ -370,7 +374,7 @@ static int boot_ensure_scope(const char* index_path, int scope, const char* rid)
 {
     FILE* f = fopen(index_path, "rb");
     if (!f) return 0;
-    const int total = boot_count_scope(index_path, scope);
+    const int total = boot_count_scope(index_path, scope, rid);
     int done = 0, fail = 0;
     char line[4096];
     while (fgets(line, sizeof line, f))
@@ -379,6 +383,10 @@ static int boot_ensure_scope(const char* index_path, int scope, const char* rid)
         char* t1 = strchr(line, '\t'); if (!t1) continue;
         char name[512];
         snprintf(name, sizeof name, "%.*s", (int)(t1 - line), line);
+        if (gmb_libs_foreign_shim(rid, name)) {
+            (void)gmb_libs_ensure_file_for_rid(index_path, rid, name, NULL, 0);   /* rimuove stale */
+            continue;
+        }
         const char* tag = NULL;
         int tabs = 0;
         for (const char* p = line; *p; p++) if (*p == '\t' && ++tabs == 4) { tag = p + 1; break; }

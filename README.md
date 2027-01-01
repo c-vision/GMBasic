@@ -80,6 +80,8 @@ C binary** `REPL/build/gmbrepl` (see `REPL/README.md`).
 ### Build from a checkout (order matters)
 
 ```sh
+# 0. LLMEnv (repo fratello del checkout; obbligatorio per il configure)
+git clone https://github.com/c-vision/LLMEnv ../LLMEnv
 # 1. runtime C: statiche + dylib (BASE di tutto il resto)
 cmake -S GMBasic/native/gmb_runtime_c  -B GMBasic/native/gmb_runtime_c/build  && cmake --build GMBasic/native/gmb_runtime_c/build
 # 2. compilatore nativo (produce bin/gmb)

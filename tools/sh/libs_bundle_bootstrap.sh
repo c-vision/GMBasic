@@ -22,6 +22,20 @@ RID="${1:-}"
 shift || true
 
 SCOPES=""; OUT="$HOME/.gmbasic/libs/$RID"
+case "$RID" in win-*) HOST_WIN=1 ;; *) HOST_WIN=0 ;; esac
+# Il gruppo dev pubblica anche gli header di compatibilità Windows (win32shim).
+# Su macOS/Linux non vanno nella cache include/: ombreggerebbero <dirent.h>,
+# <unistd.h>, ecc. con header vuoti (guard #if _WIN32) e romperebbero la build.
+is_posix_shim() {
+  case "$1" in
+    include/gmb_win32.h|include/dirent.h|include/dlfcn.h|include/netdb.h|include/poll.h|\
+    include/pwd.h|include/regex.h|include/spawn.h|include/termios.h|include/unistd.h|\
+    include/arpa/inet.h|include/netinet/in.h|include/netinet/tcp.h|include/sys/ioctl.h|\
+    include/sys/mman.h|include/sys/select.h|include/sys/socket.h|include/sys/time.h|\
+    include/sys/wait.h) return 0 ;;
+  esac
+  return 1
+}
 while [ $# -gt 0 ]; do
   case "$1" in
     --scopes) SCOPES="${2:-}"; shift 2 ;;
@@ -41,11 +55,16 @@ mkdir -p "$OUT"
 ok=0; skip=0; bad=0; miss=0
 while IFS=$'\t' read -r name sha size url scope; do
   case "$name" in \#*|"") continue ;; esac
+  if [ "$HOST_WIN" = 0 ] && is_posix_shim "$name"; then
+    rm -f "$OUT/$name"
+    continue
+  fi
   if [ -n "$SCOPES" ]; then
     case ",$SCOPES," in *",$scope,"*) ;; *) continue ;; esac
   fi
   dest="$OUT/$name"
   if [ -f "$dest" ]; then skip=$((skip+1)); continue; fi
+  mkdir -p "$(dirname "$dest")"
   tmp="$dest.part"
   if ! curl -fsSL --max-time 300 -o "$tmp" "$url"; then
     echo "  ERRORE download: $name" >&2; rm -f "$tmp"; miss=$((miss+1)); continue

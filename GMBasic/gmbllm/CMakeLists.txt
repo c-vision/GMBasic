@@ -80,16 +80,31 @@ target_include_directories(gmbllm_core PUBLIC include include/quant
 # Dipendenze SOLO in direzione gmbllm -> Apache (mai il contrario).
 target_link_libraries(gmbllm_core PUBLIC llmcodec llmtoken llmengine_plugin llmdesc ${CMAKE_DL_LIBS} m)
 
-add_library(gmbllm_train STATIC ${GMBLLM_TRAIN_SOURCES})
-target_include_directories(gmbllm_train PUBLIC
-    ${LLMENV}/LLMEngine/mlx          # ABI Apache (llmengine_mlx.h, llmengine_mlx_diff_forward.h)
-    ${LLMENV}/LLMEngine/Options      # llm_engine_opts.h (transitivo)
-    ${LLMENV}/libs/mlx-deps/mlx-c-src)  # <mlx/c/*.h> (closure/value_and_grad) — TRAIN
-target_link_libraries(gmbllm_train PUBLIC gmbllm_core)
+# Il trainer richiede gli header mlx-c (cache locale di LLMEnv, non versionata).
+# Senza, il runtime/core e i compilatori devono comunque costruirsi: il target
+# `gmbllm_train` resta esistere come custom target no-op (i consumer che lo
+# richiedono, es. gmb_ensure_ai_libs.sh, non falliscono) e `gmbllm` linka il core.
+set(GMBLLM_TRAIN_TARGET 0)
+if(EXISTS "${LLMENV}/libs/mlx-deps/mlx-c-src/mlx/c/array.h")
+    add_library(gmbllm_train STATIC ${GMBLLM_TRAIN_SOURCES})
+    target_include_directories(gmbllm_train PUBLIC
+        ${LLMENV}/LLMEngine/mlx          # ABI Apache (llmengine_mlx.h, llmengine_mlx_diff_forward.h)
+        ${LLMENV}/LLMEngine/Options      # llm_engine_opts.h (transitivo)
+        ${LLMENV}/libs/mlx-deps/mlx-c-src)  # <mlx/c/*.h> (closure/value_and_grad) — TRAIN
+    target_link_libraries(gmbllm_train PUBLIC gmbllm_core)
+    set(GMBLLM_TRAIN_TARGET 1)
+else()
+    message(STATUS "gmbllm: gmbllm_train saltato (manca ${LLMENV}/libs/mlx-deps/mlx-c-src/mlx/c/array.h)")
+    add_custom_target(gmbllm_train)
+endif()
 
 # Nome storico: aggregato dei due (link order: train prima di core).
 add_library(gmbllm INTERFACE)
-target_link_libraries(gmbllm INTERFACE gmbllm_train gmbllm_core)
+if(GMBLLM_TRAIN_TARGET)
+    target_link_libraries(gmbllm INTERFACE gmbllm_train gmbllm_core)
+else()
+    target_link_libraries(gmbllm INTERFACE gmbllm_core)
+endif()
 
 # --- Self-check dei componenti PUL (converter MLX<->GGUF + quant-ENCODE) ---------------------
 # Opzionale, default OFF: non tocca la build normale (runtime/dylib gmb_ai_llm). I plugin Apache
@@ -137,7 +152,7 @@ if(GMBLLM_TESTS)
     # Richiede i simboli mlx-c esportati dalla dylib del motore: se non c'è, il gate è saltato
     # (la build normale non dipende dal motore MLX).
     set(_gmbllm_mlx_lib "${LLMENV}/LLMEngine/mlx/build-gmbasic/libllm_ai_mlx.dylib")
-    if(EXISTS "${_gmbllm_mlx_lib}")
+    if(EXISTS "${_gmbllm_mlx_lib}" AND GMBLLM_TRAIN_TARGET)
         add_executable(gmbllm_decide_mlx_selfcheck tests/test_decide_mlx_loss.c)
         target_link_libraries(gmbllm_decide_mlx_selfcheck PRIVATE gmbllm_train "${_gmbllm_mlx_lib}" "-framework Accelerate")
         target_include_directories(gmbllm_decide_mlx_selfcheck PRIVATE include

@@ -109,7 +109,7 @@ fi
 #     del motore (LLMEngine/mlx + LLMMetal + LLMCodec). Se STALE -> ricostruisci build-gmbasic e
 #     re-installa (atomico via install_mlx_dylib.sh). Cosi' GMBasic non usa MAI un engine MLX vecchio
 #     (era l'unico artefatto AI fuori dal controllo anti-stale). Se resta stale -> build BLOCCATA.
-MLXENV="${LLMENV:-$ROOT/../LLMEnv}"
+MLXENV="${LLMENV:-$ROOT/../../LLMEnv}"
 MLX_BUILD="$MLXENV/LLMEngine/mlx/build-gmbasic"
 MLX_SRC="$MLX_BUILD/libllm_ai_mlx.dylib"
 MLX_DEPLOYED="$ROOT/build/libs/osx-arm64/libgmb_ai_mlx.dylib"
@@ -162,7 +162,7 @@ fi
 #    $LLMEnv/build/dist/osx-arm64/libllmtoken.dylib. Il target `llmtoken` lo produce in
 #    build/LLMToken/ -> si copia nel path atteso (idempotente). Senza il dylib il link dei
 #    sample LLM fallisce con "Undefined _llmtoken_*" (gate rosso falso).
-LLMENV="${LLMENV:-$ROOT/../LLMEnv}"
+LLMENV="${LLMENV:-$ROOT/../../LLMEnv}"
 TOKDST="$LLMENV/build/dist/osx-arm64"
 TOKLIB="$LLMENV/build/LLMToken/libllmtoken.dylib"
 if [ ! -f "$TOKLIB" ] && [ -d "$LLMENV/build" ]; then

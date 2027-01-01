@@ -395,6 +395,7 @@ int gmb_opt_set_persist(const char* name, const char* value) {
  * system.settings.json, base/system.settings.json. Il sentinella distingue "chiave
  * assente" da un valore vuoto, perché gmb_ini_read_value ritorna il default in entrambi
  * i casi di file mancante/valore vuoto JSON. */
+#if !defined(GMB_OPTS_MINIMAL)
 static void opt_join_base(char* out, size_t cap, const char* base, const char* file)
 {
     if (!base || !*base) { snprintf(out, cap, "%s", file); return; }
@@ -403,6 +404,9 @@ static void opt_join_base(char* out, size_t cap, const char* base, const char* f
     else snprintf(out, cap, "%s/%s", base, file);
 }
 
+/* Il resolver dei settings richiede gmb_ini_read_value (gmb_file.c + gmb_dict.c).
+ * I tool autonomi (gmbnative/gmbchunk) usano solo il registro+env e compilano con
+ * GMB_OPTS_MINIMAL per restare senza dipendenze dal runtime completo. */
 int gmb_opt_settings_lookup(const char* name, const char* base_dir, char* out, int cap)
 {
     if (out && cap > 0) out[0] = '\0';
@@ -446,3 +450,4 @@ int gmb_opt_resolve_after_env(const char* name, const char* base_dir, char* out,
     if (env) { snprintf(out, (size_t)cap, "%s", env); return 1; }
     return 0;
 }
+#endif /* !GMB_OPTS_MINIMAL */

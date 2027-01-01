@@ -13,7 +13,7 @@ if(NOT LLMENV)
     if(EXISTS "$ENV{HOME}/Documents/Projects/LLMEnv/LLMEngine/mlx")
         set(LLMENV "$ENV{HOME}/Documents/Projects/LLMEnv")
     else()
-        set(LLMENV "${CMAKE_CURRENT_SOURCE_DIR}/../../LLMEnv")
+        set(LLMENV "${CMAKE_CURRENT_SOURCE_DIR}/../../../../LLMEnv")
     endif()
 endif()
 
