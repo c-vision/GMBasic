@@ -136,6 +136,7 @@ if [ -s "$SYMS" ]; then
     }
     END { for (nm in HIT) print nm "\t" HIT[nm] }' \
     "$ROOT"/shared/libs/*/include/*.h "$ROOT"/packages/*/*/include/*.h \
+    "$ROOT"/GMBasic/native/*/include/*.h \
     "$ROOT"/shared/libs/*/src/*.c "$ROOT"/packages/*/*/src/*.c \
     ${SIGEXTRA:-} 2>/dev/null > "$SIGMAP" || true
 else

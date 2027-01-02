@@ -23,6 +23,7 @@ void gmb_tui_control_register(gmb_control_t* c) { gmb_tui_control_add(c); }
  * renderizza e presenta ogni ms). Qui dal worker si fa solo l'evento/park e la
  * sincronizzazione; il present si fa solo se siamo sul main thread. Prima si chiamava
  * `gmb_gfx_present_tick()` sempre: SDL dal worker → segfault dopo pochi frame. */
+#if !defined(GMB_UI_WASM_CANVAS)
 void gmb_ui_frame(int ms)
 {
     if (gmb_gfx_screen_on())
@@ -42,6 +43,7 @@ void gmb_ui_frame(int ms)
     }
     else gmb_tui_controls_frame(ms);
 }
+#endif /* !GMB_UI_WASM_CANVAS */
 
 /* Split di una lista "a|b|c" in out[][]. Ritorna il numero di item. */
 static int tui_split(const char* s, char out[][64], int cap)

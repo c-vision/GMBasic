@@ -304,6 +304,84 @@ export function createWasi(o = {}) {
       return 0;
     },
 
+    fd_pread(fd, iovs, iovsLen, offset, nreadOut) {
+      const e = fds.get(fd);
+      if (!e) return E.BADF;
+      if (e.kind !== "file") return E.BADF;
+      if (e.node.type === "dir") return E.ISDIR;
+      let pos = Number(offset);
+      let total = 0;
+      for (let i = 0; i < iovsLen; i++) {
+        const buf = u32(iovs + i * 8);
+        const len = u32(iovs + i * 8 + 4);
+        const chunk = readAt(e.node, pos, len);
+        if (chunk.length) u8().set(chunk, buf);
+        total += chunk.length;
+        pos += chunk.length;
+        if (chunk.length < len) break;
+      }
+      setU32(nreadOut, total);
+      return 0;
+    },
+
+    fd_pwrite(fd, iovs, iovsLen, offset, nwrittenOut) {
+      const e = fds.get(fd);
+      if (!e) return E.BADF;
+      if (e.kind !== "file") return E.BADF;
+      if (e.node.type === "dir") return E.ISDIR;
+      let pos = Number(offset);
+      let total = 0;
+      for (let i = 0; i < iovsLen; i++) {
+        const buf = u32(iovs + i * 8);
+        const len = u32(iovs + i * 8 + 4);
+        const bytes = u8().slice(buf, buf + len);
+        writeAt(e.node, pos, bytes);
+        pos += bytes.length;
+        total += bytes.length;
+      }
+      setU32(nwrittenOut, total);
+      return 0;
+    },
+
+    fd_readdir(fd, buf, bufLen, cookie, bufusedOut) {
+      const e = fds.get(fd);
+      if (!e) return E.BADF;
+      let dir = null;
+      if (e.kind === "preopen") dir = e.dir;
+      else if (e.kind === "file" && e.node.type === "dir") dir = e.node;
+      if (!dir || dir.type !== "dir") return E.NOTDIR;
+      const entries = [...dir.children.entries()];
+      const enc = new TextEncoder();
+      let used = 0;
+      for (let i = Number(cookie); i < entries.length; i++) {
+        const [name, node] = entries[i];
+        const nb = enc.encode(name);
+        const rec = new Uint8Array(24 + nb.length);
+        const rdv = new DataView(rec.buffer);
+        rdv.setBigUint64(0, BigInt(i + 1), true);
+        rdv.setBigUint64(8, BigInt(node.ino ?? 0), true);
+        rdv.setUint32(16, nb.length, true);
+        rec[20] = node.type === "dir" ? T.DIR : node.type === "link" ? T.LINK : T.FILE;
+        rec.set(nb, 24);
+        const room = bufLen - used;
+        if (room <= 0) break;
+        const take = Math.min(room, rec.length);
+        u8().set(rec.subarray(0, take), buf + used);
+        used += take;
+        if (take < rec.length) break;
+      }
+      setU32(bufusedOut, used);
+      return 0;
+    },
+
+    fd_tell(fd, out) {
+      const e = fds.get(fd);
+      if (!e) return E.BADF;
+      if (e.kind !== "file") return E.BADF;
+      setU64(out, BigInt(e.pos));
+      return 0;
+    },
+
     fd_seek(fd, offset, whence, out) {
       const e = fds.get(fd);
       if (!e) return E.BADF;
@@ -452,6 +530,26 @@ export function createWasi(o = {}) {
       if (node.type === "dir") return E.ISDIR;
       vfs.lookup(parentOf(abs)).children.delete(baseOf(abs));
       return 0;
+    },
+
+    sock_accept(_fd, _flags, outFd) {
+      if (outFd) setU32(outFd, 0);
+      return E.NOSYS;
+    },
+
+    sock_recv(_fd, _riData, _riDataLen, _riFlags, datalenOut, flagsOut) {
+      if (datalenOut) setU32(datalenOut, 0);
+      if (flagsOut) setU16(flagsOut, 0);
+      return E.NOSYS;
+    },
+
+    sock_send(_fd, _siData, _siDataLen, _siFlags, datalenOut) {
+      if (datalenOut) setU32(datalenOut, 0);
+      return E.NOSYS;
+    },
+
+    sock_shutdown(_fd, _how) {
+      return E.NOSYS;
     },
 
     poll_oneoff(inPtr, outPtr, nsubs, neventsOut) {

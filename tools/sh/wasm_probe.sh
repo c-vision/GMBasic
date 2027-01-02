@@ -162,10 +162,15 @@ cmd_measure() {
 #                              `gmb_ui_wasm_text.c` (a celle) → doppia definizione. Nel profilo
 #                              wasm vince l'implementazione a celle; il resto delle facce
 #                              (finestre, dialoghi) arriva dalla VM (`gmb_tui_*`, `gmb_vm_tui*`).
+#   gmb_ui_null_core           facce UI no-op del vecchio profilo ridotto: oggi TUI/form/
+#                              controlli/console sono compilati davvero anche per wasm, quindi
+#                              le loro definizioni vere (gmb_form.c, gmb_tui*.c, gmb_tui.c)
+#                              sostituiscono gli stub — tenerlo darebbe simboli duplicati e
+#                              no-op che vincono nell'archivio (gmb_ui_frame, gmb_form_active).
 #   gmb_gfx_vulkan             present Vulkan (MoltenVK): include <vulkan/vulkan.h>.
 #   gmb_pkg_ecdsa              OpenSSL (`openssl/evp.h`), non cross-compilato per wasm.
 #   gmb_pkg_ed25519            OpenSSL.
-WASM_EXCLUDE='gmb_graphics_text\.c|gmb_graphics_textscreen\.c|gmb_ui_null\.c|gmb_gfx_vulkan\.c|gmb_pkg_ecdsa\.c|gmb_pkg_ed25519\.c'
+WASM_EXCLUDE='gmb_graphics_text\.c|gmb_graphics_textscreen\.c|gmb_ui_null\.c|gmb_ui_null_core\.c|gmb_gfx_vulkan\.c|gmb_pkg_ecdsa\.c|gmb_pkg_ed25519\.c'
 # 3D + AUDIO nel profilo (F12 passo C, 2026-12-06). `gmb_3d*` e la catena audio NON sono piu'
 # fuori perimetro: il motore 3D e' C portabile (`math`/`string` + la suite `gm_gfx_*`) e
 # `SCENE PRESENT` copia gia' il target nella pagina 2D (`gmb_gfx_present_argb_at`), quindi
@@ -315,11 +320,21 @@ llm_closure() {
   if [ ! -d "$LLM/LLMCodec/include" ]; then
     echo "LLMEnv non trovato in $LLM" >"$out/skip.txt"; return 1
   fi
-  local PCRE_S PCRE_B SDS CJSON
-  PCRE_S="$(_llm_glob_dep pcre2-src)" || { echo "pcre2 non materializzato (FetchContent di LLMEnv)" >"$out/skip.txt"; return 1; }
-  PCRE_B="$(_llm_glob_dep pcre2-build)" || { echo "pcre2-build assente accanto a pcre2-src" >"$out/skip.txt"; return 1; }
-  SDS="$(_llm_glob_dep sds-src)"     || { echo "sds non materializzato (FetchContent di LLMEnv)" >"$out/skip.txt"; return 1; }
-  CJSON="$(_llm_glob_dep cjson-src)" || { echo "cJSON non materializzato (FetchContent di LLMEnv)" >"$out/skip.txt"; return 1; }
+  local PCRE_S="" PCRE_B="" SDS="" CJSON=""
+  if ! PCRE_S="$(_llm_glob_dep pcre2-src)" || ! PCRE_B="$(_llm_glob_dep pcre2-build)" \
+     || ! SDS="$(_llm_glob_dep sds-src)" || ! CJSON="$(_llm_glob_dep cjson-src)"; then
+    # Clone pulito di LLMEnv: pcre2/sds/cJSON sono FetchContent, non versionati.
+    # Li materializza il configure di LLMToken (come fa il workflow wasm), una volta
+    # sola; poi il closure LLM resta riproducibile come gli altri oggetti.
+    if [ -d "$LLM/LLMToken" ] && command -v cmake >/dev/null 2>&1; then
+      echo "LLM closure: preparo le dipendenze FetchContent di LLMEnv (pcre2/sds/cJSON)..." >&2
+      cmake -S "$LLM/LLMToken" -B "$LLM/build-llmtoken" -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 || true
+    fi
+    PCRE_S="$(_llm_glob_dep pcre2-src)" || { echo "pcre2 non materializzato (FetchContent di LLMEnv)" >"$out/skip.txt"; return 1; }
+    PCRE_B="$(_llm_glob_dep pcre2-build)" || { echo "pcre2-build assente accanto a pcre2-src" >"$out/skip.txt"; return 1; }
+    SDS="$(_llm_glob_dep sds-src)"     || { echo "sds non materializzato (FetchContent di LLMEnv)" >"$out/skip.txt"; return 1; }
+    CJSON="$(_llm_glob_dep cjson-src)" || { echo "cJSON non materializzato (FetchContent di LLMEnv)" >"$out/skip.txt"; return 1; }
+  fi
 
   local inc=(-I "$R/include" -I "$R/src"
     -I "$G/gmbllm/include" -I "$G/gmbllm/include/quant" -I "$G/gmbllm/src"

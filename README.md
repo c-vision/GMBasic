@@ -101,6 +101,34 @@ fallisce con «build dir assente». `gmb doctor` elenca cosa manca e con quale c
 `gmb doctor --fix` scarica LLMEnv (Apache-2.0, repo separato) e le librerie native.
 Su macOS il compilatore C è `cc`; sulle altre piattaforme `zig` (vedi `tools/sh/zcc`).
 
+### Eseguire un programma BASIC nel browser (wasm32-wasi)
+
+La gamba wasm usa lo stesso emettitore C99Native (`gmbnative --profile core`) e il runtime
+condiviso compilato con `zig cc -target wasm32-wasi`. Servono `bin/gmbnative`, `zig` e
+`wasm-opt` (Binaryen), più le terze parti wasm (sqlite3, compressione, pcre2):
+
+```sh
+cmake --build GMBasic/native/gmb_compiler_c/build --target gmbnative
+bash tools/sh/binaryen.sh fetch
+bash tools/sh/libs_wasm_thirdparty.sh build
+
+# compila in .wasm ed esegue la verifica Node; canvas per grafica/form/TUI
+bash tools/sh/gmb_c99native_run.sh \
+  ../shared/samples/Clipper/ClipperTuiAgenda.bas "" "" \
+  --rid wasm32-wasi --ui canvas -- --gfx
+
+# serve la pagina browser e il modulo prodotto (<sample>/bin/wasm/prog.wasm)
+node tools/sh/wasm_browser/serve.mjs --port 8787 \
+  --mount /samples=shared/samples/Clipper/bin/wasm
+# aprire: http://127.0.0.1:8787/?wasm=/samples/prog.wasm&arg=--gfx
+```
+
+La pagina `tools/sh/wasm_browser/index.html` monta una radice VFS in memoria (`/`) e fornisce
+WASI preview1 + gli import `gmbui`/`gmbau` (canvas, input, audio). I file scritti dal programma
+(es. `/work/agenda_tui.isdb`) restano nella scheda e sono scaricabili dalla pagina. I moduli
+veramente incompatibili con WASI (socket nativi, `dlopen`, `fork/exec`, lock di processo)
+falliscono in modo esplicito; non ci sono stub silenziosi.
+
 ### First time — the four commands that actually matter
 
 ```sh

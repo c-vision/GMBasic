@@ -593,7 +593,10 @@
           .split("\n")
           .map((s) => s.trim())
           .filter(Boolean);
-        const preopens = [];
+        /* `/` è la radice del VFS in memoria: senza, i programmi che usano path
+         * relativi (`work/...`, come ClipperTuiAgenda) non hanno un fd base per
+         * risolverli. È comunque un albero in memoria, non il disco dell'utente. */
+        const preopens = ["/"];
         if ($("mountTmp").checked) preopens.push("/tmp");
         if ($("mountData").checked && extraFiles.length) preopens.push("/data");
 

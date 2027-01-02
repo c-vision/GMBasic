@@ -43135,16 +43135,16 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
     INC_CORE("#include \"gmb_bits.h\"\n");
     INC_DOM("#include \"gmb_tray.h\"\n");
     INC_CORE("#include \"gmb_events.h\"\n");
-    INC_DOM("#include \"gmb_form.h\"\n#include \"gmb_form_decl.h\"\n#include \"gmb_input_field.h\"\n");
-    INC_DOM("#include \"gmb_form_read.h\"\n#include \"gmb_read.h\"\n");
-    INC_DOM("#include \"gmb_console_extra.h\"\n");
-    INC_DOM("#include \"gmb_iconsole.h\"\n");
-    INC_DOM("#include \"gmb_keyboard_extra.h\"\n");
+    INC_CORE("#include \"gmb_form.h\"\n#include \"gmb_form_decl.h\"\n#include \"gmb_input_field.h\"\n");
+    INC_CORE("#include \"gmb_form_read.h\"\n#include \"gmb_read.h\"\n");
+    INC_CORE("#include \"gmb_console_extra.h\"\n");
+    INC_CORE("#include \"gmb_iconsole.h\"\n");
+    INC_CORE("#include \"gmb_keyboard_extra.h\"\n");
 #undef INC_CORE
 #undef INC_DOM
     (void)c->uses_doc; (void)c->uses_agent_loop; (void)c->uses_md; (void)c->uses_bits;
     (void)c->uses_tray; (void)c->uses_events;
-    if (!core_profile && c->uses_tui) sb_put(&fin, "#include \"gmb_tui_widgets.h\"\n#include \"gmb_tui_windowstmt.h\"\n#include \"gmb_tui_mousestmt.h\"\n#include \"gmb_tui_tbrowse.h\"\n#include \"gmb_tui_io.h\"\n#include \"gmb_tui_app.h\"\n");
+    if (c->uses_tui) sb_put(&fin, "#include \"gmb_tui_widgets.h\"\n#include \"gmb_tui_windowstmt.h\"\n#include \"gmb_tui_mousestmt.h\"\n#include \"gmb_tui_tbrowse.h\"\n#include \"gmb_tui_io.h\"\n#include \"gmb_tui_app.h\"\n");
     /* PALETTE COMANDI: le funzioni del runtime (`gmb_palette_*`) devono essere VISIBILI
      * prima del corpo di Main, che le chiama negli statement `PALETTE …` emessi lì
      * (senza l'header: "call to undeclared function gmb_palette_clear"). */

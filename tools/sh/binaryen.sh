@@ -30,6 +30,9 @@ set -u
 
 BINARYEN_VERSION="123"
 CACHE_ROOT="${HOME}/.gmbasic/toolchains/binaryen"
+BINARYEN_FETCH_TMP=""
+cleanup_fetch_tmp() { [ -n "$BINARYEN_FETCH_TMP" ] && rm -rf "$BINARYEN_FETCH_TMP"; }
+trap cleanup_fetch_tmp EXIT
 
 usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
@@ -92,7 +95,7 @@ fetch() {
     return 0
   fi
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/gmb_binaryen.XXXXXX")" || exit 3
-  trap 'rm -rf "$tmp"' EXIT
+  BINARYEN_FETCH_TMP="$tmp"
   echo "scarico ${url}"
   curl -fsSL "$url" -o "${tmp}/${a}" || { echo "binaryen.sh: download fallito" >&2; exit 4; }
   # Lo SHA256 ufficiale è pubblicato dal release accanto all'asset. Se il file non

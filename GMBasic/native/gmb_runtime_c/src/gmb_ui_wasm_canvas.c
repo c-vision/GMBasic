@@ -100,8 +100,37 @@ void gmb_gfx_present_tick(void) { gmb_audio_wasm_pump(); wasm_canvas_present(0);
  * il confine di frame e' il punto in cui gli eventi dell'host entrano nelle
  * FIFO: cosi' anche lo STATO (MOUSE.X/Y, tasti premuti) e' fresco a ogni frame,
  * come fa la pump SDL che gira di continuo. Il ritmo lo da' il clock a passo
- * fisso (`gmb_form_frame`), che con VIDEO_REAL=1 parcheggia fino al confine. */
-void gmb_ui_frame(int ms) { (void)ms; gmb_audio_wasm_pump(); gmb_gfx_host_input_pump(); wasm_canvas_present(1); }
+ * fisso (`gmb_form_frame`), che con VIDEO_REAL=1 parcheggia fino al confine.
+ *
+ * Come nel pump nativo (`gmb_tui_controls_add.c`): in grafica si pompa il form
+ * (`gmb_form_frame`), si drenano i tasti verso i controlli, si sincronizzano i
+ * binding e si ridisegna solo se sporco; in modalita' testo si pompa il frame
+ * TUI. Il present e' sempre quello del canvas. */
+void gmb_ui_frame(int ms)
+{
+    gmb_audio_wasm_pump();
+    gmb_gfx_host_input_pump();
+    if (g_gfx.screen_on)
+    {
+        extern void gmb_form_frame(int frame_ms);
+        extern void gmb_tui_process_pending_keys(void);
+        extern void gmb_tui_sync_bindings(void);
+        extern void gmb_form_render_if_dirty(void);
+        extern int  gmb_form_active(void);
+        extern void gmb_form_draw_overlays(void);
+        gmb_form_frame(ms);
+        gmb_tui_process_pending_keys();
+        gmb_tui_sync_bindings();
+        gmb_form_render_if_dirty();
+        if (gmb_form_active()) gmb_form_draw_overlays();
+    }
+    else
+    {
+        extern int gmb_tui_controls_frame(int frame_ms);
+        (void)gmb_tui_controls_frame(ms);
+    }
+    wasm_canvas_present(1);
+}
 
 /* Nel profilo canvas il video E' REALE: c'e' una pagina visibile e una tastiera
  * (il DOM). E' lo stesso criterio con cui il nativo distingue una finestra da
@@ -121,7 +150,20 @@ int gmb_gfx_present_video_is_real(void) { return 1; }
  * dell'host (stato fresco per INKEY del prossimo tick) e presenta la pagina
  * visibile a ogni confine di frame. Il ritmo lo danno i chiamanti (`gmb_tick_pace`
  * per TICK, `gmb_form_frame` per DOEVENTS), non un timer qui. */
-void gmb_tui_present_gfx(void) { gmb_audio_wasm_pump(); gmb_gfx_host_input_pump(); wasm_canvas_present(1); }
+void gmb_tui_present_gfx(void)
+{
+    gmb_audio_wasm_pump();
+    gmb_gfx_host_input_pump();
+    if (g_gfx.screen_on)
+    {
+        extern void gmb_form_render_if_dirty(void);
+        extern int  gmb_form_active(void);
+        extern void gmb_form_draw_overlays(void);
+        gmb_form_render_if_dirty();
+        if (gmb_form_active()) gmb_form_draw_overlays();
+    }
+    wasm_canvas_present(1);
+}
 
 int gmb_gfx_present_should_quit(void) { return gmb_wasm_canvas_should_quit(); }
 

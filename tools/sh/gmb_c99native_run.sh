@@ -234,7 +234,13 @@ if [ "${RID_ARG:-}" = "wasm32-wasi" ]; then
   echo "wasm32-wasi: pipeline tools/sh/wasm_test_boot.sh (F1)" >&2
   _UI_ARGS=()
   [ -n "$UI_MODE" ] && _UI_ARGS=(--ui "$UI_MODE")
-  exec bash "$TOOLS_DIR/wasm_test_boot.sh" --no-oracle ${_UI_ARGS[@]+"${_UI_ARGS[@]}"} "$_wdir" "$_wabs" \
+  # Radice WASI scrivibile in memoria/ospite per il runner CLI: i programmi che usano
+  # path relativi (`work/...`, come ClipperTuiAgenda) girano come nel browser (dove
+  # `index.html` monta `/`), senza scrivere nel repo. La directory e' sotto il workdir
+  # del sample (`bin/wasm/fsroot`, git-ignored).
+  _wfs="$_wdir/fsroot"
+  mkdir -p "$_wfs"
+  exec bash "$TOOLS_DIR/wasm_test_boot.sh" --no-oracle ${_UI_ARGS[@]+"${_UI_ARGS[@]}"} --preopen "/=$_wfs" "$_wdir" "$_wabs" \
     ${PROG_ARGS[@]+"${PROG_ARGS[@]}"}
 fi
 # Driver: si preferisce quello del BUILD del compilatore, se più recente di quello in tools/.

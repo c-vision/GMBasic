@@ -133,6 +133,7 @@ static void maybe_shot(void)
     fprintf(stderr, "[GMB_GFX_SHOT] %s\n", p);
 }
 
+#if !defined(GMB_UI_WASM_CANVAS)
 void gmb_tui_present_gfx(void)
 {
 #ifdef GMB_GFX_SDL_PRESENT
@@ -208,6 +209,7 @@ void gmb_tui_present_gfx(void)
     gmb_gfx_present_tick();
 #endif
 }
+#endif /* !GMB_UI_WASM_CANVAS */
 
 /* ---- Thread UI (main): SDL/Cocoa va toccato SOLO qui. Registrato all'avvio del
  * programma emesso; i worker GPM risultano non-main e non presentano. ---- */
@@ -226,7 +228,7 @@ int gmb_gfx_present_on_main_thread(void)
     return pthread_equal(pthread_self(), g_ui_thread) ? 1 : 0;
 }
 
-#ifndef GMB_GFX_SDL_PRESENT
+#if !defined(GMB_GFX_SDL_PRESENT) && !defined(GMB_UI_WASM_CANVAS)
 int  gmb_gfx_present_should_quit(void) { return 0; }
 void gmb_gfx_present_request_quit(void) {}
 void gmb_gfx_present_start(void) {}
@@ -235,4 +237,10 @@ void gmb_gfx_present_stop(void) {}
  * in build headless/senza GMB_GFX_SDL_PRESENT serve comunque il simbolo (no-op, come
  * gli altri stub sopra) o il link fallisce (gate C99). Vedi gmb_gfx_present_sdl.c. */
 void gmb_gfx_present_tick(void) {}
+#elif !defined(GMB_GFX_SDL_PRESENT)
+/* Canvas wasm: present_tick/quit sono in gmb_ui_wasm_canvas.c. Restano qui solo
+ * le facce non fornite dal canvas. */
+void gmb_gfx_present_request_quit(void) {}
+void gmb_gfx_present_start(void) {}
+void gmb_gfx_present_stop(void) {}
 #endif
